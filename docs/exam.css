@@ -92,7 +92,7 @@ article[hidden]{display:none}
 .proof-paper{display:flex;flex-direction:column;min-height:0;overflow:hidden;background:#eeedf6;padding:5px}
 .paper-scroll{position:relative;overflow:auto;min-height:0;flex:1}
 .proof-paper .group{flex:none;width:fit-content;margin:0 auto 5px;flex-wrap:wrap;justify-content:center;max-width:100%}
-#paperPreview{display:block;width:100%;cursor:auto;touch-action:auto}
+#paperPreview{display:block;width:100%;cursor:auto;touch-action:auto;-webkit-tap-highlight-color:transparent}
 #proofList,#pageEditor{border:1px solid var(--border)}
 #parts>div{padding:9px 0;border-bottom:1px solid var(--border)}
 #parts label{margin:0;font-size:13px;color:#534683}
@@ -112,8 +112,8 @@ article[hidden]{display:none}
 .formula:not(:empty){display:flex;align-items:center;flex-wrap:wrap;gap:5px;padding:6px 0;font-size:17px}
 .formula button,#operatorChoices button{background:#ede7ff;color:#572fc6;font-size:21px;line-height:1;padding:0;min-width:34px;height:36px}
 .formula button:hover,#operatorChoices button:hover{color:white;background:var(--accent)}
-#operatorPicker{border:0;padding:20px;border-radius:16px;width:min(350px,92vw);color:inherit}
-#operatorPicker::backdrop{background:#15103177}
+#cellPicker,#operatorPicker{border:0;padding:20px;border-radius:16px;width:min(350px,92vw);color:inherit}
+#cellPicker::backdrop,#operatorPicker::backdrop{background:#15103177}
 #symbolContext{text-align:center;margin:16px 0;font-size:20px;word-break:break-all}
 #symbolContext mark{color:#5830c8;background:#eee8ff;padding:3px 7px;margin:0 5px;border-radius:6px}
 #operatorChoices{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
@@ -205,7 +205,7 @@ nav h1 small{font-size:12px;font-weight:600;color:#603bc6;background:#f0ebff;bor
 #recent p{margin:6px 0}
 #recentList>div{display:flex;align-items:center;border-bottom:1px solid var(--border)}
 #recentList button:first-child{display:block;flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#recentList small{display:block}
+#recentList small{display:block;overflow:hidden;text-overflow:ellipsis;color:#766e89;font-weight:400}
 #recentList button:last-child,#clearRecent{color:#99364c}
 #clearRecent[hidden]{display:none}
 .picture-tools{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap}
@@ -272,3 +272,12 @@ nav h1 small{font-size:12px;font-weight:600;color:#603bc6;background:#f0ebff;bor
 
 .cellControl{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:9px}
 .cellControl button{color:var(--accent);background:#f2eeff;padding:6px 10px;font-size:13px;max-width:60%;overflow-wrap:anywhere}
+
+.cellHead,.cellActions{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.cellHead h2{font-size:16px}
+#cellValue{width:100%;margin:10px 0 16px;padding:10px;cursor:text;font-size:18px;border:1px solid #d6cee9;border-radius:8px}
+.cellActions button{flex:1;min-height:44px;padding:9px 5px;overflow-wrap:anywhere}
+#clearCellValue{color:#99364c;background:#fff1f4}
+#restoreCellValue{background:#f2eeff;color:var(--accent)}
+#cellSymbol[hidden]{display:none}
+#cellSymbol{width:100%;margin-top:8px;color:var(--accent)}

@@ -145,6 +145,21 @@ const recentExams=(()=>{
       refresh()
     } catch {unavailable()}
   }
+  // Derive from saved edits at display time, including older records.
+  function paperTitle(doc) {
+    const rows=doc?.rows?.filter(r=>r.keep && r.items.length)
+    if(!rows?.length) return ''
+    const text=row=>row.items.map(i=>i.text?.trim()).filter(Boolean).join(' ').replace(/\s+/g,' ')
+    const title=rows.find(r=>r.type==='标题' && text(r))
+    if(title) return text(title)
+    // Older sheets without a name strip sometimes classified a centered
+    // heading as a question. Avoid using ordinary body text as a title.
+    const first=rows[0],line=text(first)
+    if(first.type==='题干' && first.y<doc.h*.18 && first.width>doc.w*.2 &&
+       Math.abs(first.left+first.width/2-doc.w/2)<doc.w*.08 &&
+       /试卷|练习|测试|检测|测验|复习|考卷|考试/.test(line) && !/[。？！：]/.test(line)) return line
+    return ''
+  }
   async function refresh() {
     const rows=[]
     try {
@@ -153,7 +168,7 @@ const recentExams=(()=>{
           const cursor=e.target.result
           if(!cursor) return
           const {id,name,time}=cursor.value
-          rows.push({id,name,time})
+          rows.push({id,name,time,title:paperTitle(cursor.value.draft)})
           cursor.continue()
         }
       })
@@ -162,15 +177,17 @@ const recentExams=(()=>{
     $('clearRecent').hidden=!rows.length
     list.replaceChildren()
     if(!rows.length) list.textContent='暂无记录'
-    for(const {id,name,time} of rows) {
+    for(const {id,name,time,title} of rows) {
       const row=document.createElement('div'),open=document.createElement('button')
       const del=document.createElement('button'),date=document.createElement('small')
-      open.textContent=name
+      open.textContent=title || name
+      open.title=title?title+' · '+name:name
       date.textContent=new Date(time).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})
+      if(title) date.prepend(name+' · ')
       open.append(date)
       open.onclick=()=>openFile(null,id)
       del.textContent='删除'
-      del.setAttribute('aria-label','删除 '+name)
+      del.setAttribute('aria-label','删除 '+(title || name))
       del.onclick=()=>remove(id)
       row.append(open,del)
       list.append(row)

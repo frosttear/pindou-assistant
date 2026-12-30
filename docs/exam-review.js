@@ -5,6 +5,7 @@ function layoutMessage(message) {
   $('layoutStatus').textContent=message
 }
 function resetLayout() {
+  $('cellPicker').close()
   pageEditor.clear()
   showProof(false)
   modelReview.reset()
@@ -201,7 +202,7 @@ function paperTarget(canvas,x,y) {
   }
   return hit
 }
-function locateField(target) {
+function locateField(target,focus=true) {
   if(!target) return
   const list=$('proofList')
   const group=draft.layout?.groups?.[target.id]
@@ -213,7 +214,7 @@ function locateField(target) {
   const position=field.getBoundingClientRect(),pane=list.getBoundingClientRect()
   list.scrollTop+=position.top-pane.top-Math.max(12,(pane.height-position.height)*.4)
   // Leave touch keyboards closed until the user taps the highlighted field.
-  if(field.matches('input') && matchMedia('(pointer:fine)').matches) field.focus({preventScroll:true})
+  if(focus && field.matches('input') && matchMedia('(pointer:fine)').matches) field.focus({preventScroll:true})
 }
 $('paperPreview').onclick=e=>{
   const c=e.currentTarget,r=c.getBoundingClientRect()
@@ -251,6 +252,12 @@ $('paperPreview').onclick=e=>{
   const region=paperTarget(c,x,y)
   if(pageEditor.active) return pageEditor.pick(region)
   const target=c.symbols?.find(t=>Math.abs(t.x-x)<t.radius && Math.abs(t.y-y)<7)
+  const field=tokenViews.get(region?.item)
+  if(field?.dataset.cell) {
+    pageEditor.pick(region)
+    locateField(region,false)
+    return chooseCell(field,region.item,target)
+  }
   if(target && tokenViews.has(target.item)) return chooseOperator(tokenViews.get(target.item),target.index)
   if(region) {
     pageEditor.pick(region)
@@ -582,7 +589,36 @@ function optionEditor(group,item,input) {
   update()
   return update
 }
+function writeCell(input,value) {
+  if(input.value===value || input.disabled) return
+  input.value=value
+  input.dispatchEvent(new Event('input',{bubbles:true}))
+}
+function chooseCell(input,item,symbol) {
+  const dialog=$('cellPicker'),value=$('cellValue')
+  $('cellTitle').textContent=input.dataset.cell
+  value.value=input.value
+  const backup=item.cellBackup
+  $('clearCellValue').disabled=!input.value
+  $('restoreCellValue').disabled=!backup || backup===input.value
+  $('restoreCellValue').textContent=backup?'恢复 '+backup:'恢复'
+  function apply(text) {
+    dialog.close()
+    writeCell(input,text)
+  }
+  $('cellForm').onsubmit=e=>{e.preventDefault();apply(value.value)}
+  $('cancelCell').onclick=()=>dialog.close()
+  $('clearCellValue').onclick=()=>apply('')
+  $('restoreCellValue').onclick=()=>apply(backup)
+  $('cellSymbol').hidden=symbol?.item!==item
+  $('cellSymbol').onclick=()=>{
+    dialog.close()
+    chooseOperator(input,symbol.index)
+  }
+  dialog.showModal()
+}
 function cellControl(group,input,item,title,toggle) {
+  input.dataset.cell=title
   const line=document.createElement('div'),caption=document.createElement('small')
   line.className='cellControl'
   caption.textContent=title
@@ -594,8 +630,7 @@ function cellControl(group,input,item,title,toggle) {
     button.setAttribute('aria-label',title+' '+button.textContent)
   }
   button.onclick=()=>{
-    input.value=input.value?'':item.cellBackup
-    input.dispatchEvent(new Event('input',{bubbles:true}))
+    writeCell(input,input.value?'':item.cellBackup)
     locateField({item})
   }
   toggle.addEventListener('change',update)

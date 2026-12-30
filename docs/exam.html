@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>试卷去手写 v41 · 豆格</title>
-<link rel="stylesheet" href="exam.css?v=41">
+<title>试卷去手写 v42 · 豆格</title>
+<link rel="stylesheet" href="exam.css?v=42">
 </head>
 <body>
 <header><nav>
 <a href="index.html"><svg viewBox="0 0 13 11" width="34"><path fill="#794cff" d="M2 0h3v1h1v1h1V1h1V0h3v1h1v1h1v3h-1v1h-1v1h-1v1H9v1H8v1H7v1H6v-1H5V9H4V8H3V7H2V6H1V5H0V2h1V1h1"/><path fill="white" d="M2 2h2v1H3v1H2z"/></svg>豆格</a>
-<h1>试卷去手写 <small>v41</small></h1><a class="back" href="index.html">拼豆图纸</a>
+<h1>试卷去手写 <small>v42</small></h1><a class="back" href="index.html">拼豆图纸</a>
 <button class="primary" id="save" data-i="download">排版 PDF</button>
 </nav></header>
 <main>
@@ -143,6 +143,18 @@
 <canvas id="picturePicker"></canvas>
 <div class="picture-tools"><button id="cancelPicture">取消</button><button id="applyPicture" class="primary">保留配图</button></div>
 </dialog>
+<dialog id="cellPicker" aria-labelledby="cellTitle">
+<form id="cellForm">
+<div class="cellHead"><h2 id="cellTitle"></h2><button type="button" id="cancelCell" autofocus>取消</button></div>
+<input id="cellValue" aria-label="单元格内容" placeholder="空白" autocomplete="off">
+<div class="cellActions">
+<button type="button" id="clearCellValue">清空</button>
+<button type="button" id="restoreCellValue">恢复</button>
+<button class="primary">确定</button>
+</div>
+<button type="button" id="cellSymbol" hidden>替换符号</button>
+</form>
+</dialog>
 <dialog id="operatorPicker" aria-labelledby="symbolTitle">
 <h2 id="symbolTitle">替换符号</h2>
 <div id="symbolContext"></div>
@@ -199,8 +211,8 @@
 <script src="exam-columns.js?v=40"></script>
 <script src="exam-pictures.js?v=34"></script>
 <script src="exam-compare.js?v=34"></script>
-<script src="exam-review.js?v=41"></script>
+<script src="exam-review.js?v=42"></script>
 <script src="exam-corrections.js?v=7"></script>
 <script src="exam-api.js?v=34"></script>
-<script src="exam-recent.js?v=36"></script>
+<script src="exam-recent.js?v=42"></script>
 </body></html>
