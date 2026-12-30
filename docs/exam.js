@@ -35,8 +35,9 @@ function processSheet() {
   const out=frame.data, ink=$('ink').checked, pencil=$('pencil').checked
   const pen=$('pen').checked, minBlue=Number($('sensitivity').value)/255
   const shape=$('shape').checked
+  const identity=$('identity').checked,ticks=$('ticks').checked
   if(shape && !shapes) shapes=handwritingMask(source)
-  $('shapeTip').textContent=shape?'已按字形处理。请检查题号、公式和图表，误擦处可用还原笔修正。':shapeHint
+  $('shapeTip').textContent=shape?'请核对姓名、学号和题号。叠在一起的笔画可能残留或误擦。':shapeHint
   const cutoff=0.66-Number($('strength').value)*0.0044
   // Keep the soft edges of dark print. Colored cores take precedence over
   // the adjacent ink halo so a check mark can cross a printed rule.
@@ -51,8 +52,17 @@ function processSheet() {
     const coverage=1-light
     const blueBlack=pen && coverage>.06 && color<.42*coverage &&
       b-r>minBlue*coverage && b-g>.22*minBlue*coverage && g>=r-.025*coverage
-    const handwritten=shape && shapes.mask[Math.floor((y+.5)*shapes.h/h)*shapes.w+Math.floor((x+.5)*shapes.w/w)]
+    const position=shape && Math.floor((y+.5)*shapes.h/h)*shapes.w+Math.floor((x+.5)*shapes.w/w)
+    const handwritten=shape && shapes.mask[position]
     if(shape) {
+      if(shapes.fields[position]) {
+        if(identity) marks[i]=shapes.fields[position]
+        continue
+      }
+      if(shapes.checks[position]) {
+        if(ticks) marks[i]=shapes.checks[position]
+        continue
+      }
       if(handwritten || (ink && color>.15)) marks[i]=2
       continue
     }
@@ -69,12 +79,28 @@ function processSheet() {
     out[k]=paper[t];out[k+1]=paper[t+1];out[k+2]=paper[t+2]
   }
   clean.getContext('2d').putImageData(frame,0,0)
+  if(shape && $('boxes').checked) repairBoxes(clean.getContext('2d'),shapes,ticks,(x,y)=>{
+    const t=3*(Math.floor(y/tile)*columns+Math.floor(x/tile))
+    return Array.from(paper.subarray(t,t+3))
+  })
   redraw()
 }
 
 function paint(stroke,a,b) {
   output.lineCap='round'
   output.lineWidth=stroke.width
+  if(stroke.geometry) {
+    if(a===b) return
+    output.strokeStyle='#333'
+    output.beginPath()
+    if(stroke.geometry===4) output.strokeRect(a[0],a[1],b[0]-a[0],b[1]-a[1])
+    else {
+      output.moveTo(...a)
+      output.lineTo(...b)
+      output.stroke()
+    }
+    return
+  }
   output.strokeStyle=stroke.restore?originalPattern:paperPattern
   output.beginPath()
   if(a===b) {
@@ -151,7 +177,9 @@ document.ondrop=e=>{
 }
 function settings() {
   const shape=$('shape').checked
+  $('extraOptions').hidden=!shape
   $('toneOptions').hidden=shape
+  const identity=$('identity').checked,ticks=$('ticks').checked
   if(shape && !shapes) $('shapeTip').textContent='正在分析笔画和排版，请稍候…'
   $('pen').disabled=$('pencil').disabled=shape
   $('sensitivity').disabled=shape || !$('pen').checked
@@ -160,7 +188,7 @@ function settings() {
   clearTimeout(pending)
   pending=setTimeout(processSheet,120)
 }
-for(const id of ['shape','ink','pen','sensitivity','pencil','strength']) $(id).oninput=settings
+for(const id of ['shape','identity','ticks','boxes','ink','pen','sensitivity','pencil','strength']) $(id).oninput=settings
 $('width').oninput=()=>$('pixels').textContent=$('width').value+' px'
 $('width').oninput()
 settings()
@@ -218,6 +246,10 @@ for(const canvas of [source,result]) {
     if(canvas===result && tool) {
       const p=point(e)
       drag.stroke={points:[p],restore:tool===2,width:Number($('width').value)*result.width/result.getBoundingClientRect().width}
+      if(tool>=3) {
+        drag.stroke.geometry=tool
+        drag.stroke.width=Math.max(1,Math.min(result.width,result.height)/720)
+      }
       strokes.push(drag.stroke)
       paint(drag.stroke,p,p)
       $('undo').disabled=$('clear').disabled=false
@@ -228,6 +260,10 @@ for(const canvas of [source,result]) {
     const s=drag.stroke
     if(!s) return canvas.parentElement.scrollTo(drag.x-e.clientX,drag.y-e.clientY)
     const p=point(e)
+    if(s.geometry) {
+      s.points[1]=p
+      return redraw()
+    }
     paint(s,s.points.at(-1),p)
     s.points.push(p)
   }

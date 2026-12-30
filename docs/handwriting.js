@@ -133,7 +133,9 @@ function handwritingMask(canvas) {
       for(const delta of offsets) if(dark[k+delta]<50) mask[k+delta]=erase
     }
   }
-  return {w,h,mask}
+  const fields=new Uint8Array(w*h)
+  headerFields(dark,w,h,fields)
+  return {w,h,mask,fields,...detectChecks(dark,w,h,queue,seen)}
 }
 
 // An isolated check has a short descending arm and a longer ascending arm.

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>试卷去手写 · 豆格</title>
-<link rel="stylesheet" href="exam.css">
+<link rel="stylesheet" href="exam.css?v=4">
 </head>
 <body>
 <header><nav>
@@ -20,6 +20,11 @@
 <p role="status" id="status">当前为示例 · 图片仅在本机处理</p>
 <div class="shape-option">
 <label><input type="checkbox" id="shape">按字形识别黑笔（试用）</label>
+<div id="extraOptions" hidden>
+<label><input type="checkbox" id="identity" checked>清除姓名和学号</label>
+<label><input type="checkbox" id="ticks" checked>清除对勾</label>
+<label><input type="checkbox" id="boxes" checked>修复勾选框</label>
+</div>
 <p id="shapeTip" role="status">适合正向拍摄的中文试卷。开启后替代蓝黑钢笔和铅笔筛选。</p>
 </div>
 <section>
@@ -42,7 +47,7 @@
 </section>
 <section>
 <h3>手动修正</h3>
-<p>黑笔字可用橡皮擦清除。误擦题目时，切换到还原笔涂回原图。</p>
+<p>黑笔字可用橡皮擦清除。误擦时用还原笔涂回原图。拖动「补线」连接断点，用「补框」从一角拖到对角。</p>
 <label for="width">笔刷大小<output id="pixels"></output></label>
 <input type="range" id="width" min="3" max="80" value="22">
 </section>
@@ -55,7 +60,7 @@
 <div class="pane"><span>处理后</span><div class="scroll"><canvas id="result" aria-label="处理后试卷"></canvas></div></div>
 </div>
 <div class="bar">
-<div class="group" id="tools"><button>移动</button><button>橡皮擦</button><button>还原笔</button></div>
+<div class="group" id="tools"><button>移动</button><button>橡皮擦</button><button>还原笔</button><button>补线</button><button>补框</button></div>
 <button id="undo" data-i="rotate-ccw" disabled>撤销</button>
 <button id="clear" disabled>清空笔刷</button>
 <div class="zoom"><button id="minus" data-i="minus" aria-label="缩小"></button><button id="fit" title="适应页面">100%</button><button id="plus" data-i="plus" aria-label="放大"></button></div>
@@ -64,6 +69,7 @@
 </main>
 <script src="icons.js"></script>
 <script src="stroke-model.js"></script>
-<script src="handwriting.js"></script>
-<script src="exam.js?v=3"></script>
+<script src="exam-fields.js"></script>
+<script src="handwriting.js?v=4"></script>
+<script src="exam.js?v=4"></script>
 </body></html>
