@@ -12,7 +12,21 @@ const {chromium}=require('playwright')
     await page.setInputFiles('#file',{name:'demo.png',mimeType:'image/png',buffer:Buffer.from(data,'base64')})
     await page.waitForFunction(()=>!!draft)
     await page.click('#save')
+    await page.click('#showOriginal')
+    const matchesSource=()=>page.evaluate(()=>$('paperPreview').toDataURL()===source.toDataURL())
+    assert.ok(await matchesSource())
+    await page.selectOption('#paperScale','200')
+    await page.evaluate(()=>{const pane=$('paperPreview').parentElement;pane.scrollTop=90})
     await page.click('#showSource')
+    assert.equal(await matchesSource(),false)
+    await page.click('#showOriginal')
+    assert.ok(await matchesSource())
+    assert.ok(await page.evaluate(()=>{
+      const pane=$('paperPreview').parentElement
+      return pane.scrollTop>80 && $('paperScale').value==='200' &&
+        $('showOriginal').getBoundingClientRect().bottom<=pane.getBoundingClientRect().top
+    }))
+    await page.selectOption('#paperScale','100')
     await page.click('#showPrint')
     const enabled=page.locator('#parts input[type=text]:enabled')
     assert.ok(await enabled.count()>3)

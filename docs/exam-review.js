@@ -1,5 +1,5 @@
 'use strict'
-let draft,scanController,compareOriginal=false
+let draft,scanController,paperView='print'
 function layoutMessage(message) {
   $('proofStatus').textContent=message
   $('layoutStatus').textContent=message
@@ -62,7 +62,7 @@ async function startLayout(input=source) {
       const columns=[...new Set(blanks.map(r=>r.columns))].sort((a,b)=>a-b)
       const prompts=blanks.flatMap(r=>r.items)
       layoutMessage('单词卷 · '+columns.join('、')+' 栏，已识别 '+prompts.length+' 项，重绘填空线。请核对橙色提示及遗漏，关闭自动分区可查看原处理效果。')
-    } else layoutMessage(next.rows.length?'已识别 '+next.rows.length+' 行，隐藏 '+count+' 行疑似作答。可切换分区图或调整版面。':'未识别到文字，请更换清晰正向照片或手动补充。')
+    } else layoutMessage(next.rows.length?'已识别 '+next.rows.length+' 行，隐藏 '+count+' 行疑似作答。可对照原版、查看分区或调整版面。':'未识别到文字，请更换清晰正向照片或手动补充。')
   } catch(error) {
     if(controller!==scanController) return
     if(!signal.aborted) console.error(error)
@@ -96,21 +96,26 @@ $('partition').onchange=()=>{
 }
 function refreshPaper() {
   const c=$('paperPreview')
-  if(compareOriginal) {
+  if(paperView==='print') nativeExam.preview(draft,c)
+  else {
     c.width=source.width;c.height=source.height
     const pen=c.getContext('2d')
     pen.drawImage(source,0,0)
-    pen.scale(c.width/draft.w,c.height/draft.h)
-    for(const row of draft.rows) for(const item of row.items) {
-      pen.fillStyle=row.keep?'#0faa6733':'#ea345844'
-      pen.strokeStyle=row.keep?'#078b48':'#c71f43'
-      pen.fillRect(item.x-item.w/2,item.y-item.h/2,item.w,item.h)
-      pen.strokeRect(item.x-item.w/2,item.y-item.h/2,item.w,item.h)
-    }
-  } else nativeExam.preview(draft,c)
+    if(paperView==='regions') drawRegions(pen,c)
+  }
   pageEditor.highlight(c)
-  $('showPrint').setAttribute('aria-pressed',!compareOriginal && !pageEditor.active)
-  $('showSource').setAttribute('aria-pressed',compareOriginal)
+  for(const [id,view] of [['showPrint','print'],['showOriginal','original'],['showSource','regions']]) {
+    $(id).setAttribute('aria-pressed',!pageEditor.active && paperView===view)
+  }
+}
+function drawRegions(pen,c) {
+  pen.scale(c.width/draft.w,c.height/draft.h)
+  for(const row of draft.rows) for(const item of row.items) {
+    pen.fillStyle=row.keep?'#0faa6733':'#ea345844'
+    pen.strokeStyle=row.keep?'#078b48':'#c71f43'
+    pen.fillRect(item.x-item.w/2,item.y-item.h/2,item.w,item.h)
+    pen.strokeRect(item.x-item.w/2,item.y-item.h/2,item.w,item.h)
+  }
 }
 const operators='+-−×÷=≠<>≤≥±%√/＋－＊＝*'
 const tokenViews=new Map()
@@ -129,7 +134,6 @@ function chooseOperator(input,index) {
     button.onclick=()=>{
       $('operatorPicker').close()
       input.setRangeText(sign,index,index+1,'end')
-      compareOriginal=false
       input.dispatchEvent(new Event('input',{bubbles:true}))
       input.previousElementSibling.querySelector('[data-index="'+index+'"]')?.focus({preventScroll:true})
     }
@@ -156,7 +160,7 @@ function equationBar(input,bar) {
   if(start) bar.append(text.slice(start))
 }
 $('paperPreview').onclick=e=>{
-  if(compareOriginal) return
+  if(paperView!=='print') return
   const c=e.currentTarget,r=c.getBoundingClientRect()
   const x=(e.clientX-r.left)*c.width/r.width/2,y=(e.clientY-r.top)*c.height/r.height/2
   if(pageEditor.active) return pageEditor.pick(x,y)
@@ -338,7 +342,7 @@ function renderParts() {
         equationBar(input,bar)
         item.text=input.value
         input.className=''
-        if(!compareOriginal) refreshPaper()
+        if(paperView==='print') refreshPaper()
       }
       group.append(bar,input)
       if(item===row.items[0] && ['单元','标题','题干','补充','大题'].includes(row.type)) {
@@ -359,7 +363,6 @@ function renderParts() {
   showProof(true)
   $('proofBody').hidden=false
   $('downloadPdf').disabled=modelReview.busy
-  compareOriginal=false
   refreshPaper()
 }
 $('insertLine').onclick=()=>{
@@ -383,8 +386,9 @@ function showProof(show) {
   $('proof').hidden=!show
   if(!show) resize(zoom)
 }
-$('showPrint').onclick=$('finishLayout').onclick=()=>pageEditor.close(false)
-$('showSource').onclick=()=>pageEditor.close(true)
+$('showPrint').onclick=$('finishLayout').onclick=()=>pageEditor.close('print')
+$('showOriginal').onclick=()=>pageEditor.close('original')
+$('showSource').onclick=()=>pageEditor.close('regions')
 $('showLayout').onclick=()=>pageEditor.open()
 $('save').onclick=$('autoLayout').onclick=()=>{
   if(!draft && !scanController) startLayout()

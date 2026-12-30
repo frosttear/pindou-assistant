@@ -159,14 +159,22 @@ const pageEditor=(()=>{
   return {
     get active(){return !panel.hidden},
     clear(){
+      paperView='print'
       history.length=0
       current=0
       mode(false)
       $('paperScale').value='100'
       $('paperPreview').style.width='100%'
     },
-    open(){compareOriginal=false;mode(true);draw()},
-    close(original){mode(false);compareOriginal=original;refreshPaper()},
+    open(){paperView='print';mode(true);draw()},
+    close(view){
+      const scroll=$('paperPreview').parentElement
+      const fraction=scroll.scrollTop/(scroll.scrollHeight-scroll.clientHeight||1)
+      mode(false)
+      paperView=view
+      refreshPaper()
+      scroll.scrollTop=fraction*(scroll.scrollHeight-scroll.clientHeight)
+    },
     pick(x,y){
       const target=$('paperPreview').regions.find(r=>x>=r.x-3 && x<=r.x+r.width+3 && Math.abs(y-r.y)<Math.max(9,r.size*.7))
       if(target) {current=target.id;draw();panel.scrollTop=0}

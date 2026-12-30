@@ -86,8 +86,9 @@ article[hidden]{display:none}
 #proofStatus{margin:8px 0}
 #proofBody:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:16px;height:72dvh}
 .proof-paper,#pageEditor,#proofList{min-width:0;overflow:auto;padding:10px;border-radius:10px}
-.proof-paper{background:#eeedf6}
-.proof-paper .group{position:sticky;top:0;width:fit-content;margin:0 auto 10px}
+.proof-paper{display:flex;flex-direction:column;min-height:0;overflow:hidden;background:#eeedf6;padding:5px}
+.paper-scroll{position:relative;overflow:auto;min-height:0;flex:1}
+.proof-paper .group{flex:none;width:fit-content;margin:0 auto 5px;flex-wrap:wrap;justify-content:center;max-width:100%}
 #paperPreview{display:block;width:100%;cursor:auto;touch-action:auto}
 #proofList,#pageEditor{border:1px solid var(--border)}
 #parts>div{padding:9px 0;border-bottom:1px solid var(--border)}
@@ -186,8 +187,6 @@ nav h1 small{font-size:12px;font-weight:600;color:#603bc6;background:#f0ebff;bor
 #blockTools label{justify-content:space-between;font-size:14px;overflow-wrap:anywhere;margin:7px 0}
 #pageEditor #finishLayout{width:100%;margin:12px 0 0;background:var(--accent);color:white}
 @media(max-width:800px){#proofBody:not([hidden]){height:76dvh}.proof-paper .group button{padding:7px 9px}}
-.proof-paper{position:relative}
-.proof-paper .group{left:0;flex-wrap:wrap;justify-content:center;max-width:100%;z-index:1}
 #paperScale{font:inherit;color:#5931cf;border:0;background:#f3f3f9;padding:6px 1px}
 #blockTools input{display:block;width:100%;margin-top:10px}
-@media(max-width:480px){.proof-paper .group button{padding:7px 6px;font-size:13px}#paperScale{font-size:13px}}
+@media(max-width:480px){.proof-paper .group button{padding:7px 5px;font-size:13px}#paperScale{font-size:13px}}
