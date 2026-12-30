@@ -64,13 +64,24 @@ const examStructure=(()=>{
   // letters at the same left edge, not just a lone initial or a Latin word.
   function letterPrefix(row) {
     const text=row.items.map(i=>i.text).join('')
+    if(row.detectedMarker && !row.manualMarker) {
+      const m=examNumbers.resolved(row)
+      if(m.style.startsWith('letter') && !m.raw) {
+        return {n:64+m.n,letter:String.fromCharCode(64+m.n),text:examNumbers.format(m.style,m.n),offset:m.offset}
+      }
+    }
+    const circle=text.match(/^\s*([Ⓐ-ⓩ])\s*(?=\S)/u)
+    if(circle) {
+      const letter=circle[1].normalize('NFKC')
+      return {n:letter.toUpperCase().charCodeAt(0),letter,text:circle[1],offset:circle[0].length}
+    }
     const m=text.match(/^\s*(?:[（(【［\[]\s*([A-Za-zＡ-Ｚａ-ｚ])\s*[）)】］\]]|([A-Za-zＡ-Ｚａ-ｚ])\s*[.．、:：)）])\s*(?=\S)/u)
     if(!m) return
     const n=(m[1]||m[2]).normalize('NFKC').toUpperCase().charCodeAt(0)
     return {n,letter:m[1]||m[2],text:m[0].trim(),offset:m[0].length}
   }
   function letterLists(rows) {
-    const eligible=r=>r && (!r.type || r.type==='题干' || r.type==='补充') &&
+    const eligible=r=>r && !r.manualMarker && (!r.type || r.type==='题干' || r.type==='补充') &&
       !r.grid && !r.columns && !r.pair && (!r.align || r.align==='left') && !r.clip &&
       (!r.paragraph || r.paragraph==='letter' || r.paragraph==='continue') &&
       !r.items.slice(1).some(i=>letterPrefix({items:[i]}))
@@ -89,7 +100,7 @@ const examStructure=(()=>{
         const delta=left(next.items[0])-x
         const marker=letterPrefix(next)
         if(marker) {
-          if(marker.n!==last+1 || Math.abs(delta)>height*.85) break
+          if(marker.n!==last+1 || Math.abs(delta)>height*(row.detectedMarker || next.detectedMarker?2.5:.85)) break
           last=marker.n
         } else if(next.paragraph!=='continue' && (next.y-prev.y>height*1.95 ||
           delta<height*.38 || delta>height*2.6 || /^\s*(?:\d+[.．、]|[（(]\d|[①-⑳])/.test(next.items[0].text))) break

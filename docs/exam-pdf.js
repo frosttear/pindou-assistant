@@ -273,6 +273,21 @@ const nativeExam=(()=>{
         if(signal.aborted) throw error
         console.warn('字体与拼音分析失败，保留基础识别结果',error)
       }
+      try {
+        let ready=false
+        await examNumbers.refine(layout,ctx,async(data,dims)=>{
+          if(!ready) {
+            const model=await load('question-number-v1.onnx','题号与选项模型')
+            await call({model},[model])
+            ready=true
+          }
+          progress('复核题号与选项…')
+          return (await call({data,dims},[data.buffer])).data
+        })
+      } catch(error) {
+        if(signal.aborted) throw error
+        console.warn('题号复核失败，保留原始识别结果',error)
+      }
       return {...scan,layout}
     } finally {
       signal.removeEventListener('abort',abort)
@@ -325,6 +340,21 @@ const nativeExam=(()=>{
       if(match) return {n:Number(match[1]),left:item.x-item.w/2}
     }
     for(const [index,row] of rows.entries()) {
+      if(!row.grid && !row.columns && ['题干','大题','补充'].includes(row.type)) {
+        const m=examNumbers.resolved(row)
+        if(m && (row.manualMarker || !['plain','continue'].includes(row.paragraph) && (row.detectedMarker && !row.numbering?.letter || m.style.startsWith('cn') ||
+          ['letterCircle','lowerCircle'].includes(m.style) && !row.numbering))) {
+          const level=m.level??examNumbers.level(m.style,row.paragraph)
+          const text=m.raw || examNumbers.format(m.style,m.n)
+          depth=text?level+1:0
+          lastY=row.y
+          row.numbering={depth,offset:m.offset,prefixes:text?[{level,text}]:[]}
+          delete row.autoAlign
+          delete row.autoIndent
+          delete row.letterStops
+          continue
+        }
+      }
       if(row.numbering?.letter) {depth=0;continue}
       if(row.figure && row.pair) continue
       if(!['题干','补充'].includes(row.type) || row.grid || row.columns || row.align && row.align!=='left' || row.paragraph==='plain') {
@@ -355,8 +385,8 @@ const nativeExam=(()=>{
           offset+=match[0].length
         }
       }
-      if(row.paragraph==='main' || row.paragraph==='sub') {
-        const level=row.paragraph==='sub'?1:0
+      if(examNumbers.levels.includes(row.paragraph)) {
+        const level=examNumbers.levels.indexOf(row.paragraph)
         if(!prefixes.length) prefixes.push({level,text:''})
         else if(prefixes.length===1) prefixes[0].level=level
       }
@@ -515,8 +545,8 @@ const nativeExam=(()=>{
       const rightPad=Math.min(span*.3,(row.rightIndent??row.autoRight??0)*size*unit)
       span-=rightPad
       const plan=row.numbering
-      const slots=(plan?.letter?[0,plan.gutter]:[0,25,62,82]).map(v=>v*unit)
-      if(plan && row.hanging!=null) slots[plan.depth]=slots[plan.depth-1]+row.hanging*size*unit
+      const slots=(plan?.letter?[0,plan.gutter]:[0,25,62,82,108]).map(v=>v*unit)
+      if(plan?.depth && row.hanging!=null) slots[plan.depth]=slots[plan.depth-1]+row.hanging*size*unit
       let shift=0
       if(row.regionIndent!=null) {
         // The region starts at the marker, or at the body on a continuation.
@@ -544,7 +574,15 @@ const nativeExam=(()=>{
             if(!text) continue
             const marker=level===1 && /^(?:\(.*）|（.*\))$/.test(text)?'（'+text.slice(1,-1)+'）':text
             block(items[0],left+slots[level],slots[level+1]-slots[level]-2*unit,size)
-            blocks.at(-1).text=marker
+            const prefix=blocks.at(-1)
+            prefix.text=marker
+            if(/^[㊀-㊉]$/.test(marker)) {
+              prefix.text=marker.normalize('NFKC')
+              prefix.ring=true
+              prefix.size*=.74
+              prefix.center=true
+              prefix.right=false
+            }
           }
         }
       }
@@ -928,9 +966,9 @@ const nativeExam=(()=>{
         c.fillRect(x,b.y-b.size*.55,c.measureText(edit.to).width*scale,b.size*1.16)
         c.fillStyle='#111'
       }
-      foreground.push({b,left,scale,font:c.font})
+      foreground.push({b,left,scale,width,font:c.font})
     }
-    for(const {b,left,scale,font} of foreground) {
+    for(const {b,left,scale,width,font} of foreground) {
       c.font=font
       if(b.bold) {
         c.lineWidth=b.size*.035
@@ -940,6 +978,13 @@ const nativeExam=(()=>{
         c.beginPath();c.arc(left+x,y,r,0,Math.PI*2);c.fill()
       })
       if(b.badge?.dark) c.fillStyle='white'
+      if(b.ring) {
+        c.beginPath()
+        c.arc(left+Math.min(width,b.available)/2,b.y,b.size*.8,0,Math.PI*2)
+        c.lineWidth=.65
+        c.strokeStyle='#111'
+        c.stroke()
+      }
       c.fillText(printText(b.text),left,b.y+b.size*.36,b.available)
       c.fillStyle='#111'
     }
@@ -994,6 +1039,8 @@ const nativeExam=(()=>{
       const runs=heading?[[heading[1],font],[heading[2],latin],[heading[3],font]]:[[text,body]]
       const width=runs.reduce((sum,[s,f])=>sum+(s?f.widthOfTextAtSize(s,b.size):0),0)
       const x=b.x+Math.max(0,b.available-width)*(b.center ? .5 : b.right?1:0)
+      if(b.ring) page.drawCircle({x:x+Math.min(width,b.available)/2,y:ph-b.y,size:b.size*.8,
+        borderColor:PDFLib.grayscale(0),borderWidth:.65})
       page.pushOperators(PDFLib.pushGraphicsState(),PDFLib.concatTransformationMatrix(Math.min(1,b.available/(width||1)),0,0,1,x,0))
       if(!heading) examEmphasis.draw(b,s=>body.widthOfTextAtSize(printText(s),b.size),(x,y,r)=>{
         page.drawCircle({x,y:ph-y,size:r})

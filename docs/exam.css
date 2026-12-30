@@ -281,3 +281,8 @@ nav h1 small{font-size:12px;font-weight:600;color:#603bc6;background:#f0ebff;bor
 #restoreCellValue{background:#f2eeff;color:var(--accent)}
 #cellSymbol[hidden]{display:none}
 #cellSymbol{width:100%;margin-top:8px;color:var(--accent)}
+
+.layoutMarker{margin:9px 0;padding:9px 11px;border-radius:9px;background:#f6f4ff}
+.layoutMarker summary{cursor:pointer;color:var(--accent);font-weight:600}
+#blockTools .layoutMarker input{width:100px;margin:0}
+#pageEditor .layoutMarker button:first-of-type{background:var(--accent);color:white}

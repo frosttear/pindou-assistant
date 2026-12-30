@@ -321,6 +321,56 @@ const pageEditor=(()=>{
     tools.append(label)
     return label
   }
+  function numberControls(row,group,previous) {
+    const current=examNumbers.resolved(row)
+    const box=document.createElement('details'),caption=document.createElement('summary')
+    box.className='layoutMarker'
+    const describe=m=>m.raw || examNumbers.format(m.style,m.n)
+    const active=current && describe(current)
+    caption.textContent='标题序号 · '+(active||'添加')+(row.manualMarker?'（手动）':row.detectedMarker?'（模型复核）':'')
+    box.append(caption)
+    function field(title,values) {
+      const label=document.createElement('label'),el=document.createElement(values?'select':'input')
+      label.append(title,el)
+      if(values) for(const [k,v] of values) el.add(new Option(v,k))
+      box.append(label)
+      return el
+    }
+    const level=field('标题层级',[[0,'一级'],[1,'二级'],[2,'三级'],[3,'四级']])
+    const style=field('编号样式',Object.entries(examNumbers.formats).map(([k,[v]])=>[k,v]))
+    const number=field('序号值')
+    const choices=[...previous].reverse().map(examNumbers.resolved).filter(m=>examNumbers.formats[m?.style])
+    style.value=examNumbers.formats[current?.style]?current.style:choices[0]?.style || 'number'
+    level.value=current?.level??examNumbers.level(style.value,row.paragraph)
+    number.type='number';number.min=1;number.inputMode='numeric'
+    function suggest() {
+      const last=choices.find(m=>m.style===style.value)
+      const next=current?.n || (last?.n||0)+1
+      number.value=next<=examNumbers.formats[style.value][1]?next:1
+    }
+    suggest()
+    const apply=document.createElement('button'),clear=document.createElement('button'),reset=document.createElement('button')
+    function update() {
+      const value=examNumbers.format(style.value,number.valueAsNumber)
+      number.max=examNumbers.formats[style.value][1]
+      apply.textContent=value?'应用 '+value:'请输入 1–'+number.max
+      apply.disabled=!value
+    }
+    apply.onclick=()=>edit(()=>{
+      group.manualMarker={style:style.value,n:number.valueAsNumber,level:Number(level.value)}
+    })
+    clear.textContent='无编号'
+    clear.disabled=!active
+    clear.onclick=()=>edit(()=>{group.manualMarker={style:'none'}})
+    reset.textContent='恢复自动'
+    reset.disabled=!row.manualMarker
+    reset.onclick=()=>edit(()=>{delete group.manualMarker})
+    style.onchange=()=>{suggest();update()}
+    number.oninput=update
+    box.append(apply,clear,reset)
+    update()
+    return box
+  }
   function showBlock() {
     const block=$('pageBlock')
     panel.scrollTop+=block.getBoundingClientRect().top-panel.getBoundingClientRect().top-10
@@ -384,6 +434,9 @@ const pageEditor=(()=>{
       groups.splice(dest,0,groups.splice(current,1)[0])
       current=dest
     }
+    if(['题干','大题','补充'].includes(active.type) && !active.grid && !active.columns) {
+      positions.push(numberControls(active,group,rows.slice(0,index)))
+    }
     button('上移',()=>move(-1),index===0)
     button('下移',()=>move(1),!next)
     const flexible=r=>r && !r.clip && !r.pair && !['表格','示意图'].includes(r.type)
@@ -392,7 +445,7 @@ const pageEditor=(()=>{
         if(v==='') delete group.wordGap
         else group.wordGap=Number(v)
       })
-      select('序号段落',[['','自动'],['main','一级题号'],['sub','二级小题'],['letter','字母选项'],['continue','接上段正文'],['plain','普通段落']],
+      if(!group.manualMarker) select('序号段落',[['','自动'],['main','一级题号'],['sub','二级小题'],['third','三级小题'],['fourth','四级小题'],['letter','字母选项'],['continue','接上段正文'],['plain','普通段落']],
         group.paragraph||'',v=>{group.paragraph=v;if(v) delete group.align})
     }
     if(['标题','题干','大题','单元','补充'].includes(active.type) && !active.grid) {
