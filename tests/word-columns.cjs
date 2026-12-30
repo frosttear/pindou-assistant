@@ -6,6 +6,15 @@ const {chromium}=require('playwright')
     const page=await browser.newPage({viewport:{width:390,height:844}})
     page.setDefaultTimeout(120000)
     await page.goto(process.argv[2]||'http://127.0.0.1:8314/exam.html')
+    const titles=await page.evaluate(()=>{
+      const box=(text,x=80,w=80,y=50)=>({text,x,y,w,h:22})
+      const cases=['【Unit1】','[Unit 12]','［unit 7］','Unit 8','（Unit 23）','【Unit 3】fifteen','Unit 6】','【Unit 99']
+      const separate=[box('【',34,10),box('】',126,10)]
+      return [...cases.map(t=>wordHeading(box(t),[]).text),
+        wordHeading(box('Unit 9'),separate).text,
+        wordHeading(box('Unit 5'),[box('【',34,10,82),box('】',200,10)]).text]
+    })
+    assert.deepEqual(titles,['【Unit 1】','[Unit 12]','［Unit 7］','Unit 8','（Unit 23）','【Unit 3】','Unit 6】','【Unit 99','【Unit 9】','Unit 5'])
     const counts=[2,4,1,3,5]
     const sheet=await page.evaluate(async counts=>{
       await nativeExam.fonts()
@@ -45,10 +54,11 @@ const {chromium}=require('playwright')
       }
       nativeExam.preview(draft,canvas)
       const pdf=await nativeExam.pdf(draft)
-      return {rows:rows.map(r=>[r.columns,r.items.length]),positions,
+      return {titles:draft.rows.filter(r=>r.type==="单元").map(r=>r.items[0].text),rows:rows.map(r=>[r.columns,r.items.length]),positions,
         lines:regionsMask.rules.length,pdf:pdf.type}
     })
     const expected=counts.flatMap(n=>[[n,n],[n,n],[n,n],[n,Math.max(1,n-1)]])
+    assert.deepEqual(result.titles,counts.map((_,i)=>"Unit "+(i+1)))
     assert.deepEqual(result.rows,expected)
     assert.equal(result.lines,56)
     assert.equal(result.pdf,'application/pdf')

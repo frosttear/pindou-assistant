@@ -181,6 +181,77 @@ function addReading(group,input,item) {
   group.querySelector('input[type=checkbox]').addEventListener('change',()=>queueMicrotask(update))
   update()
 }
+// Only edit a recognised prefix after an explicit click. A bare leading
+// quantity or a decimal belongs to the question, not to its numbering.
+function questionPrefix(text) {
+  const match=text.match(/^\s*(?:(\d{1,4})(?:[.．](?!\d)|[、)）])|[（(【［\[](\d{1,4})[）)】］\]]|第(\d{1,4})题|([①-⑳]))[ \t　]*/)
+  if(!match) return {number:'',body:text}
+  const number=match[1] || match[2] || match[3] || String(match[4].charCodeAt(0)-0x245f)
+  return {number,body:text.slice(match[0].length)}
+}
+function markerEditor(group,input,row,index) {
+  const heading=row.type==='单元' || row.type==='标题'
+  const panel=document.createElement('details'),summary=document.createElement('summary')
+  panel.className='marker'
+  panel.hidden=input.disabled
+  summary.textContent=heading?'标题括号':'题号格式'
+  const controls=document.createElement('div')
+  const style=document.createElement('select'),number=document.createElement('input')
+  const apply=document.createElement('button'),note=document.createElement('small')
+  const formats=heading?['【#】','[#]','［#］','（#）','(#)']:
+    ['#.','#．','#、','（#）','(#)','#)','#）','[#]','【#】','第#题','①']
+  style.setAttribute('aria-label',summary.textContent+' '+(index+1))
+  style.add(new Option('保留当前格式',''))
+  for(const pattern of formats) style.add(new Option(pattern.replace('#',heading?'标题':'1'),pattern))
+  style.add(new Option(heading?'无括号':'无题号','none'))
+  number.type='number'
+  number.min=1
+  number.max=9999
+  number.inputMode='numeric'
+  number.placeholder='编号'
+  number.setAttribute('aria-label','编号 '+(index+1))
+  function update() {
+    const pattern=style.value
+    number.hidden=heading || !pattern || pattern==='none'
+    let result=input.value
+    if(pattern && heading) {
+      const body=input.value.replace(/^[【［\[（(]/,'').replace(/[】］\]）)]$/,'')
+      result=pattern==='none'?body:pattern.replace('#',()=>body)
+    } else if(pattern) {
+      const {body}=questionPrefix(input.value)
+      const n=number.valueAsNumber
+      if(pattern==='none') result=body
+      else if(!Number.isInteger(n) || n<1 || n>(pattern==='①'?20:9999)) {
+        note.textContent=pattern==='①'?'请输入 1 到 20 的编号':'请输入题号'
+        apply.disabled=true
+        return
+      } else {
+        const prefix=pattern==='①'?String.fromCharCode(0x245f+n):pattern.replace('#',number.value)
+        result=prefix+' '+body
+      }
+    }
+    note.textContent=pattern?'预览　'+result.slice(0,36)+(result.length>36?'…':''):''
+    apply.disabled=input.disabled || result===input.value
+    apply.onclick=()=>{
+      if(input.disabled) return
+      input.value=result
+      input.dispatchEvent(new Event('input',{bubbles:true}))
+      panel.open=false
+    }
+  }
+  function reset() {
+    style.value=''
+    number.value=heading?'':questionPrefix(input.value).number
+    update()
+  }
+  apply.textContent='应用'
+  style.onchange=number.oninput=update
+  input.addEventListener('input',reset)
+  controls.append(style,number,apply)
+  panel.append(summary,controls,note)
+  group.append(panel)
+  reset()
+}
 function renderParts() {
   clearReview()
   tokenViews.clear()
@@ -215,10 +286,15 @@ function renderParts() {
         if(!compareOriginal) refreshPaper()
       }
       group.append(bar,input)
+      if(item===row.items[0] && ['单元','标题','题干','补充'].includes(row.type)) {
+        markerEditor(group,input,row,index)
+      }
       if(item.alternative) addReading(group,input,item)
     }
     toggle.onchange=()=>{
       row.keep=toggle.checked
+      const marker=group.querySelector('.marker')
+      if(marker) marker.hidden=!row.keep
       if($('partition').checked) syncRegions()
       group.querySelectorAll('input[type=text]').forEach(input=>{input.disabled=!row.keep;equationBar(input,input.previousElementSibling)})
       refreshPaper()
@@ -235,7 +311,7 @@ $('insertLine').onclick=()=>{
   const y=Math.min(h-10,Math.max(0,...rows.filter(r=>r.keep).map(r=>r.y))+40)
   rows.push({type:'补充',keep:true,y,items:[{x:w/2,y,w:w*.9,h:24,text:'',conf:1}]})
   renderParts()
-  $('parts').lastChild.lastChild.focus()
+  $('parts').lastChild.querySelector('input[type=text]').focus()
 }
 $('rescan').onclick=()=>{
   if(!confirm('将用处理后的图重新分区，替换当前校对内容。继续吗？')) return

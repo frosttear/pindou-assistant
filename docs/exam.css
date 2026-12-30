@@ -148,3 +148,10 @@ h2{font-size:16px}.bar,.head{font-size:13px}
 #forgetConfig{color:#943625}
 .vaultActions{margin-top:8px}
 #modelProvider{display:block;width:100%;padding:9px;border:1px solid #ccc1fc;border-radius:8px;margin-top:4px;font:400 16px system-ui;color:inherit;background:white}
+.marker{margin-top:5px;color:var(--accent);font-size:13px}
+.marker summary{cursor:pointer;padding:4px 0;width:fit-content}
+.marker div{display:flex;flex-wrap:wrap;gap:6px}
+.marker select,.marker input{max-width:100%;font-size:16px;padding:6px;border:1px solid var(--border);border-radius:8px;background:white;color:#29263f}
+.marker input{width:80px;cursor:text}
+.marker button{background:#eee9ff}
+.marker small{display:block;overflow-wrap:anywhere}

@@ -1,8 +1,33 @@
 'use strict'
+// Preserve punctuation supplied by OCR, including detached bracket boxes.
+// Do not infer missing punctuation from the other headings on the page.
+function wordHeading(line,lines) {
+  const match=line.text.match(/^\s*([【［\[（(]?)\s*unit\s*(\d+)(?:\s*([】］\]）)]))?/i)
+  if(!match) return
+  let [,open,number,close='']=match
+  let left=line.x-line.w/2,right=line.x+line.w/2
+  const tail=line.text.slice(match[0].length).trim()
+  for(const part of lines) {
+    if(part===line || Math.abs(part.y-line.y)>line.h*.4 || part.w>line.h) continue
+    const glyph=part.text.trim(),l=part.x-part.w/2,r=part.x+part.w/2
+    if(!open && /^[【［\[（(]$/.test(glyph) && Math.abs(r-left)<line.h*.45 && l<left) {
+      open=glyph
+      left=l
+    }
+    if(!close && !tail && /^[】］\]）)]$/.test(glyph) && Math.abs(l-right)<line.h*.45 && r>right) {
+      close=glyph
+      right=r
+    }
+  }
+  // Cap only boxes that also contain trailing answer text.
+  if(tail) right=Math.min(right,left+line.h*(2.5+number.length*.5+open.length*.5+close.length*.5))
+  return {...line,text:open+'Unit '+number+close,x:(left+right)/2,w:right-left}
+}
+
 // Unit headings and aligned Chinese prompts distinguish vocabulary
 // sheets from prose and ruled arithmetic tables. Work in normalized OCR pixels.
 function wordGrid(lines,w,h,ctx) {
-  const units=lines.filter(l=>/^[【\[（(]?\s*unit\s*\d+/i.test(l.text) && l.x<w*.3)
+  const units=lines.filter(l=>l.x<w*.3).map(l=>wordHeading(l,lines)).filter(Boolean)
   if(!units.length || !lines.some(l=>/单词|词汇|默写/.test(l.text) && l.y<units[0].y)) return
   const pixels=ctx.getImageData(0,0,w,h).data
   const dark=(x,y,t=178)=>pixels[(y*w+x)*4]<t
@@ -107,9 +132,9 @@ async function wordLayout(groups,lines,w,h,read,progress) {
     rows.push({type:'信息栏',keep:true,y,items:fields.map(f=>({...f,text:f.text.match(/班级|姓名|学号/)[0]+' __________',alternative:null})).sort((a,b)=>a.x-b.x)})
   }
   for(const {unit,prompts,columns} of groups) {
-    const text=unit.text.match(/unit\s*\d+/i)[0].replace(/unit\s*/i,'Unit ')
+    const text=unit.text
     progress('分栏识别 '+text+' 的中文提示…')
-    rows.push({type:'单元',keep:true,y:unit.y,items:[{...unit,text,alternative:null,w:Math.min(unit.w,w*.129),x:unit.x-unit.w/2+Math.min(unit.w,w*.129)/2}]})
+    rows.push({type:'单元',keep:true,y:unit.y,items:[{...unit,alternative:null}]})
     const items=[]
     for(const p of prompts) {
       const first=await read(p,false)
