@@ -243,3 +243,4 @@ nav h1 small{font-size:12px;font-weight:600;color:#603bc6;background:#f0ebff;bor
 #parts .formula{clear:both}
 #operatorChoices button:has(small){display:flex;flex-direction:column;gap:3px}
 #operatorChoices small{font-size:12px}
+#applyRegions{flex:none;margin:0 auto 6px;background:var(--accent);color:white;padding:6px 14px;font-size:14px}

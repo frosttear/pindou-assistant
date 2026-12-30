@@ -40,11 +40,11 @@ const pageEditor=(()=>{
     const seen=new Set(draft.layout.groups.flatMap(g=>g.refs.map(ref=>ref[0])))
     draft.rows.forEach((r,i)=>{if(!seen.has(i)) draft.layout.groups.push(pageGroup(r,i))})
   }
-  function edit(action) {
+  function edit(action,redraw=draw) {
     history.push({layout:JSON.stringify(draft.layout),current})
     if(history.length>50) history.shift()
     action()
-    draw()
+    redraw()
     recentExams.changed()
   }
   function button(title,action,disabled=false) {
@@ -219,6 +219,13 @@ const pageEditor=(()=>{
   }
   $('paperMargin').onchange=e=>edit(()=>draft.layout.margin=Number(e.target.value))
   $('paperDirection').onchange=e=>edit(()=>draft.layout.direction=e.target.value)
+  $('applyRegions').onclick=()=>{
+    init()
+    const preview=()=>pageEditor.close('print')
+    if(draft.layout.style!=='regions') edit(()=>draft.layout.style='regions',preview)
+    else {preview();recentExams.changed()}
+    layoutMessage('分区排版保留题目位置和答题留白。可在「调整版面」顶部切换排版方式。')
+  }
   $('paperStyle').onchange=e=>edit(()=>draft.layout.style=e.target.value)
   $('pageBlock').onchange=e=>{current=Number(e.target.value);selectedItem=null;selectedLine=0;draw()}
   $('undoPage').onclick=()=>{
@@ -246,7 +253,8 @@ const pageEditor=(()=>{
     },
     open(){
       paperView='print';mode(true);draw()
-      showBlock()
+      if(selectedItem) showBlock()
+      else panel.scrollTop=0
     },
     close(view){
       const editing=!panel.hidden

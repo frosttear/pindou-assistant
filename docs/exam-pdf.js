@@ -408,6 +408,7 @@ const nativeExam=(()=>{
     }
     const heights={拼音填空:41,拼音选择:26,单元:32,填空:29,标题:33,信息栏:32,题干:20,表格:25,示意图:24,算式:24}
     const rowHeights=active.map(rowHeight)
+    const reference=examStructure.regionPlan(active,doc,width,ph-margin*2,rowHeights)
     const measured=examStructure.spacing(active,doc,rowHeights,ph-margin*2)
     const starts=active.map((row,i)=>{
       const prev=active[i-1]
@@ -438,7 +439,7 @@ const nativeExam=(()=>{
     })
     const total=active.reduce((sum,row,i)=>sum+rowHeights[i]+work(row,i)+spacing[i],0)
     const breaks=measured?0:starts.filter(Boolean).length
-    const unit=Math.min(1,(ph-margin*2)/(total+breaks*10||1))
+    const unit=reference?.unit??Math.min(1,(ph-margin*2)/(total+breaks*10||1))
     const gap=measured?0:Math.max(0,Math.min(87,(ph-margin*2-total*unit)/(breaks+1)))
     let y=margin,current
     function block(item,x,available,size,center=false) {
@@ -532,7 +533,7 @@ const nativeExam=(()=>{
           const [from,end]=row.blankStops[j]
           block(item,left+start,from-start-2,size)
           Object.assign(blocks.at(-1),{text,offset})
-          lines.push([left+from,y+5*unit,left+end,y+5*unit,1.15])
+          underline(left+from,left+end,size)
           start=end+8
         })
         return
@@ -573,7 +574,7 @@ const nativeExam=(()=>{
           Object.assign(blocks.at(-1),{text,offset})
         }
         if(item.underline) {
-          lines.push([x+available-blank+2,y+5*unit,x+available-4,y+5*unit,1.15])
+          underline(x+available-blank+2,x+available-4,size)
           if(item.answer?.restore && item.answer.text) {
             block(item,x+available-blank+2,Math.max(1,blank-6),size,true)
             blocks.at(-1).text=item.answer.text
@@ -581,6 +582,52 @@ const nativeExam=(()=>{
         }
         x+=available
       })
+    }
+    function underline(from,to,em) {
+      const base=y+Math.max(6.5,em*.59)*unit
+      if(to>from) lines.push([from,base,to,base,1.15])
+    }
+    // Use the OCR boxes as anchors, keeping edits and all original item
+    // references. Do not draw the source page or the ignored answer boxes.
+    function regionText(row) {
+      const em=row.size||row.autoSize,mid=y
+      const first=reference.X(row.items[0].x-row.items[0].w/2)
+      const start=row.indent==null?first:Math.min(pageWidth*.35,row.indent*em*unit)
+      const end=Math.max(start+1,pageWidth-Math.min(pageWidth*.3,(row.rightIndent||0)*em*unit))
+      const scale=Math.min(1,(end-start)/Math.max(1,pageWidth-first))
+      const X=v=>pageMargin+start+(reference.X(v)-first)*scale
+      const edge=pageMargin+end
+      for(const [j,item] of row.items.entries()) {
+        const next=row.items[j+1],x=X(item.x-item.w/2)
+        const limit=next?X(next.x-next.w/2):edge
+        const span=Math.max(1,Math.min(limit,X(item.x+item.w/2))-x)
+        const write=row.type==='拼音填空'
+        y=mid
+        if(examLanguage.useClip(item)) pronunciation(item,x,span,em,true)
+        else block(item,x,span,em)
+        if(item.underline) {
+          const rule=item.ruleStart??item.x+item.w/2
+          const l=X(rule),r=Math.min(limit,X(rule+item.underline))
+          underline(l,r,em)
+          if(item.answer?.restore && item.answer.text) {
+            block(item,l,Math.max(1,r-l),em,true)
+            blocks.at(-1).text=item.answer.text
+          }
+        } else if(row.type==='填空') {
+          underline(x+span+3,limit-6,em)
+        } else if(write) {
+          const center=x+span/2,r=Math.min(em*2.6*unit,center-pageMargin,limit-center)
+          y=mid+em*1.35*unit
+          for(const [k,char] of ['（','）'].entries()) {
+            block(item,center+(k?r-em*unit:-r),em*unit,em)
+            blocks.at(-1).text=char
+          }
+        } else if(row.choiceBoxes) {
+          const r=em*.42*unit,cx=Math.min(limit-r-2,x+span+em)
+          lines.push([cx-r,y-r,cx+r,y-r],[cx+r,y-r,cx+r,y+r],[cx+r,y+r,cx-r,y+r],[cx-r,y+r,cx-r,y-r])
+        }
+      }
+      y=mid
     }
     function inset(row,span) {
       const em=(row.size||row.autoSize||12)*unit
@@ -596,7 +643,9 @@ const nativeExam=(()=>{
       const height=rowHeights[i]*unit
       y+=starts[i]?gap:spacing[i]*unit
       y+=height/2
-      if(kind==='拼音填空' || kind==='拼音选择') {
+      if(reference) y=pageMargin+reference.centers[i]*unit
+      if(row.byRegion) regionText(row)
+      else if(kind==='拼音填空' || kind==='拼音选择') {
         const mid=y,cell=width/row.columns,write=kind==='拼音填空'
         for(const [j,item] of items.entries()) {
           const x=margin+cell*row.slots[j]+3
@@ -617,7 +666,7 @@ const nativeExam=(()=>{
         for(const [j,item] of items.entries()) {
           const x=margin+cell*row.slots[j],space=Math.min(cell*.54,Math.max(19,item.text.length*12*unit))
           block(item,x,space,12)
-          lines.push([x+space+4,y+7*unit,x+cell-12,y+7*unit,1.15])
+          underline(x+space+4,x+cell-12,row.size||13)
         }
       } else if(row.clip || row.figure || row.pair) {
         const caption=row.figure || row.clip?row.caption:row
@@ -627,6 +676,10 @@ const nativeExam=(()=>{
           const h=Math.min(row.imageHeight*unit,width*row.clip.h/row.clip.w),span=h*row.clip.w/row.clip.h
           const left=row.figure?.onLeft
           let x=caption?(left?margin:margin+width-span):margin+(width-span)/2
+          if(row.regionImage) {
+            const anchor=pageMargin+reference.X(row.clip.x)-span/2
+            x=row.indent!=null?margin:Math.min(margin+width-span,Math.max(margin,anchor))
+          }
           if(caption && row.pictureX!=null) {
             // Respect the side occupied by the figure and keep at least
             // 60% of the printable area for the accompanying paragraph.
