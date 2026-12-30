@@ -29,6 +29,9 @@ const {chromium}=require('playwright');
   const data=ctx.getImageData(canvas.width*.25,canvas.height*.25,canvas.width*.25,canvas.height*.25).data
   return data.every((n,i)=>i%4===3?n===255:n<3)
  }))
+ await p.check('#strong')
+ assert.deepEqual(await p.evaluate(()=>palette.map(c=>c.n)),[10813,3])
+ await p.uncheck('#strong')
  await p.uncheck('#clean')
  assert.equal(await p.evaluate(()=>palette[1].n),4)
  await p.evaluate(()=>{

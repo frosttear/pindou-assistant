@@ -313,7 +313,7 @@ function cleanWhites(strong){
  const radius=strong?2:1
  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
   const i=y*W+x,c=source[i],v=info.get(c)
-  if(!v||v.light<(strong?165:190)||v.chroma>(strong?85:55))continue
+  if(!v||v.light<(strong?182:198)||v.chroma>(strong?66:50))continue
   const near=[]
   let close=0,support=0,available=0
   for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){
@@ -322,15 +322,24 @@ function cleanWhites(strong){
    if(!u)continue
    const adjacent=Math.max(Math.abs(dx),Math.abs(dy))===1
    if(adjacent)available++
-   if(u.light>=v.light-(strong?16:26)){
+   if(u.light>=v.light-(strong?10:13)){
     support++
     if(adjacent)close++
    }
    near.push(other)
   }
-  if(available<3||close>(strong?3:0)||support>near.length*(strong ? .27 : .2))continue
+  if(available<3||close>(strong?3:1)||support>near.length*(strong ? .27 : .2))continue
   const sorted=near.map(n=>info.get(n).light).sort((a,b)=>a-b)
-  if(v.light-sorted[Math.floor(sorted.length/2)]<(strong?24:42))continue
+  if(v.light-sorted[Math.floor(sorted.length/2)]<(strong?19:25))continue
+  // Protect narrow highlights that continue across a cell or along a line ending.
+  const follows=(dx,dy)=>{
+   if(x+dx<0||x+dx>=W||y+dy<0||y+dy>=H)return false
+   const neighbor=info.get(source[i+dy*W+dx])
+   return neighbor&&neighbor.light>=v.light-20&&distance2(v.rgb,neighbor.rgb)<3600
+  }
+  if([[1,0],[0,1],[1,1],[1,-1]].some(([a,b])=>
+   (follows(a,b)&&(follows(-a,-b)||follows(2*a,2*b)))||
+   (follows(-a,-b)&&follows(-2*a,-2*b))))continue
   // Pick the existing neighbor closest to the local median, preserving palette IDs.
   const median=[0,1,2].map(k=>near.map(n=>info.get(n).rgb[k]).sort((a,b)=>a-b)[Math.floor(near.length/2)])
   let replacement,best=Infinity
