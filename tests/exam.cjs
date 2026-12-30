@@ -9,6 +9,8 @@ const { pathToFileURL } = require('node:url')
     page.on('pageerror', e=>errors.push(e))
     await page.goto(process.argv[2] || pathToFileURL(process.cwd()+'/docs/index.html').href)
     await page.click('.exam-link')
+    // Keep the photo tools visible while exercising brush edits.
+    await page.uncheck("#partition")
     await page.locator('#moreTools summary').click()
     const data = await page.evaluate(()=>{
       const c=document.createElement('canvas')

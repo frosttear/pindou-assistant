@@ -33,6 +33,7 @@ const pageEditor=(()=>{
     if(history.length>50) history.shift()
     action()
     draw()
+    recentExams.changed()
   }
   function button(title,action,disabled=false) {
     const b=document.createElement('button')
@@ -82,7 +83,7 @@ const pageEditor=(()=>{
     }
     button('上移',()=>move(-1),index===0)
     button('下移',()=>move(1),!next)
-    const flexible=r=>r && !['表格','示意图'].includes(r.type)
+    const flexible=r=>r && !r.pair && !['表格','示意图'].includes(r.type)
     if(flexible(active)) {
       const count=active.grid || active.columns || (['算式','信息栏'].includes(active.type)?active.items.length:1)
       const choices=Array.from({length:Math.max(8,count)},(_,i)=>[i+1,(i+1)+' 栏'])
@@ -154,6 +155,7 @@ const pageEditor=(()=>{
     draft.layout=JSON.parse(prev.layout)
     current=prev.current
     draw()
+    recentExams.changed()
   }
   $('resetPage').onclick=()=>edit(()=>{delete draft.layout;current=0})
   return {

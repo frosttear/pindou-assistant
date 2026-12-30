@@ -190,3 +190,11 @@ nav h1 small{font-size:12px;font-weight:600;color:#603bc6;background:#f0ebff;bor
 #paperScale{font:inherit;color:#5931cf;border:0;background:#f3f3f9;padding:6px 1px}
 #blockTools input{display:block;width:100%;margin-top:10px}
 @media(max-width:480px){.proof-paper .group button{padding:7px 5px;font-size:13px}#paperScale{font-size:13px}}
+#recent{margin-top:10px;font-size:13px;color:#625886}
+#recent summary{cursor:pointer;color:var(--accent);font-weight:600}
+#recent p{margin:6px 0}
+#recentList>div{display:flex;align-items:center;border-bottom:1px solid var(--border)}
+#recentList button:first-child{display:block;flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#recentList small{display:block}
+#recentList button:last-child,#clearRecent{color:#99364c}
+#clearRecent[hidden]{display:none}

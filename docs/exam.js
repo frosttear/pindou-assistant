@@ -210,7 +210,7 @@ function sideways(img) {
   }
   return count>=5 && totalInk>w*h*.009 && score/count>.16
 }
-let checkDirection=false
+let checkDirection=false,sheetTurn=0
 function drawTurn(c,img,w,h,turn) {
   c.save()
   c.translate(c.canvas.width/2,c.canvas.height/2)
@@ -219,6 +219,7 @@ function drawTurn(c,img,w,h,turn) {
   c.restore()
 }
 function rotateSheet(turn) {
+  sheetTurn=(sheetTurn+turn+4)%4
   const {width:w,height:h}=source
   const snapshot=document.createElement('canvas')
   snapshot.width=w;snapshot.height=h
@@ -238,39 +239,72 @@ function manualTurn(turn) {
   resetLayout()
   rotateSheet(turn)
   if($('partition').checked) startLayout()
-  else layoutMessage('已旋转，排版 PDF 时可识别。')
+  else {recentExams.changed();layoutMessage('已旋转，排版 PDF 时可识别。')}
 }
 $('turnLeft').onclick=()=>manualTurn(-1)
 $('turnRight').onclick=()=>manualTurn(1)
 
 let upload=0
-async function openFile(file) {
-  if(!file) return
+async function openFile(file,key) {
+  if(!file && !key) return
   const id=++upload
-  const url=URL.createObjectURL(file)
+  let url,bytes,saved
   $('status').textContent='正在读取试卷…'
   try {
+    await recentExams.save()
+    if(id!==upload) return
+    try {
+      if(file) {
+        bytes=await file.arrayBuffer()
+        key=await recentExams.digest(bytes)
+        if(id!==upload) return
+        if(scanController && recentExams.matches(key)) {
+          $('status').textContent='这份试卷正在识别，无需重复上传。'
+          return
+        }
+      }
+      saved=await recentExams.read(key,!file)
+    } catch {
+      recentExams.unavailable()
+      key=null
+    }
+    if(id!==upload) return
+    if(!file && !saved) {
+      $('status').textContent='本机记录已失效，请重新上传试卷。'
+      recentExams.refresh()
+      return
+    }
+    const data=saved?.data
+    const name=file?.name??data.name
+    const image=file||new Blob([saved.photo.bytes],{type:saved.photo.type})
     const img=new Image()
+    url=URL.createObjectURL(image)
     img.src=url
     await img.decode()
     if(id!==upload) return
+    resetLayout()
+    recentExams.attach(key,saved?null:bytes,image.type)
+    $('recent').open=false
     const scale=Math.min(1,4096/Math.max(img.width,img.height),Math.sqrt(12000000/(img.width*img.height)))
     const w=Math.max(1,Math.round(img.width*scale)),h=Math.max(1,Math.round(img.height*scale))
-    const turn=sideways(img)
-    checkDirection=true
-    if(turn) loadSheet(h,w,c=>drawTurn(c,img,w,h,-1))
-    else loadSheet(w,h,c=>c.drawImage(img,0,0,w,h))
-    fileName=file.name.replace(/\.[^.]+$/,'')
-    $('name').textContent=file.name
-    if($('partition').checked) startLayout()
+    sheetTurn=data?.turn??(sideways(img)?3:0)
+    checkDirection=!data
+    if(data) recentExams.restoreOptions(data)
+    loadSheet(sheetTurn%2?h:w,sheetTurn%2?w:h,c=>drawTurn(c,img,w,h,sheetTurn===3?-1:sheetTurn))
+    fileName=name.replace(/\.[^.]+$/,'')
+    $('name').textContent=name
+    $('status').textContent=(data?'已从本机打开 · ':sheetTurn?'已自动旋转 · ':scale<1?'已缩小至 ':'')+source.width+' × '+source.height+' · 点击可换图'
+    if(data) {
+      await recentExams.restore(data)
+      if(id===upload) recentExams.save()
+    } else if($('partition').checked) startLayout()
     else {
-      resetLayout()
       layoutMessage('自动分区已关闭。排版 PDF 时可手动启动。')
+      recentExams.save()
     }
-    $('status').textContent=(turn?'已自动旋转 · ':scale<1?'已缩小至 ':'')+source.width+' × '+source.height+' · 点击可换图'
   } catch {
     if(id===upload) $('status').textContent='无法读取图片，请换一张 JPG、PNG 或 WebP。'
-  } finally { URL.revokeObjectURL(url) }
+  } finally {if(url) URL.revokeObjectURL(url)}
 }
 $('drop').onclick=()=>$('file').click()
 $('file').onchange=e=>{openFile(e.target.files[0]);e.target.value=''}

@@ -104,17 +104,48 @@ async function readGrids(grids,lines,ctx,read,progress) {
   return {lines:lines.filter(i=>!used.has(i)),grids:rows}
 }
 
-// Preserve a printed worked example when the adjacent prompt refers to it.
-// Require aligned numbers, an operator and horizontal rules in the source.
+// Group adjacent prose by baseline before sorting fragments horizontally.
+// Use the side with multiple printed lines, leaving the opposite column alone.
+function exampleBody(lines,left,right,top,bottom,em) {
+  const sides=[[],[]]
+  for(const item of lines) {
+    if(item.y<top-em*.45 || item.y>bottom+em*.45) continue
+    const side=item.x+item.w/2<left-em*.15?0:item.x-item.w/2>right+em*.15?1:-1
+    if(side<0) continue
+    const rows=sides[side]
+    let row=rows.find(r=>Math.abs(r.y-item.y)<em*.5)
+    if(!row) {row={y:item.y,items:[]};rows.push(row)}
+    row.items.push(item)
+  }
+  const candidates=sides.map((rows,side)=>{
+    const prose=rows.filter(r=>r.items.some(i=>i.conf>.8 && /[\u3400-\u9fffA-Za-z]{3}/.test(i.text)))
+    if(prose.length<2) return null
+    const distance=Math.min(...prose.flatMap(r=>r.items.map(i=>side?i.x-i.w/2-right:left-i.x-i.w/2)))
+    if(distance>em*5) return null
+    const items=[]
+    for(const [line,row] of rows.sort((a,b)=>a.y-b.y).entries()) {
+      for(const item of row.items.sort((a,b)=>a.x-b.x)) {
+        item.baseline=line
+        items.push(item)
+      }
+    }
+    return {items,side,distance,depth:rows.length}
+  }).filter(Boolean)
+  return candidates.sort((a,b)=>a.distance-b.distance)[0]
+}
+
+// Require aligned high-confidence digits, regular spacing, and rules
+// between numeric baselines. Prose or an operator alone is insufficient.
 function printedExamples(lines,w,dark) {
-  const examples=[]
-  for(const op of lines.filter(v=>v.x>w*.55 && /^[×+÷−-]\d+$/.test(v.text))) {
-    const near=lines.filter(v=>v.x+v.w/2<op.x-op.w*.4 && Math.abs(v.y-op.y)<op.h*3)
-    if(!near.some(v=>/竖式|方框/.test(v.text))) continue
-    const stack=lines.filter(v=>v===op || (/^\d+$/.test(v.text) && Math.abs(v.x-op.x)<op.w*.4 &&
-      v.y>op.y-op.h*1.5 && v.y<op.y+op.h*5)).sort((a,b)=>a.y-b.y)
-    if(stack.length<4 || stack[1]!==op) continue
-    const left=Math.round(op.x-op.w*.6),right=Math.round(op.x+op.w*.6)
+  const examples=[],used=new Set()
+  for(const op of lines.filter(v=>/^[×+÷−-]\s*\d+$/.test(v.text))) {
+    const stack=lines.filter(v=>v===op || (/^\d+$/.test(v.text) && Math.abs(v.x-op.x)<op.w*.46 &&
+      v.y>op.y-op.h*1.5 && v.y<op.y+op.h*6)).sort((a,b)=>a.y-b.y)
+    if(stack.length<3 || stack[1]!==op || stack.some(i=>used.has(i))) continue
+    const step=(stack.at(-1).y-stack[0].y)/(stack.length-1)
+    if(stack.some((v,i)=>Math.abs(v.y-stack[0].y-i*step)>step*.32) ||
+      stack.reduce((sum,i)=>sum+i.conf,0)/stack.length<.85) continue
+    const left=Math.max(0,Math.round(op.x-op.w*.6)),right=Math.min(w,Math.round(op.x+op.w*.6))
     const rules=[]
     for(let y=Math.round(op.y);y<stack.at(-1).y;y++) {
       let start=left
@@ -129,7 +160,7 @@ function printedExamples(lines,w,dark) {
         start=x+1
       }
     }
-    if(rules.length<2) continue
+    if(!rules.length || !rules.some(r=>r.y>op.y && r.y<stack[2].y)) continue
     const strokes=rules.map(({l,r,y})=>[l,y,r,y])
     for(let i=1;i<rules.length;i++) {
       const a=rules[i-1],b=rules[i]
@@ -140,11 +171,18 @@ function printedExamples(lines,w,dark) {
       }
     }
     const top=stack[0].y-op.h/2,bottom=stack.at(-1).y+op.h/2
-    const body=lines.filter(v=>v.x+v.w/2<op.x-op.w*.4 && v.y>=top-op.h*.45 && v.y<=bottom+op.h*.45)
-    if(!body.length) continue
-    const items=[...body,...stack]
-    const x=Math.min(...items.map(i=>i.x-i.w/2))
-    examples.push({type:'示意图',y:top,keep:true,items,left:x,width:right-x,figure:{strokes,top,bottom,count:stack.length}})
+    const body=exampleBody(lines.filter(i=>!used.has(i)),left,right,top,bottom,op.h)
+    if(!body) continue
+    const boxed=strokes.some(([x,y,u,v])=>x===u && v-y>step*.5)
+    const reference=body.items.some(i=>/如图|下图|右图|左图|竖式|方框|图中/.test(i.text))
+    if(!boxed && !reference && rules.length<2) continue
+    const pair=examples.length+1
+    const x=Math.min(...body.items.map(i=>i.x-i.w/2))
+    const end=Math.max(...body.items.map(i=>i.x+i.w/2))
+    examples.push({type:'题干',y:top,keep:true,items:body.items,left:x,width:end-x,pair,depth:body.depth})
+    examples.push({type:'示意图',y:top,keep:true,items:stack,left,width:right-left,pair,
+      figure:{strokes,top,bottom,count:stack.length,onLeft:!!body.side}})
+    for(const item of [...stack,...body.items]) used.add(item)
   }
   return examples
 }

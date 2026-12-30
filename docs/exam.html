@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>试卷去手写 v19 · 豆格</title>
-<link rel="stylesheet" href="exam.css?v=19">
+<title>试卷去手写 v20 · 豆格</title>
+<link rel="stylesheet" href="exam.css?v=20">
 </head>
 <body>
 <header><nav>
 <a href="index.html"><svg viewBox="0 0 13 11" width="34"><path fill="#794cff" d="M2 0h3v1h1v1h1V1h1V0h3v1h1v1h1v3h-1v1h-1v1h-1v1H9v1H8v1H7v1H6v-1H5V9H4V8H3V7H2V6H1V5H0V2h1V1h1"/><path fill="white" d="M2 2h2v1H3v1H2z"/></svg>豆格</a>
-<h1>试卷去手写 <small>v19</small></h1><a class="back" href="index.html">拼豆图纸</a>
+<h1>试卷去手写 <small>v20</small></h1><a class="back" href="index.html">拼豆图纸</a>
 <button class="primary" id="save" data-i="download">排版 PDF</button>
 </nav></header>
 <main>
@@ -18,6 +18,10 @@
 <input type="file" hidden accept="image/jpeg,image/png,image/webp" id="file">
 <button id="drop"><span data-i="image-plus"></span><b id="name">点击上传或拖入试卷</b><small>JPG、PNG、WebP</small></button>
 <p role="status" id="status">当前为示例 · 图片仅在本机处理</p>
+<details id="recent"><summary>最近试卷（<span id="recentCount">0</span>）</summary>
+<p>原图和校对结果仅保存在此浏览器，最多 5 份。同一文件再次上传会恢复进度。</p>
+<div id="recentList"></div><button id="clearRecent" hidden>清空记录</button></details>
+<p role="status" id="recentNotice"></p>
 <div class="workflow"><label class="partition"><input id="partition" type="checkbox" checked>自动分区</label>
 <button id="autoLayout">校对电子版</button></div>
 <p id="layoutStatus" role="status">上传后自动分析原图。首次加载约 37 MB 组件，后续优先使用本机缓存，照片仅在本机处理。</p>
@@ -112,7 +116,7 @@
 <p role="status" id="reviewNotice"></p><div id="suggestions"></div>
 </details>
 <div id="parts"></div>
-<button id="rescan">用处理后的图重新识别</button><button id="insertLine">＋ 补充一行</button>
+<button id="rescanOriginal">用原图重新识别</button><button id="rescan">用处理后的图重新识别</button><button id="insertLine">＋ 补充一行</button>
 </div>
 </div>
 </article>
@@ -159,13 +163,14 @@
 <script src="stroke-model.js"></script>
 <script src="exam-fields.js?v=6"></script>
 <script src="handwriting.js?v=6"></script>
-<script src="exam-tables.js?v=18"></script>
+<script src="exam-tables.js?v=20"></script>
 <script src="exam-layout.js?v=18"></script>
 <script src="exam-words.js?v=14"></script>
-<script src="exam-pdf.js?v=18"></script>
-<script src="exam.js?v=18"></script>
-<script src="exam-columns.js?v=19"></script>
-<script src="exam-review.js?v=19"></script>
+<script src="exam-pdf.js?v=20"></script>
+<script src="exam.js?v=20"></script>
+<script src="exam-columns.js?v=20"></script>
+<script src="exam-review.js?v=20"></script>
 <script src="exam-corrections.js?v=7"></script>
 <script src="exam-api.js?v=10"></script>
+<script src="exam-recent.js?v=20"></script>
 </body></html>

@@ -1,0 +1,176 @@
+'use strict'
+// Only the content key goes into navigation history. Keep the photo separate
+// from the draft so each keystroke need not copy a multi-megabyte image.
+const recentExams=(()=>{
+  const limit=5
+  const controls=['partition','shape','identity','ticks','boxes','ink','pen','pencil','strength','sensitivity']
+  const list=$('recentList'),notice=$('recentNotice')
+  let current,timer,connection
+  function unavailable() {
+    notice.textContent='本机记录不可用，请检查浏览器存储权限和剩余空间。'
+  }
+  function database() {
+    if(!connection) connection=new Promise((resolve,reject)=>{
+      const request=indexedDB.open('pindou-exam-recent',1)
+      request.onupgradeneeded=()=>{
+        request.result.createObjectStore('photos')
+        request.result.createObjectStore('papers',{keyPath:'id'}).createIndex('time','time')
+      }
+      request.onerror=()=>reject(request.error)
+      request.onblocked=()=>reject(new Error('记录数据库被占用'))
+      request.onsuccess=()=>{
+        const db=request.result
+        db.onversionchange=()=>{db.close();connection=null}
+        db.onclose=()=>{connection=null}
+        resolve(db)
+      }
+    })
+    return connection
+  }
+  async function transaction(mode,work) {
+    const db=await database()
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction(['papers','photos'],mode)
+      tx.oncomplete=()=>resolve()
+      tx.onabort=()=>reject(tx.error)
+      try {work(tx.objectStore('papers'),tx.objectStore('photos'))}
+      catch(error) {tx.abort();reject(error)}
+    })
+  }
+  async function digest(bytes) {
+    const hash=await crypto.subtle.digest('SHA-256',bytes)
+    return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')
+  }
+  function remember(id) {
+    try {history.replaceState({...history.state,examId:id},'')} catch { /* list still works */ }
+  }
+  function attach(id,bytes,type) {
+    clearTimeout(timer);timer=null
+    current=id?{id,bytes,type}:null
+    remember(id)
+  }
+  async function read(id,withPhoto) {
+    let data,photo
+    await transaction('readonly',(papers,photos)=>{
+      papers.get(id).onsuccess=e=>{data=e.target.result}
+      if(withPhoto) photos.get(id).onsuccess=e=>{photo=e.target.result}
+    })
+    return data && (!withPhoto || photo)?{data,photo}:null
+  }
+  function changed() {
+    clearTimeout(timer);timer=null
+    if(current) timer=setTimeout(save,400)
+  }
+  async function save() {
+    clearTimeout(timer);timer=null
+    const entry=current
+    if(!entry || scanController || (!draft && !$('retryScan').hidden)) return
+    const pane=$('paperPreview').parentElement
+    const data={id:entry.id,time:Date.now(),name:$('name').textContent,turn:sheetTurn,
+      draft,strokes,paperView,scale:$('paperScale').value,left:pane.scrollLeft,top:pane.scrollTop,
+      proofTop:$('proofList').scrollTop,block:pageEditor.active?$('pageBlock').value:null,
+      options:controls.map(id=>[id,$(id).type==='checkbox'?$(id).checked:$(id).value])}
+    try {
+      await transaction('readwrite',(papers,photos)=>{
+        if(entry.bytes) photos.put({bytes:entry.bytes,type:entry.type},entry.id)
+        papers.put(data)
+        let n=0
+        papers.index('time').openKeyCursor(null,'prev').onsuccess=e=>{
+          const cursor=e.target.result
+          if(!cursor) return
+          if(++n>limit) {papers.delete(cursor.primaryKey);photos.delete(cursor.primaryKey)}
+          cursor.continue()
+        }
+      })
+      entry.bytes=null
+      if(entry===current) refresh()
+      return true
+    } catch {unavailable();return false}
+  }
+  function restoreOptions(data) {
+    for(const [id,value] of data.options) {
+      if(!controls.includes(id)) continue
+      if($(id).type==='checkbox') $(id).checked=value
+      else $(id).value=value
+    }
+    settings()
+  }
+  async function restore(data) {
+    strokes=data.strokes
+    draft=data.draft
+    if(!draft) {
+      redraw()
+      layoutMessage('已恢复照片处理记录。')
+      return
+    }
+    syncRegions()
+    const restored=draft
+    try {await nativeExam.fonts()} catch { /* preview can use system fonts */ }
+    if(draft!==restored) return
+    paperView=data.paperView
+    $('paperScale').value=data.scale
+    $('paperPreview').style.width=data.scale+'%'
+    renderParts()
+    if(data.block!==null) {
+      pageEditor.open()
+      $('pageBlock').value=data.block
+      $('pageBlock').onchange()
+    }
+    const pane=$('paperPreview').parentElement
+    pane.scrollTo(data.left,data.top)
+    $('proofList').scrollTop=data.proofTop
+    layoutMessage('已恢复上次校对和排版，可继续修改或下载 PDF。')
+  }
+  async function remove(id) {
+    if(!confirm(id?'删除这份试卷的本机记录？':'清空所有最近试卷和校对记录？')) return
+    if(!id || current?.id===id) attach(null)
+    try {
+      await transaction('readwrite',(papers,photos)=>{
+        for(const store of [papers,photos]) id?store.delete(id):store.clear()
+      })
+      refresh()
+    } catch {unavailable()}
+  }
+  async function refresh() {
+    const rows=[]
+    try {
+      await transaction('readonly',papers=>{
+        papers.index('time').openCursor(null,'prev').onsuccess=e=>{
+          const cursor=e.target.result
+          if(!cursor) return
+          const {id,name,time}=cursor.value
+          rows.push({id,name,time})
+          cursor.continue()
+        }
+      })
+    } catch {unavailable();return}
+    $('recentCount').textContent=rows.length
+    $('clearRecent').hidden=!rows.length
+    list.replaceChildren()
+    if(!rows.length) list.textContent='暂无记录'
+    for(const {id,name,time} of rows) {
+      const row=document.createElement('div'),open=document.createElement('button')
+      const del=document.createElement('button'),date=document.createElement('small')
+      open.textContent=name
+      date.textContent=new Date(time).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})
+      open.append(date)
+      open.onclick=()=>openFile(null,id)
+      del.textContent='删除'
+      del.setAttribute('aria-label','删除 '+name)
+      del.onclick=()=>remove(id)
+      row.append(open,del)
+      list.append(row)
+    }
+  }
+  $('clearRecent').onclick=()=>remove()
+  $('parts').addEventListener('input',changed)
+  for(const id of [...controls,'paperScale']) $(id).addEventListener('change',changed)
+  for(const id of ['showOriginal','showSource','showPrint','showLayout','finishLayout','undo','clear','insertLine'])
+    $(id).addEventListener('click',changed)
+  result.addEventListener('lostpointercapture',changed)
+  document.addEventListener('visibilitychange',()=>{if(document.hidden && timer) save()})
+  window.addEventListener('pagehide',()=>{if(timer) save()})
+  return {matches:id=>current?.id===id,attach,read,digest,restoreOptions,restore,save,changed,refresh,unavailable}
+})()
+recentExams.refresh()
+if(history.state?.examId) openFile(null,history.state.examId)

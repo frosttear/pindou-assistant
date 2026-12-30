@@ -274,7 +274,7 @@ const nativeExam=(()=>{
     const {w,h,layout}=doc
     const landscape=layout?.direction?layout.direction==='landscape':w>h
     const [pw,ph]=landscape?[841.89,595.28]:[595.28,841.89]
-    const active=printableGroups(doc).flatMap(row=>{
+    const groups=printableGroups(doc).flatMap(row=>{
       const columns=row.grid || row.columns
       if(!columns) return [row]
       const bands=[]
@@ -289,6 +289,16 @@ const nativeExam=(()=>{
       })
       return bands.filter(b=>b.items.length)
     })
+    // Pair only neighbouring groups. Moving or hiding either part leaves
+    // the remaining text or diagram independently printable.
+    const active=[]
+    for(const row of groups) {
+      if(row.figure && row.pair && active.at(-1)?.pair===row.pair) {
+        row.caption=active.pop()
+        row.space=Math.max(row.space||0,row.caption.space||0)
+      }
+      active.push(row)
+    }
     const margin=layout?.margin||42,width=pw-2*margin,blocks=[],lines=[]
     const metrics=surface(1,1)
     const heights={单元:32,填空:29,标题:33,信息栏:32,题干:20,表格:25,示意图:24,算式:24}
@@ -302,7 +312,8 @@ const nativeExam=(()=>{
     const work=row=>row.space??(row.workSpace?96:0)
     function rowHeight(row) {
       const size=row.size||0
-      if(row.figure) return row.figure.count*Math.max(15,size*1.45)
+      if(row.figure) return Math.max(row.figure.count*Math.max(16,size*1.45),row.caption?rowHeight(row.caption):0)
+      if(row.pair) return row.depth*Math.max(21,size*1.5)
       if(row.grids) return row.depth*Math.max(22,size*1.6)+16
       return Math.max(heights[row.type]||20,size*1.5)
     }
@@ -328,25 +339,43 @@ const nativeExam=(()=>{
           block(item,x,space,12)
           lines.push([x+space+4,y+7*unit,x+cell-12,y+7*unit])
         }
-      } else if(row.figure) {
-        const {strokes,top,bottom,count}=row.figure
-        const mid=y,scale=Math.min((width-16)/row.width,height/(bottom-top))
-        const X=x=>margin+16+(x-row.left)*scale
-        const Y=v=>mid+(v-(top+bottom)/2)*scale
-        for(const [x,v,u,z] of strokes) lines.push([X(x),Y(v),X(u),Y(z)])
-        for(const item of items.slice(0,-count)) {
-          y=Y(Math.max(top+8,Math.min(bottom-8,item.y)))
-          block(item,X(item.x-item.w/2),item.w*scale,11.8)
-        }
-        items.slice(-count).forEach((item,index)=>{
-          y=mid-height/2+(index+.5)*height/count
-          const chars=Array.from(item.text)
-          const cell=item.w*scale/Math.max(1,chars.length)
-          chars.forEach((char,k)=>{
-            block(item,X(item.x-item.w/2)+cell*k,cell,10.5,true)
-            Object.assign(blocks.at(-1),{text:char,offset:k})
+      } else if(row.figure || row.pair) {
+        const caption=row.figure?row.caption:row
+        const mid=y
+        let textX=margin,textWidth=width
+        if(row.figure) {
+          const {strokes,top,bottom,count,onLeft}=row.figure
+          const scale=Math.min(width*.32/row.width,height/(bottom-top))
+          const span=row.width*scale
+          const origin=caption?(onLeft?margin:pw-margin-span):(pw-span)/2
+          const X=x=>origin+(x-row.left)*scale
+          const Y=v=>mid+(v-(top+bottom)/2)*scale
+          for(const [x,v,u,z] of strokes) lines.push([X(x),Y(v),X(u),Y(z)])
+          const rule=strokes.reduce((a,b)=>b[2]-b[0]>a[2]-a[0]?b:a)
+          const columns=Math.max(...items.map(i=>Array.from(i.text).length),1)
+          const pitch=(rule[2]-rule[0])/columns
+          items.forEach((item,index)=>{
+            y=mid-height/2+(index+.5)*height/count
+            const chars=Array.from(item.text)
+            const shift=Math.max(0,Math.round((rule[2]-item.x-item.w/2)/pitch))
+            const start=Math.max(0,columns-shift-chars.length)
+            chars.forEach((char,k)=>{
+              const col=k===0 && operators.includes(char)?0:start+k
+              block(item,X(rule[0]+col*pitch),pitch*scale,10.5,true)
+              Object.assign(blocks.at(-1),{text:char,offset:k})
+            })
           })
-        })
+          textWidth-=span+18
+          if(onLeft) textX+=span+18
+        }
+        if(caption) {
+          current=caption
+          const scale=Math.min(textWidth/caption.width,height/(caption.depth*32))
+          for(const item of caption.items) {
+            y=mid-height/2+(item.baseline+.5)*height/caption.depth
+            block(item,textX+(item.x-item.w/2-caption.left)*scale,item.w*scale,11.8)
+          }
+        }
         y=mid
       } else if(row.grids) {
         const mid=y,scale=Math.min(width/row.width,.94)

@@ -75,7 +75,7 @@ async function startLayout(input=source) {
     if(controller===scanController) {
       scanController=null
       $('stopScan').hidden=true
-      if(draft) modelReview.run()
+      if(draft) {recentExams.save();modelReview.run()}
     }
   }
 }
@@ -311,7 +311,8 @@ function renderParts() {
     const toggle=document.createElement('input')
     toggle.type='checkbox'
     toggle.checked=row.keep
-    label.append(toggle,(index+1)+' · '+row.type)
+    const detail=row.pair?(row.figure?'（竖式）':'（配图题）'):''
+    label.append(toggle,(index+1)+' · '+row.type+detail)
     group.append(label)
     for(const item of row.items) {
       const input=document.createElement('input')
@@ -373,6 +374,9 @@ $('insertLine').onclick=()=>{
   renderParts()
   $('parts').lastChild.querySelector('input[type=text]').focus()
 }
+$('rescanOriginal').onclick=()=>{
+  if(confirm('重新识别原图会替换当前校对和排版，继续吗？')) startLayout()
+}
 $('rescan').onclick=()=>{
   if(!confirm('将用处理后的图重新分区，替换当前校对内容。继续吗？')) return
   if(pending) processSheet()
@@ -404,12 +408,16 @@ $('downloadPdf').onclick=async()=>{
   try {
     const blob=await nativeExam.pdf(JSON.parse(JSON.stringify(current)))
     if(current!==draft) return
+    const saved=await recentExams.save()
+    if(current!==draft) return
     const a=document.createElement('a')
+    a.target='_blank'
+    a.rel='noopener'
     a.download=fileName+'-电子试卷.pdf'
     a.href=URL.createObjectURL(blob)
     a.click()
     setTimeout(()=>URL.revokeObjectURL(a.href),60000)
-    $('proofStatus').textContent='已生成电子试卷。修改文字后可重新下载。'
+    $('proofStatus').textContent=saved?'已生成 PDF，进度已保存到最近试卷。':'已生成电子试卷。修改文字后可重新下载。'
   } catch(e) {
     $('proofStatus').textContent='导出失败，请检查已勾选的文字和网络连接后重试。'
     console.error(e)

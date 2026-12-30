@@ -44,6 +44,16 @@ const {chromium}=require('playwright')
       return [doc.getPageCount(),Math.round(page.getWidth()),Math.round(page.getHeight()),page.node.Resources().lookup(PDFLib.PDFName.of('Font')).keys().length]
     })
     assert.deepEqual(meta,[1,595,842,1])
+    // Exercise both a warm browser back and a cold page reconstruction.
+    await page.route('**/*.onnx',route=>route.abort())
+    await page.goto('about:blank')
+    await page.goBack()
+    await page.waitForFunction(()=>draft && !$('proofBody').hidden)
+    assert.equal(await enabled.first().inputValue(),'练习卷')
+    await page.reload()
+    await page.waitForFunction(()=>draft && !$('proofBody').hidden)
+    assert.equal(await enabled.first().inputValue(),'练习卷')
+    assert.equal(await page.evaluate(()=>fileName),'demo')
     assert.deepEqual(errors,[])
     console.log('Automatic recognition, review and A4 PDF passed')
   } finally {await browser.close()}
