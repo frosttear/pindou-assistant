@@ -105,13 +105,14 @@ function refreshPaper() {
     pen.drawImage(source,0,0)
     if(paperView==='regions') drawRegions(pen,c)
   }
+  $('editModes').hidden=paperView!=='print'
   $('applyRegions').hidden=paperView!=='regions'
   $('applyRegions').textContent=usesRegionIndent(draft.layout)?'取消分区缩进':'按分区图缩进'
   compareSheets.update()
   c.style.cursor=paperView==='original'?'':'pointer'
   pageEditor.highlight(c)
   for(const [id,view] of [['showPrint','print'],['showCompare','compare'],['showOriginal','original'],['showSource','regions']]) {
-    $(id).setAttribute('aria-pressed',!pageEditor.active && paperView===view)
+    $(id).setAttribute('aria-pressed',paperView===view)
   }
 }
 function regionBoxes(row) {
@@ -734,11 +735,12 @@ function showProof(show) {
   $('proof').hidden=!show
   if(!show) resize(zoom)
 }
-$('showPrint').onclick=$('finishLayout').onclick=()=>pageEditor.close('print')
+$('showPrint').onclick=()=>{if(paperView!=='print') pageEditor.close('print')}
+$('finishLayout').onclick=()=>{if(pageEditor.active) pageEditor.close('print')}
 $('showCompare').onclick=()=>pageEditor.close('compare')
 $('showOriginal').onclick=()=>pageEditor.close('original')
 $('showSource').onclick=()=>pageEditor.close('regions')
-$('showLayout').onclick=()=>pageEditor.open()
+$('showLayout').onclick=()=>{if(!pageEditor.active) pageEditor.open()}
 $('save').onclick=$('autoLayout').onclick=()=>{
   if(!draft && !scanController) startLayout()
   showProof(true)

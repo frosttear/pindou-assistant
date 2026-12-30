@@ -103,7 +103,7 @@ article[hidden]{display:none}
 @media(max-width:800px){
 #autoLayout,#layoutStatus{margin:0}#proof{padding:10px}
 #proofBody:not([hidden]){display:flex;flex-direction:column;gap:6px;height:76dvh}
-.proof-paper{flex:1}#proofList,#pageEditor{flex:1.3}
+.proof-paper{flex:1}
 .proof-head{gap:4px}
 .proof-head button{padding:7px 6px;min-height:38px;font-size:13px}
 #parts input[type=text]{font-size:16px}
@@ -191,7 +191,11 @@ nav h1 small{font-size:12px;font-weight:600;color:#603bc6;background:#f0ebff;bor
 #pageEditor p{margin:10px 0}
 #pageBlock{width:100%;margin-bottom:8px}
 #blockTools label{justify-content:space-between;font-size:14px;overflow-wrap:anywhere;margin:7px 0}
-#pageEditor #finishLayout{width:100%;margin:12px 0 0;background:var(--accent);color:white}
+.proof-controls{display:flex;flex-direction:column;min-height:0;min-width:0;gap:6px}
+#editModes[hidden]{display:none}
+#editModes button{flex:1;justify-content:center;font-size:14px}
+.proof-controls>:is(#proofList,#pageEditor){flex:1;min-height:0}
+@media(max-width:800px){.proof-controls{flex:1.3}.comparing .proof-controls{flex:1}}
 @media(max-width:800px){#proofBody:not([hidden]){height:76dvh}.proof-paper .group button{padding:7px 9px}}
 #paperScale{font:inherit;color:#5931cf;border:0;background:#f3f3f9;padding:6px 1px}
 #blockTools input{display:block;width:100%;margin-top:10px}
@@ -223,7 +227,7 @@ nav h1 small{font-size:12px;font-weight:600;color:#603bc6;background:#f0ebff;bor
 @media(max-width:800px){
 .comparing #paperPair{flex-direction:column}
 .comparing .proof-paper{flex:2}
-.comparing #proofList{flex:1;min-height:0}
+
 }
 #comparePdf:not([hidden]){width:100%;color:var(--accent);background:#f2eeff;margin-bottom:8px}
 #proof:has(#downloadPdf:disabled) #comparePdf{opacity:.5;pointer-events:none}

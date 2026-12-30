@@ -48,10 +48,10 @@ const assert=require('node:assert/strict')
     equal(a[0][2][0],a[2][1][0])
     assert.ok(Math.abs(a[3][0][0]-a[0][0][0])>15)
     assert.ok(Math.abs(u[0][1][0]-u[1][1][0])>4)
-    for(let j=0;j<8;j+=2){
+    for(let j=0;j<12;j+=3){
       equal(a[4][j][1],a[5][j][1])
-      equal(a[4][j][1],a[4][j+1][1])
-      equal(a[5][j][1],a[5][j+1][1])
+      equal(a[4][j][1],(a[4][j+1][1]+a[4][j+2][1])/2)
+      equal(a[5][j][1],(a[5][j+1][1]+a[5][j+2][1])/2)
       if(j)assert.ok(a[4][j-1][2]<a[4][j+1][0])
     }
     console.log('Aligned edges and centres, missing column, new grid, answer pairs and manual edits passed')

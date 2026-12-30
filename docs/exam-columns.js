@@ -54,18 +54,21 @@ function usesRegionIndent(layout) {
 }
 const pageEditor=(()=>{
   const history=[]
-  let current=0,selectedItem,selectedLine=0
+  let current=0,selectedItem,selectedLine=0,selectedSide
   const panel=$('pageEditor'),tools=$('blockTools')
   const paper=$('paperPreview'),bar=$('moveTools')
   let whole=false,browse=false,selection,drag,frame,suppressClick=false
   function owns(item,part) {
     return item===part || item?.phonetic?.options?.includes(part)
   }
+  function selectedUnit(region) {
+    return owns(selection?.item,region.item) && region.answerSide===selectedSide
+  }
   function moving(region) {
-    return region.id===current && (region.line??0)===selectedLine && (whole || owns(selection?.item,region.item))
+    return region.id===current && (region.line??0)===selectedLine && (whole || selectedUnit(region))
   }
   function itemOffsets() {
-    if(isAnswerLine(selectedLine)) return draft.layout.answerMoves
+    if(isAnswerLine(selectedLine)) return selectedSide===1?draft.layout.rightAnswerMoves:draft.layout.answerMoves
     return draft.layout.itemMoves??={}
   }
   function offset() {
@@ -106,8 +109,7 @@ const pageEditor=(()=>{
     if(drag) return
     whole=id==='moveLine'
     browse=id==='panSheet'
-    updateMoveTools()
-    refreshPaper()
+    draw(false)
   }
   // Keep pointer coordinates in PDF points. Preview intermediate changes
   // once per frame and commit one history entry on release.
@@ -163,12 +165,15 @@ const pageEditor=(()=>{
     if(!active) {browse=false;paper.classList.remove('browseSheet')}
     panel.hidden=!active
     $('proofList').hidden=active
+    $('finishLayout').setAttribute('aria-pressed',!active)
     $('showLayout').setAttribute('aria-pressed',active)
     $('paperPreview').classList.toggle('selectBlock',active)
   }
   function init() {
     if(!draft.layout) draft.layout={groups:draft.rows.map(pageGroup),margin:42,direction:''}
     restoreAnswerPositions(draft)
+    // Before v38 both glyphs shared the same saved horizontal offset.
+    draft.layout.rightAnswerMoves??={...draft.layout.answerMoves}
     // Text correction can append supplemental rows between editing sessions.
     const seen=new Set(draft.layout.groups.flatMap(g=>g.refs.map(ref=>ref[0])))
     draft.rows.forEach((r,i)=>{if(!seen.has(i)) draft.layout.groups.push(pageGroup(r,i))})
@@ -201,7 +206,7 @@ const pageEditor=(()=>{
   }
   function reveal() {
     const c=$('paperPreview'),scroll=c.parentElement
-    const region=c.regions?.find(r=>r.id===current && (r.line??0)===selectedLine && owns(selection?.item,r.item)) || c.regions?.find(r=>r.id===current)
+    const region=c.regions?.find(r=>r.id===current && (r.line??0)===selectedLine && selectedUnit(r)) || c.regions?.find(r=>r.id===current)
     if(!region) return
     const ratio=c.clientWidth*2/c.width
     scroll.scrollTop=c.offsetTop+region.y*ratio-scroll.clientHeight/2
@@ -243,6 +248,7 @@ const pageEditor=(()=>{
       if(owns(item,selectedItem)) selectedLine=hasAnswerLine(active) && isAnswerLine(selectedLine)?answerLine(line):line
     })
     if(!bands.has(selectedLine)) selectedLine=bands.keys().next().value??0
+    if(!isAnswerLine(selectedLine)) selectedSide=undefined
     if(!active.clip && !active.figure && !active.grids && !['表格','示意图'].includes(active.type)) {
       const item=active.items.find(i=>owns(i,selectedItem))||bands.get(selectedLine)
       const ref=active.refs.find(([i,j])=>draft.rows[i].items[j]===item)
@@ -278,7 +284,8 @@ const pageEditor=(()=>{
         const hint=document.createElement('p')
         hint.className='selectedBand'
         const prompt=active.type==='拼音填空'?'拼音行':'提示行'
-        hint.textContent='已选'+(isAnswerLine(selectedLine)?'括号行':prompt)+' · 点预览切换'
+        const answer=whole?'括号行':selectedSide===1?'右括号':'左括号'
+        hint.textContent='已选'+(isAnswerLine(selectedLine)?answer:prompt)+' · 点预览切换'
         positions.push(hint)
       } else {
         const chooser=select('调整行',Array.from(bands.keys(),n=>[n,'第 '+(n+1)+' 行']),selectedLine,()=>{})
@@ -435,6 +442,7 @@ const pageEditor=(()=>{
       current=target.id
       selectedLine=target.line??0
       selectedItem=target.item
+      selectedSide=target.answerSide
       if(panel.hidden) return
       draw(false)
       showBlock()

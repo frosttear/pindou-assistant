@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>试卷去手写 v37 · 豆格</title>
-<link rel="stylesheet" href="exam.css?v=36">
+<title>试卷去手写 v38 · 豆格</title>
+<link rel="stylesheet" href="exam.css?v=38">
 </head>
 <body>
 <header><nav>
 <a href="index.html"><svg viewBox="0 0 13 11" width="34"><path fill="#794cff" d="M2 0h3v1h1v1h1V1h1V0h3v1h1v1h1v3h-1v1h-1v1h-1v1H9v1H8v1H7v1H6v-1H5V9H4V8H3V7H2V6H1V5H0V2h1V1h1"/><path fill="white" d="M2 2h2v1H3v1H2z"/></svg>豆格</a>
-<h1>试卷去手写 <small>v37</small></h1><a class="back" href="index.html">拼豆图纸</a>
+<h1>试卷去手写 <small>v38</small></h1><a class="back" href="index.html">拼豆图纸</a>
 <button class="primary" id="save" data-i="download">排版 PDF</button>
 </nav></header>
 <main>
@@ -84,7 +84,7 @@
 <p id="proofStatus" role="status"></p>
 <button id="stopScan" hidden>停止识别</button><button id="retryScan" hidden>重新识别</button>
 <div id="proofBody" hidden>
-<div class="proof-paper"><div class="group"><button id="showPrint" aria-pressed="true">电子版</button><button id="showOriginal" aria-pressed="false">原版</button><button id="showCompare" aria-pressed="false">对照</button><button id="showSource" aria-pressed="false">分区图</button><button id="showLayout" aria-pressed="false">调整版面</button><select aria-label="预览缩放" id="paperScale"><option value="100">100%</option><option value="150">150%</option><option value="200">200%</option><option value="300">300%</option></select></div>
+<div class="proof-paper"><div class="group"><button id="showPrint" aria-pressed="true">电子版</button><button id="showOriginal" aria-pressed="false">原版</button><button id="showCompare" aria-pressed="false">对照</button><button id="showSource" aria-pressed="false">分区图</button><select aria-label="预览缩放" id="paperScale"><option value="100">100%</option><option value="150">150%</option><option value="200">200%</option><option value="300">300%</option></select></div>
 <button id="applyRegions" hidden>按分区图缩进</button>
 <div id="moveTools" hidden>
 <button id="moveItem">单元块</button><button id="moveLine">整行</button><button id="panSheet">浏览</button>
@@ -94,6 +94,11 @@
 <div class="sheetPane"><span>电子版</span><div class="paper-scroll"><canvas id="paperPreview"></canvas></div></div>
 <div class="sheetPane"><span>原版</span><div class="paper-scroll"><canvas id="comparePhoto"></canvas></div></div>
 </div></div>
+<div class="proof-controls">
+<div id="editModes" class="group" role="group" aria-label="电子版编辑方式">
+<button id="finishLayout" aria-pressed="true">文字校对</button>
+<button id="showLayout" aria-pressed="false">调整版面</button>
+</div>
 <div id="pageEditor" hidden>
 <div class="page-actions"><h3>调整版面</h3><button id="undoPage">撤销</button><button id="resetPage">恢复自动排版</button></div>
 <div class="page-fields"><label><input type="checkbox" id="regionIndent">按分区图缩进（手动优先）</label></div>
@@ -105,7 +110,6 @@
 <p><span id="detectedLayout"></span>在预览上左右拖动文字或整行，箭头可微调。修改会同步到 PDF。</p>
 <select id="pageBlock" aria-label="选择排版区域"></select>
 <div id="blockTools"></div>
-<button id="finishLayout">返回文字校对</button>
 </div>
 <div id="proofList"><button id="comparePdf" hidden>下载单页对照 PDF（含原图）</button><div class="picture-tools"><h3>自动分区</h3><button id="addPicture">＋ 从原图框选配图</button></div>
 <p>输入或选中拼音（如 da）可直接选声调。点电子版文字可定位校对框，切到「调整版面」可编辑该段。在分区图中点红框恢复、点绿框忽略。下划线上方可单独恢复填写内容。点「本行缩进」调整左右留白。点冒号或在输入框选中单个英数、标点可切换半角和全角。点算式中的紫色符号单独替换，或在文本框内改字。请核对数字、运算符和图表。橙色标出需优先检查的内容。</p>
@@ -127,6 +131,7 @@
 </details>
 <div id="parts"></div>
 <button id="rescan">用处理后的图重新识别</button><button id="insertLine">＋ 补充一行</button>
+</div>
 </div>
 </div>
 </article>
@@ -188,12 +193,12 @@
 <script src="exam-emphasis.js?v=34"></script>
 <script src="exam-layout.js?v=34"></script>
 <script src="exam-words.js?v=34"></script>
-<script src="exam-pdf.js?v=37"></script>
+<script src="exam-pdf.js?v=38"></script>
 <script src="exam.js?v=34"></script>
-<script src="exam-columns.js?v=36"></script>
+<script src="exam-columns.js?v=38"></script>
 <script src="exam-pictures.js?v=34"></script>
 <script src="exam-compare.js?v=34"></script>
-<script src="exam-review.js?v=36"></script>
+<script src="exam-review.js?v=38"></script>
 <script src="exam-corrections.js?v=7"></script>
 <script src="exam-api.js?v=34"></script>
 <script src="exam-recent.js?v=36"></script>

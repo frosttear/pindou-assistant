@@ -458,14 +458,15 @@ const nativeExam=(()=>{
       return result
     }
     const moves=offsets(layout?.itemMoves),answerMoves=offsets(layout?.answerMoves)
-    function dx(item) {
-      const offsets=isAnswerLine(current.line)?answerMoves:moves
+    const rightMoves=layout?.rightAnswerMoves?offsets(layout.rightAnswerMoves):answerMoves
+    function dx(item,side) {
+      const offsets=side===1?rightMoves:side===0?answerMoves:moves
       return (current.lineMoves?.[current.line??0]||0)+(offsets.get(item)||0)
     }
-    function block(item,x,available,size,center=false) {
-      x+=dx(item)
+    function block(item,x,available,size,center=false,answerSide) {
+      x+=dx(item,answerSide)
       const align=current.align || current.autoAlign || (center?'center':'left')
-      blocks.push({id:current.id,line:current.line??0,item,text:item.text,x,available,y,face:current.face||current.autoFace,bold:current.weight?current.weight==='bold':current.autoBold,size:(current.size||current.autoSize||size)*unit,center:align==='center',right:align==='right'})
+      blocks.push({id:current.id,line:current.line??0,answerSide,item,text:item.text,x,available,y,face:current.face||current.autoFace,bold:current.weight?current.weight==='bold':current.autoBold,size:(current.size||current.autoSize||size)*unit,center:align==='center',right:align==='right'})
     }
     function pronunciation(item,x,span,size,center) {
       x+=dx(item)
@@ -662,8 +663,8 @@ const nativeExam=(()=>{
             const [offset,answerCell]=cellAt(j,answerWidth)
             const start=pageMargin+answerPad+offset+3
             for(const [side,char] of ['（','）'].entries()) {
-              block(item,start+side*(answerCell-21),15,12,true)
-              Object.assign(blocks.at(-1),{text:char,answerSide:side})
+              block(item,start+side*(answerCell-21),15,12,true,side)
+              blocks.at(-1).text=char
             }
             current=row
           }
@@ -892,11 +893,7 @@ const nativeExam=(()=>{
       const width=c.measureText(printText(b.text)).width
       const scale=Math.min(1,b.available/(width||1))
       const left=b.x+Math.max(0,b.available-width)*(b.center ? .5 : b.right?1:0)
-      // Both ends and the empty space between them form one drag target.
-      if(b.answerSide===1) {
-        const pair=canvas.regions.at(-1)
-        pair.width=left+width*scale-pair.x
-      } else canvas.regions.push({id:b.id,line:b.line,item:b.editor||b.item,x:left,y:b.y,width:width*scale,size:b.size,sourceY:b.item.y})
+      canvas.regions.push({id:b.id,line:b.line,answerSide:b.answerSide,item:b.editor||b.item,x:left,y:b.y,width:width*scale,size:b.size,sourceY:b.item.y})
       for(let index=0;index<b.text.length;index++) if(operators.includes(b.text[index]) || /[:：]/.test(b.text[index])) {
         const radius=c.measureText(b.text[index]).width*scale/2
         canvas.symbols.push({item:b.item,index:index+(b.offset||0),x:left+c.measureText(printText(b.text.slice(0,index))).width*scale+radius,y:b.y,radius:Math.max(4,radius)})
