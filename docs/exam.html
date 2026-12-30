@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>试卷去手写 v34 · 豆格</title>
-<link rel="stylesheet" href="exam.css?v=34">
+<title>试卷去手写 v35 · 豆格</title>
+<link rel="stylesheet" href="exam.css?v=35">
 </head>
 <body>
 <header><nav>
 <a href="index.html"><svg viewBox="0 0 13 11" width="34"><path fill="#794cff" d="M2 0h3v1h1v1h1V1h1V0h3v1h1v1h1v3h-1v1h-1v1h-1v1H9v1H8v1H7v1H6v-1H5V9H4V8H3V7H2V6H1V5H0V2h1V1h1"/><path fill="white" d="M2 2h2v1H3v1H2z"/></svg>豆格</a>
-<h1>试卷去手写 <small>v34</small></h1><a class="back" href="index.html">拼豆图纸</a>
+<h1>试卷去手写 <small>v35</small></h1><a class="back" href="index.html">拼豆图纸</a>
 <button class="primary" id="save" data-i="download">排版 PDF</button>
 </nav></header>
 <main>
@@ -80,7 +80,7 @@
 </div>
 </article>
 <article hidden id="proof" aria-labelledby="proofTitle">
-<div class="proof-head"><h2 id="proofTitle">电子试卷</h2><button id="closeProof">照片工具</button><button class="primary" id="downloadPdf" disabled>下载 PDF</button></div>
+<div class="proof-head"><h2 id="proofTitle">电子试卷</h2><button id="closeProof">照片工具</button><button id="rescanOriginal">用原图重新识别</button><button class="primary" id="downloadPdf" disabled>下载 PDF</button></div>
 <p id="proofStatus" role="status"></p>
 <button id="stopScan" hidden>停止识别</button><button id="retryScan" hidden>重新识别</button>
 <div id="proofBody" hidden>
@@ -126,7 +126,7 @@
 <p role="status" id="reviewNotice"></p><div id="suggestions"></div>
 </details>
 <div id="parts"></div>
-<button id="rescanOriginal">用原图重新识别</button><button id="rescan">用处理后的图重新识别</button><button id="insertLine">＋ 补充一行</button>
+<button id="rescan">用处理后的图重新识别</button><button id="insertLine">＋ 补充一行</button>
 </div>
 </div>
 </article>

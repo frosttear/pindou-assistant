@@ -81,7 +81,10 @@ h2{font-size:16px}.bar,.head{font-size:13px}
 #layoutStatus{margin:6px 0;font-size:12px}
 article[hidden]{display:none}
 #proof{padding:16px;min-width:0;align-self:start}
-.proof-head{display:flex;gap:10px;align-items:center}
+.proof-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;white-space:nowrap}
+#rescanOriginal{color:#572fc6;background:#f3efff;border:1px solid #cfc1ff;font-weight:600}
+#rescanOriginal:hover{background:#e9e1ff}
+#proof:has(#proofBody[hidden]) #rescanOriginal{display:none}
 #closeProof{margin-left:auto}
 #proofStatus{margin:8px 0}
 #proofBody:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:16px;height:72dvh}
@@ -101,8 +104,11 @@ article[hidden]{display:none}
 #autoLayout,#layoutStatus{margin:0}#proof{padding:10px}
 #proofBody:not([hidden]){display:flex;flex-direction:column;gap:6px;height:76dvh}
 .proof-paper{flex:1}#proofList,#pageEditor{flex:1.3}
-.proof-head{gap:4px}#parts input[type=text]{font-size:16px}
+.proof-head{gap:4px}
+.proof-head button{padding:7px 6px;min-height:38px;font-size:13px}
+#parts input[type=text]{font-size:16px}
 }
+@media(max-width:359px){#rescanOriginal{order:1;width:100%}}
 .formula:not(:empty){display:flex;align-items:center;flex-wrap:wrap;gap:5px;padding:6px 0;font-size:17px}
 .formula button,#operatorChoices button{background:#ede7ff;color:#572fc6;font-size:21px;line-height:1;padding:0;min-width:34px;height:36px}
 .formula button:hover,#operatorChoices button:hover{color:white;background:var(--accent)}
