@@ -13,6 +13,23 @@ const examTypography=(()=>{
     if(i<0) i=s.search(/[iouü](?!.*[iouü])/)
     return (s.slice(0,i+1)+'\u0304\u0301\u030c\u0300'[n-1]+s.slice(i+1)).normalize('NFC')
   }
+  // Keep UTF-16 offsets in the original string for setRangeText. Normalize
+  // each syllable separately so spaces and combining marks elsewhere survive.
+  function toneChoices(text) {
+    const tokens=[]
+    for(const m of text.matchAll(/(?:[uU]:|[\p{Script=Latin}\p{Mark}])+[0-5]?/gu)) {
+      const raw=m[0],base=raw.toLowerCase().normalize('NFD')
+        .replace(/[\u0300\u0301\u0304\u030c0-5]/g,'').replace(/u[:\u0308]/g,'v')
+      if(!bases.includes(base)) continue
+      const variants=[1,2,3,4,0].map(n=>{
+        const value=tone(base,n)
+        if(raw===raw.toUpperCase()) return value.toUpperCase()
+        return raw[0]===raw[0].toUpperCase()?value[0].toUpperCase()+value.slice(1):value
+      })
+      tokens.push({start:m.index,end:m.index+raw.length,raw,variants})
+    }
+    return tokens
+  }
   function best(values) {
     const max=Math.max(...values)
     return [values.indexOf(max),1/values.reduce((s,v)=>s+Math.exp(v-max),0)]
@@ -284,5 +301,5 @@ const examTypography=(()=>{
     }
     if(badges.length) {item.badges=badges;item.badgeLength=item.text.length}
   }
-  return {remember,refine}
+  return {remember,refine,toneChoices}
 })()

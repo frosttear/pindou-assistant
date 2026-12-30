@@ -24,6 +24,43 @@ const examLanguage=(()=>{
     if(widest<Math.max(pitch*1.34,item.h*.36) || split<2) return text
     return text.slice(0,split)+' '+text.slice(split)
   }
+  const choiceHead=i=>han.test(i.text) && /[（(]/.test(i.text)
+  // A small low box (often a pen stroke) can start another OCR row.
+  // Compare the actual box centres, since the row y is its topmost centre.
+  function joinChoiceBands(rows,j) {
+    while(j+1<rows.length) {
+      const row=rows[j],next=rows[j+1]
+      if(row.type || next.type || chapter.test(row.text) || chapter.test(next.text)) break
+      const all=[...row.items,...next.items]
+      const heads=all.filter(choiceHead)
+      if(heads.length<2 || !all.some(i=>letter.test(i.text))) break
+      const height=mathMedian(heads.map(i=>i.h))
+      const centers=all.map(i=>i.y)
+      if(Math.max(...centers)-Math.min(...centers)>height*.72) break
+      if(Math.max(...heads.map(left))-Math.min(...heads.map(left))<height*2) break
+      row.items=all.sort((a,b)=>left(a)-left(b))
+      row.bounds=[...row.bounds,...next.bounds]
+      row.left=Math.min(...all.map(left))
+      row.width=Math.max(...all.map(right))-row.left
+      row.y=mathMedian(heads.map(i=>i.y))
+      row.text=all.map(i=>i.text).join('')
+      row.conf=Math.max(row.conf,next.conf)
+      rows.splice(j+1,1)
+    }
+  }
+  function choiceCells(items) {
+    // Prefer the more precise word box over a second, overlapping reading.
+    // A long detection can span several words. Each crop stops at the next
+    // prompt and its OCR text must end there too.
+    const heads=[]
+    for(const i of items.filter(choiceHead).sort((a,b)=>left(a)-left(b))) {
+      const prev=heads.at(-1)
+      if(prev && left(i)-left(prev)<Math.min(i.h,prev.h)*.75) {
+        if(i.conf>prev.conf) heads[heads.length-1]=i
+      } else heads.push(i)
+    }
+    return heads
+  }
   function detect(rows,w,h,dark) {
     let mode='',start=0
     const hint=/拼音|读音|多音字|注音|音节|字音/
@@ -40,8 +77,9 @@ const examLanguage=(()=>{
       return best
     }
     for(const [index,row] of rows.entries()) {
+      if(mode==='choose' && row.y-start<=h*.44) joinChoiceBands(rows,index)
       const {items,text}=row
-      if(row.type) continue
+      if(row.type && row.type!=='大题') continue
       if(chapter.test(text)) {mode='';row.type='大题'}
       if(hint.test(text) && (chapter.test(text) || /看拼音|读拼音|选择正确的读音/.test(text))) {
         mode=/拼音|注音/.test(text)?'write':'choose'
@@ -74,12 +112,18 @@ const examLanguage=(()=>{
       }
       // Multiple pronunciation choices on one baseline. Detection often
       // stops at a check mark, so recover the remainder up to the gutter.
-      const heads=items.filter(i=>han.test(i.text) && /[（(]/.test(i.text))
-      if(mode==='choose' && heads.length>=2 && heads[0]===items[0]) {
+      const heads=choiceCells(items)
+      if(mode==='choose' && heads.length>=2 && left(heads[0])-row.left<heads[0].h*.75) {
         const pitch=mathMedian(heads.slice(1).map((i,j)=>left(i)-left(heads[j])))
         row.items=heads.map((i,col)=>{
           const l=left(i),limit=Math.min(w-1,heads[col+1]?left(heads[col+1])-i.h*.38:l+pitch)
-          const parts=items.filter(p=>p.x>=l && p.x<limit)
+          const parts=items.filter(p=>!choiceHead(p) && p.x>=l && p.x<limit &&
+            right(p)>right(i)+i.h*.12 && left(p)>right(i)-i.h*.55)
+          let prompt=i.text
+          if(right(i)>limit && i.positions?.length===i.text.length) {
+            const cut=i.positions.findIndex(x=>x>=limit)
+            if(cut>0) prompt=prompt.slice(0,cut)
+          }
           let r=right(i),empty=0
           for(let x=Math.floor(r);x<limit;x++) {
             let ink=false
@@ -87,7 +131,7 @@ const examLanguage=(()=>{
             if(ink) {r=x+3;empty=0}
             else if(++empty>i.h*1.08) break
           }
-          const word=clue(i,parts.map(p=>p.text).join(' '),l,Math.min(limit,Math.max(r,...parts.map(right))))
+          const word=clue(i,[prompt,...parts.map(p=>p.text)].join(' '),l,Math.min(limit,Math.max(r,...parts.map(right))))
           word.phonetic.check=true
           word.positions=i.positions
           word.phonetic.open=i.positions?.[i.text.search(/[（(]/)]

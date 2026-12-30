@@ -370,6 +370,67 @@ function emphasisEditor(group,input,item) {
   update()
   return update
 }
+// The syllable buttons work without opening a phone keyboard. The same
+// picker also follows the caret when editing a word or an inline reading.
+function toneEditor(parent,input,onChoose,visible=()=>true) {
+  const panel=document.createElement('section'),tokens=document.createElement('div'),choices=document.createElement('div')
+  panel.className='toneEditor'
+  tokens.className='toneTokens'
+  choices.className='toneChoices'
+  panel.append(tokens,choices)
+  parent.append(panel)
+  let readings=[],current=-1
+  function show(index) {
+    if(current===index) return
+    current=index
+    for(const [j,button] of [...tokens.querySelectorAll('button')].entries())
+      button.setAttribute('aria-expanded',j===index)
+    choices.replaceChildren()
+    const reading=readings[index]
+    if(!reading) return
+    reading.variants.forEach((value,j)=>{
+      const button=document.createElement('button'),label=document.createElement('small')
+      button.type='button'
+      label.textContent=['一声','二声','三声','四声','轻声'][j]
+      button.append(label,value)
+      button.setAttribute('aria-pressed',value===reading.raw.normalize('NFC'))
+      button.onclick=()=>{
+        if(input.matches(':disabled') || input.value.slice(reading.start,reading.end)!==reading.raw) return
+        input.setRangeText(value,reading.start,reading.end,'end')
+        onChoose?.()
+        input.dispatchEvent(new Event('input',{bubbles:true}))
+        show(index)
+      }
+      choices.append(button)
+    })
+  }
+  function follow() {
+    if(document.activeElement!==input) return
+    const start=input.selectionStart,end=input.selectionEnd
+    show(readings.findIndex(r=>start>=r.start && end<=r.end))
+  }
+  function update() {
+    readings=examTypography.toneChoices(input.value)
+    current=-1
+    choices.replaceChildren()
+    tokens.replaceChildren('选声调')
+    panel.hidden=!readings.length || !visible()
+    for(const [index,reading] of readings.entries()) {
+      const button=document.createElement('button')
+      button.type='button'
+      button.textContent=reading.raw
+      button.setAttribute('aria-expanded','false')
+      button.onclick=()=>show(current===index?-1:index)
+      tokens.append(button)
+    }
+    if(document.activeElement===input) follow()
+  }
+  for(const event of ['focus','click','keyup','select','selectionchange']) input.addEventListener(event,follow)
+  input.addEventListener('input',event=>{if(!event.isComposing) update()})
+  input.addEventListener('compositionend',update)
+  update()
+  return update
+}
 function optionEditor(group,item,input) {
   const clip=item.phonetic
   if(!clip?.options) return
@@ -397,6 +458,7 @@ function optionEditor(group,item,input) {
     }
     row.append(check,'选项 '+(i+1),value)
     field.append(row)
+    toneEditor(field,value)
   }
   function update() {field.hidden=!examLanguage.useClip(item) || !!clip.keepTick;field.disabled=input.disabled}
   input.addEventListener('input',update)
@@ -478,7 +540,7 @@ function renderParts() {
         caption.append(box,item.phonetic.options?'用下方整段文字替换全部选项和题面':'用下方文字替换原图拼音（请核对声调和空格）')
         box.onchange=()=>{
           item.asText=box.checked
-          updateDots?.();updateOptions?.()
+          updateDots?.();updateOptions?.();updateTones?.()
           if(!box.checked) {
             input.value=item.phonetic.text
             input.dispatchEvent(new Event('input',{bubbles:true}))
@@ -501,6 +563,8 @@ function renderParts() {
       }
       const updateOptions=optionEditor(group,item,input)
       group.append(bar,input)
+      const updateTones=item.phonetic?toneEditor(group,input,()=>{item.asText=true},
+        ()=>!item.phonetic.options || !examLanguage.useClip(item)):null
       const updateDots=emphasisEditor(group,input,item)
       modelReview.highlight(item,input)
       if(item===row.items[0] && ['单元','标题','题干','补充','大题'].includes(row.type)) {
