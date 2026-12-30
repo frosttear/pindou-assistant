@@ -1,0 +1,31 @@
+const assert=require('node:assert/strict')
+const {chromium}=require('playwright')
+const {pathToFileURL}=require('node:url')
+;(async()=>{
+  const b=await chromium.launch({executablePath:process.env.CHROME_BIN})
+  try {
+    const page=await b.newPage()
+    await page.goto(process.argv[2]||pathToFileURL(process.cwd()+'/docs/exam.html').href)
+    const before='分栋一批 36件。',after='分拣一批 36件。'
+    const results=await page.evaluate(({before,after})=>{
+      const row={type:'题干',y:200,keep:true,items:[{x:300,y:200,w:200,h:30,text:before,conf:1}]}
+      draft={w:960,h:1280,rows:[row]}
+      renderParts()
+      const check=text=>{
+        const line={text:before,scores:Array(12).fill(.5)}
+        compareReadings(line,{text,conf:1,scores:Array(12).fill(1)})
+        return line.text
+      }
+      return [after,before+'字',before.slice(1),after.replace('36','35'),after.replace('一','二'),after.replace('。','！'),after.replace(' ','个')].map(check)
+    },{before,after})
+    assert.deepEqual(results,[after,...Array(6).fill(before)])
+    await page.click('#save')
+    await page.click('#assist summary')
+    await page.fill('#reviewReply',JSON.stringify([{id:1,before,after:after+'字'},{id:1,before,after}]))
+    await page.click('#readReview')
+    assert.equal(await page.locator('#suggestions button').count(),1)
+    await page.click('#suggestions button')
+    assert.equal(await page.evaluate(()=>draft.rows[0].items[0].text),after)
+    console.log('Equal-length Chinese correction and protected characters passed')
+  } finally {await b.close()}
+})()

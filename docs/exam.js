@@ -8,7 +8,7 @@ const clean = document.createElement('canvas')
 const panes = [...document.querySelectorAll('.pane')]
 const scrolls = [...document.querySelectorAll('.scroll')]
 let strokes = [], tool = 0, view = 2, zoom = 1, drag, fileName = '示例试卷'
-let shapes, raw, paper, columns, tile, pending
+let regionsMask, shapes, raw, paper, columns, tile, pending
 
 // Estimate paper tint and illumination from the brightest pixels in each tile.
 function measurePaper(w,h) {
@@ -36,7 +36,8 @@ function processSheet() {
   const pen=$('pen').checked, minBlue=Number($('sensitivity').value)/255
   const shape=$('shape').checked
   const identity=$('identity').checked,ticks=$('ticks').checked
-  if(shape && !shapes) shapes=handwritingMask(source)
+  const zone=regionsMask,structured=shape || !!zone
+  if(structured && (!shapes || (shape && !shapes.mask))) shapes=handwritingMask(source,shape)
   $('shapeTip').textContent=shape?'请核对姓名、学号和题号。叠在一起的笔画可能残留或误擦。':shapeHint
   const cutoff=0.66-Number($('strength').value)*0.0044
   // Keep the soft edges of dark print. Colored cores take precedence over
@@ -52,9 +53,11 @@ function processSheet() {
     const coverage=1-light
     const blueBlack=pen && coverage>.06 && color<.42*coverage &&
       b-r>minBlue*coverage && b-g>.22*minBlue*coverage && g>=r-.025*coverage
-    const position=shape && Math.floor((y+.5)*shapes.h/h)*shapes.w+Math.floor((x+.5)*shapes.w/w)
+    const position=structured && Math.floor((y+.5)*shapes.h/h)*shapes.w+Math.floor((x+.5)*shapes.w/w)
     const handwritten=shape && shapes.mask[position]
-    if(shape) {
+    const region=zone && zone.mask[Math.floor((y+.5)*zone.h/h)*zone.w+Math.floor((x+.5)*zone.w/w)]
+    if(region===2) {marks[i]=2;continue}
+    if(structured) {
       if(shapes.fields[position]) {
         if(identity) marks[i]=shapes.fields[position]
         continue
@@ -63,6 +66,10 @@ function processSheet() {
         if(ticks) marks[i]=shapes.checks[position]
         continue
       }
+      if(region===1) {marks[i]=1;continue}
+    }
+    if(zone && !shape && !region && color>.15 && light>.55) continue
+    if(shape) {
       if(handwritten || (ink && color>.15)) marks[i]=2
       continue
     }
@@ -79,10 +86,17 @@ function processSheet() {
     out[k]=paper[t];out[k+1]=paper[t+1];out[k+2]=paper[t+2]
   }
   clean.getContext('2d').putImageData(frame,0,0)
-  if(shape && $('boxes').checked) repairBoxes(clean.getContext('2d'),shapes,ticks,(x,y)=>{
-    const t=3*(Math.floor(y/tile)*columns+Math.floor(x/tile))
-    return Array.from(paper.subarray(t,t+3))
-  })
+  if(structured && $('boxes').checked) {
+    const boxes=zone?shapes.boxes.filter(b=>{
+      const x=Math.floor((b.left+b.right)*zone.w/(2*shapes.w))
+      const y=Math.floor((b.top+b.bottom)*zone.h/(2*shapes.h))
+      return zone.mask[y*zone.w+x]!==2
+    }):shapes.boxes
+    repairBoxes(clean.getContext('2d'),{...shapes,boxes},ticks,(x,y)=>{
+      const t=3*(Math.floor(y/tile)*columns+Math.floor(x/tile))
+      return Array.from(paper.subarray(t,t+3))
+    })
+  }
   redraw()
 }
 
@@ -129,6 +143,7 @@ function loadSheet(w,h,draw) {
   original.fillRect(0,0,w,h)
   draw(original)
   raw=original.getImageData(0,0,w,h)
+  regionsMask=null
   shapes=null
   measurePaper(w,h)
   const background=cleanPaper.getContext('2d')
@@ -161,7 +176,11 @@ async function openFile(file) {
     loadSheet(w,h,c=>c.drawImage(img,0,0,w,h))
     fileName=file.name.replace(/\.[^.]+$/,'')
     $('name').textContent=file.name
-    startLayout()
+    if($('partition').checked) startLayout()
+    else {
+      resetLayout()
+      layoutMessage('自动分区已关闭。排版 PDF 时可手动启动。')
+    }
     $('status').textContent=(scale<1?'已缩小至 ':'')+w+' × '+h+' · 点击可换图'
   } catch {
     if(id===upload) $('status').textContent='无法读取图片，请换一张 JPG、PNG 或 WebP。'
@@ -178,7 +197,7 @@ document.ondrop=e=>{
 }
 function settings() {
   const shape=$('shape').checked
-  $('extraOptions').hidden=!shape
+  $('extraOptions').hidden=!shape && !$('partition').checked
   $('toneOptions').hidden=shape
   const identity=$('identity').checked,ticks=$('ticks').checked
   if(shape && !shapes) $('shapeTip').textContent='正在分析笔画和排版，请稍候…'

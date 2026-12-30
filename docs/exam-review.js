@@ -1,44 +1,86 @@
 'use strict'
-let draft,layoutJob,layoutGeneration=0,compareOriginal=false
+let draft,scanController,compareOriginal=false
 function layoutMessage(message) {
   $('proofStatus').textContent=message
   $('layoutStatus').textContent=message
 }
-function startLayout(input=source) {
+function resetLayout() {
+  scanController?.abort()
+  scanController=null
   draft=null
-  const generation=++layoutGeneration
+  clearReview()
+  regionsMask=null
   $('proofBody').hidden=true
   $('downloadPdf').disabled=true
   $('parts').replaceChildren()
+  $('stopScan').hidden=$('retryScan').hidden=true
+}
+function syncRegions() {
+  regionsMask=$('partition').checked && draft?buildRegionMask(draft,source):null
+  processSheet()
+}
+async function startLayout(input=source) {
+  resetLayout()
   if(location.protocol==='file:') {
     layoutMessage('自动分区需要网页环境，请从站点打开试卷工具。')
     return
   }
-  const report=msg=>{if(layoutGeneration===generation) layoutMessage(msg)}
-  report('正在加载本机识别组件，首次约 37 MB…')
-  // Serialize ONNX sessions and discard stale results when the user changes files.
-  const previous=layoutJob
-  layoutJob=(async()=>{
-    try {
-      if(previous) await previous
-      if(generation!==layoutGeneration) return
-      const scan=await nativeExam.recognize(input,report)
-      if(generation!==layoutGeneration) return
-      const next=examLayout(scan,input)
-      report('正在排版…')
-      await nativeExam.fonts()
-      if(generation!==layoutGeneration) return
-      draft=next
-      renderParts()
-      const count=next.rows.filter(r=>!r.keep).length
-      report(next.rows.length?'已自动分区，隐藏 '+count+' 行疑似作答。'+(input===source?'当前使用原图，可在列表底部改用处理图。':'当前使用处理图。'):'未识别到文字，请更换清晰正向照片或手动补充。')
-    } catch(error) {
-      console.error(error)
-      report('分区失败，请检查网络或更换浏览器，然后点击「自动分区」重试。')
-    } finally {
-      if(generation===layoutGeneration) layoutJob=null
+  const controller=scanController=new AbortController()
+  const {signal}=controller
+  const started=Date.now()
+  let stage='正在准备识别…',changed=started,timedOut=false
+  const display=()=>{
+    if(controller===scanController) layoutMessage(stage+' · 已用 '+Math.floor((Date.now()-started)/1000)+' 秒')
+  }
+  const report=msg=>{stage=msg;changed=Date.now();display()}
+  $('stopScan').hidden=false
+  display()
+  const timer=setInterval(()=>{
+    display()
+    if(Date.now()-changed>60000) {timedOut=true;controller.abort()}
+  },1000)
+  try {
+    const scan=await nativeExam.recognize(input,report,signal)
+    if(signal.aborted) throw signal.reason
+    report('合并分区并保护印刷内容…')
+    const next=examLayout(scan,input)
+    if(scanController!==controller) return
+    draft=next
+    syncRegions()
+    await nativeExam.fonts(report,signal)
+    if(signal.aborted) throw signal.reason
+    renderParts()
+    const count=next.rows.filter(r=>!r.keep).length
+    layoutMessage(next.rows.length?'已识别 '+next.rows.length+' 行，隐藏 '+count+' 行疑似作答。点击校对查看分区。':'未识别到文字，请更换清晰正向照片或手动补充。')
+  } catch(error) {
+    if(controller!==scanController) return
+    if(!signal.aborted) console.error(error)
+    draft=null
+    clearReview()
+    $('retryScan').hidden=false
+    layoutMessage(timedOut?'当前步骤已 60 秒没有进展，请重试。':signal.aborted?'已停止识别，可重新开始。':'识别失败，请检查网络后重试。')
+  } finally {
+    clearInterval(timer)
+    if(controller===scanController) {
+      scanController=null
+      $('stopScan').hidden=true
     }
-  })()
+  }
+}
+$('stopScan').onclick=()=>scanController?.abort()
+$('retryScan').onclick=()=>startLayout()
+$('partition').onchange=()=>{
+  $('extraOptions').hidden=!$('partition').checked && !$('shape').checked
+  if($('partition').checked) {
+    if(draft) {
+      syncRegions()
+      layoutMessage('已启用自动分区，按校对列表保护印刷内容。')
+    } else if(!scanController) startLayout()
+  } else {
+    if(scanController) resetLayout()
+    syncRegions()
+    layoutMessage('图片已关闭自动分区。排版 PDF 时仍可识别和校对。')
+  }
 }
 function refreshPaper() {
   const c=$('paperPreview')
@@ -108,6 +150,7 @@ $('paperPreview').onclick=e=>{
   if(target) chooseOperator(tokenViews.get(target.item),target.index)
 }
 function renderParts() {
+  clearReview()
   tokenViews.clear()
   const parts=$('parts')
   parts.replaceChildren()
@@ -124,7 +167,7 @@ function renderParts() {
       input.value=item.text
       input.disabled=!row.keep
       input.setAttribute('aria-label',row.type+' '+(index+1))
-      if(row.keep && (item.conf<.94 || /\d|[+×÷]/.test(item.text))) input.className='check'
+      if(row.keep && (item.alternative || item.conf<.94 || /\d|[+×÷]/.test(item.text))) input.className='check'
       const bar=document.createElement('div')
       bar.className='formula'
       tokenViews.set(item,input)
@@ -140,9 +183,15 @@ function renderParts() {
         if(!compareOriginal) refreshPaper()
       }
       group.append(bar,input)
+      if(item.alternative) {
+        const info=document.createElement("small")
+        info.textContent=(item.before?"自动修正前："+item.before+" · ":"")+"复核读数："+item.alternative
+        group.append(info)
+      }
     }
     toggle.onchange=()=>{
       row.keep=toggle.checked
+      if($('partition').checked) syncRegions()
       group.querySelectorAll('input[type=text]').forEach(input=>{input.disabled=!row.keep;equationBar(input,input.previousElementSibling)})
       refreshPaper()
     }
@@ -171,7 +220,7 @@ $('rescan').onclick=()=>{
 $('showPrint').onclick=()=>{compareOriginal=false;refreshPaper()}
 $('showSource').onclick=()=>{compareOriginal=true;refreshPaper()}
 $('save').onclick=$('autoLayout').onclick=()=>{
-  if(!draft && !layoutJob) startLayout()
+  if(!draft && !scanController) startLayout()
   $('proof').showModal()
 }
 $('closeProof').onclick=()=>$('proof').close()

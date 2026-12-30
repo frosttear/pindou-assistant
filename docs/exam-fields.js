@@ -51,7 +51,7 @@ function headerFields(d,w,h,fields) {
     for(let i=0;i+1<groups.length;i++) {
       const {l,r:mid}=groups[i],{l:start,r}=groups[i+1]
       if(mid-l<7 || r-start<7 || start-mid>9 || r-l>56 || Math.abs(mid-l-r+start)>5) continue
-      if(l-(groups[i-1]?.r??0)<5 || (groups[i+2]?.l??w)-r<5) continue
+      if(l-(groups[i-1]?.r??0)<2 || (groups[i+2]?.l??w)-r<2) continue
       const occupied=j=>{
         for(let x=l;x<=r;x++) if(d[j*w+x]>64) return true
         return false
@@ -275,4 +275,23 @@ function repairBoxes(ctx,shapes,eraseChecks,background) {
     ctx.strokeRect(left+.5,top+.5,right-left,bottom-top)
   }
   ctx.restore()
+}
+
+// Dark printing can join faint neighboring strokes to checkbox borders.
+// A second contour pass only contributes nested boxes, not extra margin ticks.
+function sheetChecks(d,w,h,queue,seen) {
+  const result=detectChecks(d,w,h,queue,seen)
+  const strong=d.map(v=>v>=65?v:0)
+  const extra=detectChecks(strong,w,h,queue,seen)
+  for(const box of extra.boxes) {
+    if(result.boxes.some(b=>Math.abs(b.left-box.left)<8 && Math.abs(b.top-box.top)<8)) continue
+    if(!extra.boxes.some(b=>b!==box && Math.abs(b.left-box.left)<6 &&
+       Math.abs(b.top-box.top)<55 && Math.abs(b.right-box.right)<6)) continue
+    result.boxes.push(box)
+    for(let y=box.top-5;y<=box.bottom+2;y++) for(let x=box.left-2;x<=box.right+2;x++) {
+      const k=y*w+x
+      if(extra.checks[k]) result.checks[k]=extra.checks[k]
+    }
+  }
+  return result
 }

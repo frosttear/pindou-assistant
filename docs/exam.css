@@ -112,3 +112,13 @@ h2{font-size:16px}.bar,.head{font-size:13px}
 #operatorChoices{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 #operatorChoices button{height:44px}
 #cancelSymbol{width:100%;margin-top:10px}
+.partition{font-weight:600;color:var(--accent);margin-top:12px}
+#stopScan,#retryScan{margin:10px auto 0;background:#f3efff;color:var(--accent)}
+#stopScan[hidden],#retryScan[hidden]{display:none}
+@media(max-width:800px){.partition{margin:0 4px}}
+#assist{margin:12px 0;border:1px solid #ded8fb;border-radius:10px;padding:10px;background:#faf9ff}
+#assist summary{cursor:pointer;color:var(--accent);font-weight:600}
+#assist textarea{width:100%;border:1px solid var(--border);border-radius:7px;padding:8px;font-size:16px;margin-top:8px}
+#assist button,#retryScan{color:var(--accent);background:#eee9ff}
+#suggestions>div{margin-top:8px;padding:8px;background:white;border-radius:8px;overflow-wrap:anywhere}
+#suggestions p+p{color:#166143;margin-bottom:6px}

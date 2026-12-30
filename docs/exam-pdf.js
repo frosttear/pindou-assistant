@@ -12,10 +12,29 @@ const nativeExam=(()=>{
     }))
     return scripts.get(file)
   }
-  async function asset(file) {
-    const response=await fetch(new URL(file,base))
-    if(!response.ok) throw new Error('识别资源加载失败，请检查网络并重试。')
-    return response
+  async function asset(file,label,progress=()=>{},signal) {
+    progress('加载'+label+'…')
+    const response=await fetch(new URL(file,base),{signal})
+    if(!response.ok) throw new Error(label+'加载失败')
+    const total=Number(response.headers.get('Content-Length'))
+    if(!response.body) return response.arrayBuffer()
+    const reader=response.body.getReader(),chunks=[]
+    let size=0,previous=-1
+    while(true) {
+      const {done,value}=await reader.read()
+      if(done) break
+      chunks.push(value)
+      size+=value.byteLength
+      const tenth=Math.floor(size/100000)
+      if(tenth!==previous) {
+        progress('加载'+label+' · '+(size/1e6).toFixed(1)+(total>=size?' / '+(total/1e6).toFixed(1):'')+' MB')
+        previous=tenth
+      }
+    }
+    const bytes=new Uint8Array(size)
+    let offset=0
+    for(const chunk of chunks) {bytes.set(chunk,offset);offset+=chunk.length}
+    return bytes.buffer
   }
   function surface(w,h) {
     const c=document.createElement('canvas')
@@ -31,11 +50,7 @@ const nativeExam=(()=>{
       const std=det?[.229,.224,.225][c]:.5
       for(let i=0;i<n;i++) a[c*n+i]=(p[i*4+2-c]/255-mean)/std
     }
-    return new ort.Tensor('float32',a,[1,3,h,w])
-  }
-  async function run(session,ctx,det) {
-    const outputs=await session.run({[session.inputNames[0]]:tensor(ctx,det)})
-    return outputs[session.outputNames[0]]
+    return {data:a,dims:[1,3,h,w]}
   }
   // Fit a baseline through each connected region in the detector heatmap.
   function regions({data,dims}) {
@@ -86,79 +101,197 @@ const nativeExam=(()=>{
     ctx.putImageData(frame,0,0)
     return ctx
   }
-  async function recognize(canvas,progress) {
-    await script('ort.wasm.min.js')
-    ort.env.wasm.wasmPaths=base.href
-    ort.env.wasm.numThreads=1
-    ort.env.wasm.proxy=true
-    const model=async kind=>ort.InferenceSession.create(await (await asset('ch_PP-OCRv4_'+kind+'_infer.onnx')).arrayBuffer(),{executionProviders:['wasm']})
-    const scale=Math.min(960/Math.min(canvas.width,canvas.height),1664/Math.max(canvas.width,canvas.height))
-    const w=Math.max(32,Math.round(canvas.width*scale/32)*32),h=Math.max(32,Math.round(canvas.height*scale/32)*32)
-    const ctx=prepare(canvas,w,h)
-    progress('定位题干和算式…')
-    const det=await model('det')
-    let boxes
-    try {boxes=regions(await run(det,ctx,true))} finally {await det.release()}
-    const chars=['',...(await (await asset('ppocr_keys_v1.txt')).text()).trimEnd().split(/\r?\n/),' ']
-    const rec=await model('rec')
-    const lines=[]
+  // Small overlapping strips keep detector activations bounded on phones.
+  // Join the heatmaps before locating rows so that seams cannot split text.
+  async function detect(ctx,run,progress) {
+    const {width:w,height:h}=ctx.canvas
+    const vertical=h>=w,extent=Math.max(w,h)
+    const span=Math.min(640,extent),count=Math.ceil((extent-span)/(span-96))+1
+    const data=new Float32Array(w*h)
+    const strip=surface(vertical?w:span,vertical?span:h)
+    for(let i=0;i<count;i++) {
+      const start=count===1?0:Math.round(i*(extent-span)/(count-1)/32)*32
+      progress('定位题干和算式 · 第 '+(i+1)+' / '+count+' 块')
+      const x=vertical?0:start,y=vertical?start:0
+      strip.drawImage(ctx.canvas,-x,-y)
+      const result=await run(strip,true)
+      const sw=strip.canvas.width,sh=strip.canvas.height
+      for(let j=0;j<sh;j++) for(let k=0;k<sw;k++) {
+        const pos=(y+j)*w+x+k
+        data[pos]=Math.max(data[pos],result.data[j*sw+k])
+      }
+    }
+    return regions({data,dims:[1,1,h,w]})
+  }
+  async function recognize(canvas,progress,signal) {
+    const worker=new Worker(new URL('exam-infer.mjs',document.baseURI),{type:'module'})
+    let failure,rejectPending
+    worker.onerror=()=>{failure=new Error('识别组件启动失败');rejectPending?.(failure)}
+    const abort=()=>{worker.terminate();rejectPending?.(signal.reason)}
+    signal.addEventListener('abort',abort)
+    function call(message,transfer) {
+      if(signal.aborted) throw signal.reason
+      if(failure) throw failure
+      return new Promise((resolve,reject)=>{
+        rejectPending=reject
+        worker.onmessage=({data})=>{
+          rejectPending=null
+          if(data.error) reject(new Error(data.error))
+          else resolve(data)
+        }
+        worker.postMessage(message,transfer)
+      })
+    }
+    function run(ctx,det) {
+      const input=tensor(ctx,det)
+      return call(input,[input.data.buffer])
+    }
+    const load=(file,label)=>asset(file,label,progress,signal)
     try {
-      for(const [i,box] of boxes.entries()) {
-        progress('识别文字 '+(i+1)+' / '+boxes.length)
+      const wasm=await load('ort-wasm-simd-threaded.wasm','识别引擎')
+      const det=await load('ch_PP-OCRv4_det_infer.onnx','定位模型')
+      progress('启动本机识别引擎…')
+      await call({model:det,wasm},[det,wasm])
+      const scale=Math.min(960/Math.min(canvas.width,canvas.height),1664/Math.max(canvas.width,canvas.height))
+      const w=Math.max(32,Math.round(canvas.width*scale/32)*32),h=Math.max(32,Math.round(canvas.height*scale/32)*32)
+      const ctx=prepare(canvas,w,h)
+      const boxes=await detect(ctx,run,progress)
+      const dictionary=await load('ppocr_keys_v1.txt','字典')
+      const chars=['',...new TextDecoder().decode(dictionary).trimEnd().split(/\r?\n/),' ']
+      const rec=await load('ch_PP-OCRv4_rec_infer.onnx','文字模型')
+      progress('启动文字识别…')
+      await call({model:rec},[rec])
+      const lines=[]
+      const crop=surface(1,48)
+      async function read(box,alternate) {
         const {x,y,slope}=box
-        const sw=Math.max(16,Math.min(1800,Math.round(box.w*(box.w>box.h*10?37:48)/box.h)))
-        const crop=surface(sw,48)
+        const sw=Math.max(16,Math.min(1800,Math.round(box.w*(alternate?44:box.w>box.h*10?37:48)/box.h)))
+        crop.canvas.width=sw
         crop.fillStyle='white';crop.fillRect(0,0,sw,48)
         crop.translate(sw/2,24)
         crop.scale(sw/box.w,48/box.h)
         crop.rotate(-Math.atan(slope))
-        crop.drawImage(ctx.canvas,-x,-y)
-        const {data,dims}=await run(rec,crop,false)
+        if(alternate) crop.drawImage(canvas,-x,-y,w,h)
+        else crop.drawImage(ctx.canvas,-x,-y)
+        const {data,dims}=await run(crop,false)
+        const scores=[]
         let text='',last=0,conf=0
         const count=dims.at(-1)
         for(let j=0;j<data.length;j+=count) {
           let index=0
           for(let k=1;k<count;k++) if(data[j+k]>data[j+index]) index=k
-          if(index && index!==last) {text+=chars[index]||'';conf+=data[j+index]}
+          if(index && index!==last) {text+=chars[index]||'';conf+=data[j+index];scores.push(data[j+index])}
           last=index
         }
         conf/=text.length||1
-        if(text.trim() && conf>.36) lines.push({...box,text:text.trim(),conf})
+        return {text,conf,scores}
       }
-    } finally {await rec.release()}
-    return {lines,w,h,ctx}
+      for(const [i,box] of boxes.entries()) {
+        progress('识别文字 '+(i+1)+' / '+boxes.length)
+        const first=await read(box,false)
+        if(first.text.trim() && first.conf>.36) lines.push({...box,...first})
+      }
+      const review=lines.filter(line=>line.conf>.6 && line.text.length>=2 &&
+        (line.scores.some(v=>v<.97) || /[0-9+×÷]/.test(line.text)))
+      for(const [i,line] of review.entries()) {
+        progress('自动复核 '+(i+1)+' / '+review.length)
+        const other=await read(line,true)
+        compareReadings(line,other)
+      }
+      for(const line of lines) {
+        line.text=line.text.trim()
+        delete line.scores
+      }
+      return {lines,w,h,ctx}
+    } finally {
+      signal.removeEventListener('abort',abort)
+      worker.terminate()
+    }
   }
   let fontBytes
-  async function fonts() {
+  async function fonts(progress,signal) {
     if(fontBytes) return
-    const bytes=await (await asset('print.ttf')).arrayBuffer()
+    const bytes=await asset('print.ttf','排版字体',progress,signal)
     const face=new FontFace('ExamPrint',bytes)
     document.fonts.add(await face.load())
     fontBytes=bytes
   }
-  // One shared layout for the white-paper preview and PDF text operators.
+  // Align by role, not by the photographed left edge. Allocate remaining
+  // space between questions only after reserving every printed row.
   function typeset(doc) {
-    const {w,h,rows,graphics}=doc
+    const {w,h,rows}=doc
     const [pw,ph]=w>h?[841.89,595.28]:[595.28,841.89]
-    const active=rows.filter(row=>row.keep && row.items.some(i=>i.text.trim()))
-    const first=Math.min(...active.map(r=>r.y),...graphics.map(g=>g[1]),h*.2)
-    const last=Math.max(...active.map(r=>r.y),...graphics.map(g=>g[3]),h*.65)
-    const sx=(pw-48)/w,sy=(ph-154)/Math.max(last-first,h*.69)
-    const X=x=>24+x*sx,Y=y=>42+(y-first)*sy
-    const blocks=[]
-    for(const row of active) for(const item of row.items) {
-      if(!item.text.trim()) continue
-      const left=Math.max(22,X(item.x-item.w/2))
-      const next=row.items.find(i=>i.x>item.x)
-      let size=({标题:15,信息栏:10,表格:10,示意图:9,算式:11})[row.type]||11
-      const maxHeight=Math.max(6,Math.min(...active.filter(r=>r!==row).map(r=>Math.abs(r.y-row.y)*sy*.83)))
-      size=Math.min(size,maxHeight)
-      const center=['标题','信息栏','表格','示意图'].includes(row.type)
-      const natural=(row.type==='题干' && row.items.length===1)?pw-24-left:item.w*sx
-      const available=Math.max(5,Math.min(pw-18-left,natural,next?X(next.x-next.w/2)-left-2:pw))
-      blocks.push({item,text:item.text,size,center,x:left,y:Y(item.y),available})
+    const active=rows.filter(r=>r.keep && r.items.some(i=>i.text.trim()))
+    const margin=42,width=pw-2*margin,blocks=[],lines=[]
+    const metrics=surface(1,1)
+    const heights={标题:33,信息栏:32,题干:20,表格:25,示意图:24,算式:24}
+    const starts=active.map((row,i)=>{
+      const prev=active[i-1]
+      return !!prev && (row.y-prev.y>h*.052 ||
+        row.type==='题干' && /^\s*\d{1,2}[.、．]/.test(row.items[0].text) && prev.type==='题干')
+    })
+    const total=active.reduce((sum,row)=>sum+(heights[row.type]||20),0)
+    const breaks=starts.filter(Boolean).length
+    const unit=Math.min(1,(ph-80)/(total+breaks*10||1))
+    const gap=Math.max(0,Math.min(87,(ph-80-total*unit)/(breaks+1)))
+    let y=36
+    function block(item,x,available,size,center=false) {
+      blocks.push({item,text:item.text,x,available,y,size:size*unit,center})
     }
-    return {pw,ph,blocks,lines:graphics.map(([x,y,u,v])=>[X(x),Y(y),X(u),Y(v)])}
+    for(const [i,row] of active.entries()) {
+      const prev=active[i-1],kind=row.type,items=row.items
+      const height=(heights[kind]||20)*unit
+      if(starts[i]) y+=gap
+      y+=height/2
+      if(kind==='表格') {
+        const cell=width/items.length
+        const top=y-height/2,bottom=y+height/2
+        if(prev?.type!=='表格' || starts[i]) lines.push([margin,top,pw-margin,top])
+        lines.push([margin,bottom,pw-margin,bottom])
+        for(let j=0;j<=items.length;j++) {
+          const x=margin+j*cell
+          lines.push([x,top,x,bottom])
+          if(j<items.length) block(items[j],x+4,cell-8,10.5,true)
+        }
+      } else if(kind==='算式') {
+        const cell=width/items.length
+        items.forEach((item,j)=>{
+          const x=margin+j*cell
+          block(item,x+cell*.12,cell*.68,12)
+          if(row.choiceBoxes) {
+            const cx=x+cell*.84,r=5.3*unit
+            lines.push([cx-r,y-r,cx+r,y-r],[cx+r,y-r,cx+r,y+r],[cx+r,y+r,cx-r,y+r],[cx-r,y+r,cx-r,y-r])
+          }
+        })
+      } else if(kind==='示意图') {
+        const span=width*.66,left=(pw-span)/2
+        const labels=prev?.type==='示意图'
+        const step=span/Math.max(1,items.length-(labels?1:0))
+        if(labels) lines.push([left,y-height/2,left+span,y-height/2])
+        items.forEach((item,j)=>{
+          const cx=left+(j+(labels?0:.5))*step
+          if(labels) lines.push([cx,y-height/2-3,cx,y-height/2+3])
+          block(item,cx-step*.4,step*.8,10,true)
+        })
+      } else if(kind==='标题' || kind==='信息栏') {
+        const cell=width/items.length
+        items.forEach((item,j)=>block(item,margin+j*cell,cell,kind==='标题'?17:11,true))
+      } else {
+        const indent=prev?.type==='题干' && !starts[i]?16:0
+        const size=11.8
+        metrics.font=(size*unit)+'px ExamPrint, sans-serif'
+        const lengths=items.map(item=>metrics.measureText(item.text).width)
+        const factor=Math.min(1,(width-indent)/(lengths.reduce((a,b)=>a+b,0)||1))
+        let x=margin+indent
+        items.forEach((item,j)=>{
+          const available=lengths[j]*factor
+          block(item,x,available,size)
+          x+=available
+        })
+      }
+      y+=height/2
+    }
+    return {pw,ph,blocks,lines}
   }
   function preview(doc,canvas) {
     const {pw,ph,blocks,lines}=typeset(doc)

@@ -34,6 +34,7 @@ function examLayout({lines,w,h,ctx},canvas) {
     }
   }
   for(const row of rows) {
+    row.bounds=row.items.map(({x,y,w,h})=>({x,y,w,h}))
     row.items.sort((a,b)=>a.x-b.x)
     row.text=row.items.map(i=>i.text).join('')
     row.left=Math.min(...row.items.map(i=>i.x-i.w/2))
@@ -138,7 +139,7 @@ function examLayout({lines,w,h,ctx},canvas) {
     for(let j=Math.max(0,x-12);j<=Math.min(cw-1,x+12);j++) peak=Math.max(peak,p[(y*cw+j)*4+1])
     d[k]=Math.max(0,255*(peak-p[k*4+1])/(peak||1)-7)
   }
-  const {boxes}=detectChecks(d,cw,ch,new Int32Array(d.length),new Uint8Array(d.length))
+  const {boxes}=sheetChecks(d,cw,ch,new Int32Array(d.length),new Uint8Array(d.length))
   const choices=[]
   for(const box of boxes) {
     const x=(box.left+box.right)*w/(2*cw),y=(box.top+box.bottom)*h/(2*ch)
@@ -154,13 +155,14 @@ function examLayout({lines,w,h,ctx},canvas) {
   // Complete a repeated checkbox column when an intersecting tick broke a side.
   for(const {row,x} of choices.slice()) {
     for(const other of rows) {
-      if(other===row || Math.abs(row.y-other.y)>50 || other.type ||
+      if(other===row || Math.abs(row.y-other.y)>50 || other.type || /[一-龥]{3}/u.test(other.text) ||
         !other.items.some(i=>/[0-9]/.test(i.text) && i.w>45 && Math.abs(i.x+i.w/2-x)<80)) continue
       if(!choices.some(q=>q.row===other && Math.abs(q.x-x)<25)) choices.push({row:other,x})
     }
   }
   for(const {row,x} of choices) {
     row.type='算式'
+    row.choiceBoxes=true
     row.items=row.items.filter(i=>Math.abs(i.x-x)>16 || i.w>38)
     const r=9
     graphics.push([x-r,row.y-r,x+r,row.y-r],[x+r,row.y-r,x+r,row.y+r],
@@ -195,13 +197,10 @@ function examLayout({lines,w,h,ctx},canvas) {
       else row.type='答题区'
     }
     if(row.type==='题干' && row.items.length>1) row.items=row.items.filter(i=>i.conf>.54 || i.text.length>1)
-    if(row.type==='题干' && /[“‘][”’"]/.test(text) && choices.length>=2 && /画/.test(text)) {
-      for(const item of row.items) item.text=item.text.replace(/[“‘][”’"]/,'“√”')
-    }
     row.keep=row.type!=='答题区'
     for(const i of row.items) {
       i.y=row.y
-      i.text=i.text.replace(/([\u3400-\u9fff]) +(?=[\u3400-\u9fff])/g,'$1')
+
     }
     previous=row
   }
@@ -211,4 +210,103 @@ function examLayout({lines,w,h,ctx},canvas) {
     row.items[0].w=Math.max(row.items[0].w,w*.52)
   }
   return {w,h,rows:rows.filter(r=>r.items.length),graphics}
+}
+
+// Use source-relative OCR bounds for the photo. PDF columns and centered
+// headings have a different geometry, so keep the original line boxes.
+function buildRegionMask(doc,canvas) {
+  const {w,h,rows}=doc
+  if(!rows.length) return null
+  const mask=new Uint8Array(w*h)
+  function rect(x,y,width,height,value) {
+    const l=Math.max(0,Math.floor(x-width/2)),r=Math.min(w,Math.ceil(x+width/2))
+    const b=Math.min(h,Math.ceil(y+height/2))
+    for(let j=Math.max(0,Math.floor(y-height/2));j<b;j++) mask.fill(value,j*w+l,j*w+r)
+  }
+  const cells=[]
+  // Clean answer strokes first. A printed question at an overlapping
+  // boundary takes priority, even when its OCR box is slightly tilted.
+  for(const [index,row] of rows.entries()) if(!row.keep) {
+    const next=rows[index+1]
+    for(const item of row.bounds||row.items) {
+      rect(item.x,item.y,item.w+40,item.h+32,2)
+      if(next && !next.keep && next.y-row.y<120) {
+        // Cover isolated strokes that the text detector missed between answers.
+        const left=Math.min(item.x-item.w/2,next.left)
+        const right=Math.max(item.x+item.w/2,next.left+next.width)
+        rect((left+right)/2,(row.y+next.y)/2,right-left+24,next.y-row.y,2)
+      }
+    }
+  }
+  for(const row of rows) if(row.keep) {
+    const items=row.bounds||row.items
+    if(row.type==='表格' || row.type==='示意图') {
+      const left=Math.min(...items.map(i=>i.x-i.w/2))
+      const right=Math.max(...items.map(i=>i.x+i.w/2))
+      const diagram=row.type==='示意图'
+      rect((left+right)/2,row.y,right-left+(diagram?300:92),diagram?66:46,1)
+      if(!diagram) cells.push(...row.items.filter(i=>i.text.includes('（　　）')))
+    }
+    for(const item of items) {
+      const extra=row.type==='题干'?32:row.type==='算式'?100:10
+      rect(item.x,item.y,item.w+extra,row.type==='题干'?Math.min(27,item.h+4):item.h+5,1)
+    }
+  }
+  if(cells.length) {
+    const sample=document.createElement('canvas')
+    sample.width=w;sample.height=h
+    const ctx=sample.getContext('2d',{willReadFrequently:true})
+    ctx.drawImage(canvas,0,0,w,h)
+    for(const cell of cells) clearCell(ctx,cell,rect)
+  }
+  return {w,h,mask}
+}
+
+// Only clear the gap between two narrow, tall parentheses. If the pair
+// isn't identifiable, preserve the cell rather than deleting a printed unit.
+function clearCell(ctx,cell,rect) {
+  const x=Math.round(cell.x-cell.w/2),y=Math.round(cell.y),w=Math.round(cell.w)
+  if(x<0 || w<32 || x+w>ctx.canvas.width || y<14 || y+14>=ctx.canvas.height) return
+  const d=ctx.getImageData(x,y-13,w,26).data
+  const runs=[]
+  for(let j=2;j<w-2;j++) {
+    let high=0,low=255
+    for(let i=0;i<26;i++) {
+      const v=d[(i*w+j)*4+1]
+      high=Math.max(high,v);low=Math.min(low,v)
+    }
+    if(high-low<57) continue
+    if(runs.at(-1)?.end!==j-1) runs.push({start:j})
+    runs.at(-1).end=j
+  }
+  const narrow=runs.filter(r=>r.end-r.start>=2 && r.end-r.start<=9)
+  let best=0,pair
+  for(const a of narrow) for(const b of narrow) {
+    const gap=b.start-a.end
+    if(gap<20 || gap>60 || gap>w*.65) continue
+    if(gap>best) {best=gap;pair=[a,b]}
+  }
+  if(pair) rect(x+(pair[0].end+pair[1].start)/2,y,best-1,25,2)
+}
+
+// Count Unicode code points, keep every non-Han character and numeral fixed.
+function equalLengthCorrection(before,after) {
+  if(typeof before!=='string' || typeof after!=='string') return false
+  const a=Array.from(before),b=Array.from(after)
+  const editable=c=>/^[\u3400-\u9fff]$/.test(c) && !'〇零一二三四五六七八九十百千万亿两壹贰叁肆伍陆柒捌玖拾佰仟'.includes(c)
+  return a.length===b.length && a.every((c,i)=>c===b[i] || editable(c) && editable(b[i]))
+}
+function compareReadings(line,other) {
+  if(line.text===other.text || other.conf<.65 || !other.text.trim()) return
+  line.alternative=other.text.trim()
+  if(!equalLengthCorrection(line.text,other.text)) return
+  const chars=Array.from(line.text),candidate=Array.from(other.text)
+  for(let j=0;j<chars.length;j++) {
+    if(other.scores[j]>.96 && other.scores[j]-line.scores[j]>.18) chars[j]=candidate[j]
+  }
+  const corrected=chars.join('')
+  if(corrected!==line.text) {
+    line.before=line.text.trim()
+    line.text=corrected
+  }
 }

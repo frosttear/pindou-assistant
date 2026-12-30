@@ -59,7 +59,7 @@ function predictStroke(features) {
   return 1/(1+Math.exp(-score))
 }
 
-function handwritingMask(canvas) {
+function handwritingMask(canvas,includeStrokes=true) {
   const scale=Math.min(760/Math.min(canvas.width,canvas.height),1500/Math.max(canvas.width,canvas.height))
   const sample=document.createElement('canvas')
   const w=sample.width=Math.max(1,Math.round(canvas.width*scale))
@@ -80,6 +80,11 @@ function handwritingMask(canvas) {
     for(let j=Math.max(0,y-11);j<=Math.min(h-1,y+11);j++) peak=Math.max(peak,bg[j*w+x])
     const i=y*w+x
     dark[i]=Math.max(0,255*(peak-gray[i])/(peak||1)-7)
+  }
+  if(!includeStrokes) {
+    const fields=new Uint8Array(w*h)
+    headerFields(dark,w,h,fields)
+    return {w,h,fields,...sheetChecks(dark,w,h,new Int32Array(w*h),new Uint8Array(w*h))}
   }
   // Accumulate local votes to avoid individually deleting fragments of a glyph.
   const votes=new Float32Array(w*h),weights=new Float32Array(w*h)
@@ -135,7 +140,7 @@ function handwritingMask(canvas) {
   }
   const fields=new Uint8Array(w*h)
   headerFields(dark,w,h,fields)
-  return {w,h,mask,fields,...detectChecks(dark,w,h,queue,seen)}
+  return {w,h,mask,fields,...sheetChecks(dark,w,h,queue,seen)}
 }
 
 // An isolated check has a short descending arm and a longer ascending arm.
