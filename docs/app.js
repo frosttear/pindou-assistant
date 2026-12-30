@@ -46,7 +46,7 @@ function example(){
  return c
 }
 const demo=example()
-let src=demo,W=32,H=32,locked=true,mm=5,mode=0,zoom=1,dx=0,dy=0,grid=[],palette=[],total=0
+let src=demo,W=32,H=32,locked=true,mm=5,mode=3,zoom=1,dx=0,dy=0,grid=[],palette=[],total=0
 const clamp=(n,max=160)=>Math.max(1,Math.min(max,Math.round(n)||1))
 function select(id,index){[...$(id).children].forEach((b,i)=>{b.classList.toggle('active',i===index);b.setAttribute('aria-pressed',i===index)})}
 let squareBoard=false
@@ -82,6 +82,7 @@ function syncColors(){
  }
 }
 function changeSize(){
+ view=W===104&&H===104?-1:-2
  syncColors()
  $('w').value=W;$('h').value=H
  const i=presetSizes.indexOf(Math.max(W,H))
@@ -115,13 +116,13 @@ const heatPresets=[0,45,100]
 function updateHeat(value){
  $('heat').value=value
  $('heatValue').textContent=value+'%'
- select('tabs',value===0?0:value<70?1:2)
+ select('tabs',value===0?1:value<70?2:3)
 }
 choices('tabs',i=>{
  const previous=mode
- mode=i<3?0:i-2
+ mode=i===0?3:i<=3?0:i-3
  $('ironing').hidden=mode!==0
- if(!mode)updateHeat(heatPresets[i])
+ if(!mode)updateHeat(heatPresets[i-1])
  if(mode===previous)draw()
  else home()
 })
@@ -160,11 +161,11 @@ async function upload(file){
  src=img;$('badge').hidden=true;$('filename').textContent=file.name
  if(smartEnabled())autoSize()
  else if(locked&&!squareBoard)fit(Math.max(W,H))
- mode=0;$('ironing').hidden=false;updateHeat(0);changeSize()
+ mode=3;$('ironing').hidden=true;select('tabs',0);changeSize()
  }catch{alert('图片读取失败，请尝试其他图片')}finally{URL.revokeObjectURL(url)}
 }
 $('reset').onclick=()=>{
- autoSize();$('brand').value='mard';$('autoColors').setAttribute('aria-pressed','true');mm=5;select('spec',1);mode=0;$('ironing').hidden=false;updateHeat(0);changeSize()
+ $('clean').checked=false;autoSize();$('brand').value='mard';$('autoColors').setAttribute('aria-pressed','true');mm=5;select('spec',1);mode=3;$('ironing').hidden=true;select('tabs',0);changeSize()
 }
 // Weighted farthest-point seeds followed by RGB centroid refinement.
 function quantize(points,max){
@@ -224,6 +225,7 @@ function convert(){
  const branded=$('brand').value==='mard'
  palette=(branded?matchMard:quantize)([...map.values()].sort((a,b)=>b.n-a.n),max)
  grid=grid.map(p=>p?.color)
+ preparePreview()
  $('list').replaceChildren()
  palette.forEach((c,i)=>{
  c.id??=i+1
@@ -294,18 +296,91 @@ function beads(a,s){
   a.drawImage(tiles.get(c),xs[x],ys[y],xs[x+1]-xs[x],ys[y+1]-ys[y])
  })
 }
+// -2 shows the whole pattern, -1 the overview, 0..3 an individual board.
+let view=-2,flat
+const regions=['左上','右上','左下','右下'],completed=new Set()
+function cleanWhites(){
+ let changed=0
+ const source=grid.slice()
+ const white=c=>c&&Math.min(...c.hex.slice(1).match(/../g).map(x=>parseInt(x,16)))>=232
+ for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){
+  const i=y*W+x,c=source[i]
+  if(!white(c))continue
+  const around=[-W-1,-W,-W+1,-1,1,W-1,W,W+1].map(k=>source[i+k])
+  if(around.some(n=>!n||white(n)))continue
+  const replacement=around.find(n=>around.filter(other=>other===n).length>=6)
+  if(!replacement)continue
+  grid[i]=replacement
+  c.n--;replacement.n++;changed++
+ }
+ palette=palette.filter(c=>c.n).sort((a,b)=>b.n-a.n)
+ return changed
+}
+function preparePreview(){
+ $('removed').textContent=$('clean').checked?'已替换 '+cleanWhites()+' 颗':''
+ flat=makeCanvas(W,H)
+ const a=flat.getContext('2d')
+ grid.forEach((c,i)=>{
+  if(c){a.fillStyle=c.hex;a.fillRect(i%W,Math.floor(i/W),1,1)}
+ })
+ completed.clear()
+ $('pieces').replaceChildren()
+ if(W!==104||H!==104)return
+ regions.forEach((name,i)=>{
+  const button=document.createElement('button'),tile=makeCanvas(52,52)
+  tile.getContext('2d').drawImage(flat,i%2*52,Math.floor(i/2)*52,52,52,0,0,52,52)
+  button.append(tile,document.createElement('span'))
+  button.onclick=()=>{view=i;home()}
+  $('pieces').append(button)
+ })
+}
+function updateBoard(width,height){
+ const enabled=mode===3&&W===104&&H===104
+ $('pieces').hidden=!enabled||view!==-1
+ $('boardControls').hidden=!enabled
+ const split=enabled&&view===-1
+ $('badge').hidden=src!==demo||split
+ const target=split?document.querySelector('.bar'):$('stage')
+ if($('expand').parentNode!==target)target.append($('expand'))
+ if(!enabled)return
+ $('pieces').style.width=Math.max(1,Math.min(width-32,height-36))+'px'
+ regions.forEach((name,i)=>{
+  $('pieces').children[i].lastChild.textContent=name+(completed.has(i)?' 100%':' 0%')
+ })
+ $('whole').classList.toggle('active',view===-2)
+ $('split').classList.toggle('active',view===-1)
+ $('split').textContent=view>=0?'返回分区':'分区'
+ $('done').hidden=view<0
+ $('done').textContent=completed.has(view)?'取消完成':'标记完成'
+ $('progress').textContent=view>=0?regions[view]+' 52 × 52':'52 × 52 · 总进度 '+completed.size*25+'%'
+}
+$('clean').onchange=convert
+$('whole').onclick=()=>{view=-2;home()}
+$('split').onclick=()=>{view=-1;home()}
+$('done').onclick=()=>{
+ if(completed.has(view))completed.delete(view)
+ else completed.add(view)
+ draw()
+}
 function draw(){
  const width=canvas.clientWidth,height=canvas.clientHeight,d=Math.max(2,devicePixelRatio)
  canvas.width=width*d;canvas.height=height*d
  ctx.scale(d,d)
- const original=mode===2,w=original?src.width:W,h=original?src.height:H
+ const original=mode===2,detail=mode===3&&view>=0
+ const w=original?src.width:detail?52:W,h=original?src.height:detail?52:H
+ updateBoard(width,height)
  const s=Math.min((width-32)/w,(height-36)/h)*zoom
  const bound=(v,l)=>Math.min(l,Math.max(-l,v))
  dx=bound(dx,Math.max(0,(w*s-width)/2+18));dy=bound(dy,Math.max(0,(h*s-height)/2+18))
  ctx.translate((width-w*s)/2+dx,(height-h*s)/2+dy)
  if(original){ctx.imageSmoothingEnabled=src!==demo;ctx.drawImage(src,0,0,w*s,h*s)}
- else if(mode)chart(ctx,s)
+ else if(mode===3){
+  ctx.imageSmoothingEnabled=false
+  if(view!==-1)ctx.drawImage(flat,detail?view%2*52:0,detail?Math.floor(view/2)*52:0,w,h,0,0,w*s,h*s)
+ }
+ else if(mode===1)chart(ctx,s)
  else beads(ctx,s)
+ document.querySelector('.zoom').hidden=mode===3&&view===-1
  $('percent').textContent=Math.round(zoom*100)+'%'
  $('minus').disabled=zoom<=.5;$('plus').disabled=zoom>=16
  canvas.style.touchAction=zoom>1?'none':'auto';canvas.style.cursor=zoom>1?'grab':'default'
