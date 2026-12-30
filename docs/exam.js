@@ -8,7 +8,7 @@ const clean = document.createElement('canvas')
 const panes = [...document.querySelectorAll('.pane')]
 const scrolls = [...document.querySelectorAll('.scroll')]
 let strokes = [], tool = 0, view = 2, zoom = 1, drag, fileName = '示例试卷'
-let raw, paper, columns, tile, pending
+let shapes, raw, paper, columns, tile, pending
 
 // Estimate paper tint and illumination from the brightest pixels in each tile.
 function measurePaper(w,h) {
@@ -17,19 +17,16 @@ function measurePaper(w,h) {
   paper = new Uint8ClampedArray(columns*Math.ceil(h/tile)*3)
   const d = raw.data
   for(let y=0;y<h;y+=tile) for(let x=0;x<w;x+=tile) {
-    let r=0,g=0,b=0,count=0,peak=0
-    for(let j=y;j<Math.min(h,y+tile);j+=2) for(let i=x;i<Math.min(w,x+tile);i+=2) {
-      const k=(j*w+i)*4, light=d[k]+d[k+1]+d[k+2]
-      if(light>peak+30) r=g=b=count=0
-      peak=Math.max(peak,light)
-      if(light>=peak-30) {
-        r+=d[k]; g+=d[k+1]; b+=d[k+2]; count++
-      }
-    }
-    paper.set([r/count,g/count,b/count],3*(y/tile*columns+x/tile))
+    const samples=[]
+    for(let j=y;j<Math.min(h,y+tile);j+=2) for(let i=x;i<Math.min(w,x+tile);i+=2)
+      samples.push((j*w+i)*4)
+    samples.sort((a,b)=>d[a+1]-d[b+1])
+    const k=samples[Math.floor(samples.length*.65)]
+    paper.set(d.subarray(k,k+3),3*(y/tile*columns+x/tile))
   }
 }
 
+const shapeHint=$('shapeTip').textContent
 function processSheet() {
   clearTimeout(pending)
   pending=null
@@ -37,6 +34,9 @@ function processSheet() {
   const frame=new ImageData(new Uint8ClampedArray(d),w,h)
   const out=frame.data, ink=$('ink').checked, pencil=$('pencil').checked
   const pen=$('pen').checked, minBlue=Number($('sensitivity').value)/255
+  const shape=$('shape').checked
+  if(shape && !shapes) shapes=handwritingMask(source)
+  $('shapeTip').textContent=shape?'已按字形处理。请检查题号、公式和图表，误擦处可用还原笔修正。':shapeHint
   const cutoff=0.66-Number($('strength').value)*0.0044
   // Keep the soft edges of dark print. Colored cores take precedence over
   // the adjacent ink halo so a check mark can cross a printed rule.
@@ -51,6 +51,11 @@ function processSheet() {
     const coverage=1-light
     const blueBlack=pen && coverage>.06 && color<.42*coverage &&
       b-r>minBlue*coverage && b-g>.22*minBlue*coverage && g>=r-.025*coverage
+    const handwritten=shape && shapes.mask[Math.floor((y+.5)*shapes.h/h)*shapes.w+Math.floor((x+.5)*shapes.w/w)]
+    if(shape) {
+      if(handwritten || (ink && color>.15)) marks[i]=2
+      continue
+    }
     if(blueBlack) marks[i]=2
     else if(color>.095) marks[i]=ink?2:0
     else if(light<cutoff) marks[i]=1
@@ -98,6 +103,7 @@ function loadSheet(w,h,draw) {
   original.fillRect(0,0,w,h)
   draw(original)
   raw=original.getImageData(0,0,w,h)
+  shapes=null
   measurePaper(w,h)
   const background=cleanPaper.getContext('2d')
   for(let i=0;i<paper.length;i+=3) {
@@ -144,13 +150,17 @@ document.ondrop=e=>{
   openFile(e.dataTransfer.files[0])
 }
 function settings() {
-  $('sensitivity').disabled=!$('pen').checked
+  const shape=$('shape').checked
+  $('toneOptions').hidden=shape
+  if(shape && !shapes) $('shapeTip').textContent='正在分析笔画和排版，请稍候…'
+  $('pen').disabled=$('pencil').disabled=shape
+  $('sensitivity').disabled=shape || !$('pen').checked
   $('value').textContent=$('strength').value+'%'
-  $('strength').disabled=!$('pencil').checked
+  $('strength').disabled=shape || !$('pencil').checked
   clearTimeout(pending)
   pending=setTimeout(processSheet,120)
 }
-for(const id of ['ink','pen','sensitivity','pencil','strength']) $(id).oninput=settings
+for(const id of ['shape','ink','pen','sensitivity','pencil','strength']) $(id).oninput=settings
 $('width').oninput=()=>$('pixels').textContent=$('width').value+' px'
 $('width').oninput()
 settings()

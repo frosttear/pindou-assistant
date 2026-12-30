@@ -18,9 +18,14 @@
 <input type="file" hidden accept="image/jpeg,image/png,image/webp" id="file">
 <button id="drop"><span data-i="image-plus"></span><b id="name">点击上传或拖入试卷</b><small>JPG、PNG、WebP</small></button>
 <p role="status" id="status">当前为示例 · 图片仅在本机处理</p>
+<div class="shape-option">
+<label><input type="checkbox" id="shape">按字形识别黑笔（试用）</label>
+<p id="shapeTip" role="status">适合正向拍摄的中文试卷。开启后替代蓝黑钢笔和铅笔筛选。</p>
+</div>
 <section>
 <h3>自动擦除</h3>
 <label><input type="checkbox" id="ink" checked>彩色笔迹</label>
+<div id="toneOptions">
 <div class="pen-row">
 <label><input type="checkbox" id="pen" checked>蓝黑钢笔</label>
 <select id="sensitivity" aria-label="蓝黑钢笔识别灵敏度">
@@ -33,6 +38,7 @@
 <label for="strength">铅笔擦除强度<output id="value"></output></label>
 <input type="range" id="strength" min="0" max="100" value="45">
 <p>若题目变淡，请降低强度。彩印试卷建议关闭彩色笔迹。</p>
+</div>
 </section>
 <section>
 <h3>手动修正</h3>
@@ -57,5 +63,7 @@
 </article>
 </main>
 <script src="icons.js"></script>
-<script src="exam.js?v=2"></script>
+<script src="stroke-model.js"></script>
+<script src="handwriting.js"></script>
+<script src="exam.js?v=3"></script>
 </body></html>
