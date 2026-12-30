@@ -2,7 +2,7 @@
 
 [打开工具](https://frosttear.github.io/pindou-assistant/)
 
-可直接打开 docs/index.html。图片在本机处理，支持 1–160 颗宽高、2–32 色上限和带坐标、色号、用量的 PNG 图纸。透明度低于 50% 的位置留空。
+可直接打开 docs/index.html。图片在本机处理，支持长边 24、32、48、104 颗预设和 1–160 颗自定义宽高、2–32 色上限和带坐标、色号、用量的 PNG 图纸。透明度低于 50% 的位置留空。
 
 默认使用 [HansBug 的 MARD 221 社区色卡](https://github.com/HansBug/pindou-color-data/tree/178dafbc9e77d3de556550dbd058270200129186/mard-221-github)，按 OKLab 距离匹配。超出颜色上限时优先保留主色，再结合用量与色差挑选其余颜色，重新匹配并统计。屏幕颜色与实物可能有差异。原图提色模式的编号只在本张图纸内有效。
 

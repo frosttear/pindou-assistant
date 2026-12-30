@@ -54,10 +54,11 @@ function fit(n){
  W=clamp(src.width*scale);H=clamp(src.height*scale)
 }
 function home(){dx=dy=0;zoom=1;draw()}
+const presetSizes=[...$("presets").children].slice(0,-1).map(button=>Number(button.textContent))
 function changeSize(){
  $('w').value=W;$('h').value=H
- const i=[24,32,48].indexOf(Math.max(W,H))
- select('presets',locked&&i>=0?i:3)
+ const i=presetSizes.indexOf(Math.max(W,H))
+ select('presets',locked&&i>=0?i:presetSizes.length)
  dx=dy=0;zoom=1;convert()
 }
 function setLock(value){
@@ -76,8 +77,8 @@ for(const id of ['w','h']){
 }
 function choices(id,fn){[...$(id).children].forEach((b,i)=>b.onclick=()=>{select(id,i);fn(i)})}
 choices('presets',i=>{
- if(i===3){$('w').focus();$('w').select();return}
- setLock(true);fit([24,32,48][i]);changeSize()
+ if(i===presetSizes.length){$('w').focus();$('w').select();return}
+ setLock(true);fit(presetSizes[i]);changeSize()
 })
 choices('tabs',i=>{mode=i;home()})
 choices('spec',i=>{mm=i?5:2.6;physical()})

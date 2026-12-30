@@ -6,7 +6,7 @@
 <input type="file" accept="image/png,image/jpeg,image/webp" hidden id="file">
 <button id="drop"><span data-i="image-plus" id="upicon"></span><b id="filename">点击上传或拖拽图片</b><small>支持 JPG、PNG、WebP</small></button>
 <section><h3>图纸尺寸 <small>（颗）</small></h3>
-<div id="presets" class="choices"><button>24</button><button class="active">32</button><button>48</button><button>自定义</button></div>
+<div id="presets" class="choices"><button>24</button><button class="active">32</button><button>48</button><button>104</button><button>自定义</button></div>
 <div class="row dims"><label>宽<input type="number" id="w" min="1" max="160" value="32"></label><button title="锁定宽高比" id="lock" data-i="lock-keyhole"></button><label>高<input type="number" id="h" min="1" max="160" value="32"></label></div></section>
 <section><div class="row"><h3>匹配色卡</h3><select aria-label="匹配色卡" id="brand"><option value="mard">MARD · 221 色</option><option value="raw">原图提色</option></select></div>
 <div class="row" style="margin-top:18px"><h3>颜色上限</h3><output id="limit">12 色</output></div><input type="range" min="2" max="32" value="12" id="range"><div class="row"><small>2 色</small><small>32 色</small></div></section>
