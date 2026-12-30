@@ -358,6 +358,7 @@ const nativeExam=(()=>{
     const font=await file.embedFont(fontBytes,{subset:false})
     const latin=doc.vocabulary?await file.embedFont(PDFLib.StandardFonts.Helvetica):null
     const page=file.addPage([pw,ph])
+    let currentFont=font
     page.setFont(font)
     for(const [x,y,u,v] of lines) page.drawLine({start:{x,y:ph-y},end:{x:u,y:ph-v},thickness:.7})
     for(const b of blocks) {
@@ -366,7 +367,8 @@ const nativeExam=(()=>{
       const width=face.widthOfTextAtSize(text,b.size)
       const x=b.x+(b.center?Math.max(0,b.available-width)/2:0)
       page.pushOperators(PDFLib.pushGraphicsState(),PDFLib.concatTransformationMatrix(Math.min(1,b.available/(width||1)),0,0,1,x,0))
-      page.drawText(text,{font:face,size:b.size,x:0,y:ph-b.y-b.size*.36})
+      if(currentFont!==face) {page.setFont(face);currentFont=face}
+      page.drawText(text,{size:b.size,x:0,y:ph-b.y-b.size*.36})
       page.pushOperators(PDFLib.popGraphicsState())
     }
     return new Blob([await file.save()],{type:'application/pdf'})
