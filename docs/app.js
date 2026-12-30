@@ -1,0 +1,258 @@
+const $=id=>document.getElementById(id)
+document.querySelectorAll('[data-i]').forEach(el=>el.insertAdjacentHTML('afterbegin',icons[el.dataset.i]))
+const canvas=$('canvas'), ctx=canvas.getContext('2d')
+function makeCanvas(w,h){
+ const c=document.createElement('canvas');c.width=w;c.height=h;return c
+}
+function example(){
+ const colors={x:'#402537',r:'#ff405a',d:'#ce234c',p:'#ff8c9f',w:'#fff9ec',s:'#ffdbc9',g:'#8dd54a',l:'#428c50',y:'#ffe070'}
+ const rows=[
+ '................',
+ '..............xx',
+ '.........xxx.xgg',
+ '........xgggxggg',
+ '........xggggggg',
+ '.......xxllggggg',
+ '.....xxrrxxglglg',
+ '....xrpprrrxxlxx',
+ '...xrppprrrrrxrr',
+ '...xrprrrryrrrrr',
+ '..xrrrrrrryrrrry',
+ '..xrrryrrrrrrrrr',
+ '.xdrrryrxxrrrrrr',
+ '.xdrrrrxwwxxxxxx',
+ '.xdrrrxwwwwwwwww',
+ '.xdrxxwppwwwwwww',
+ '.xdxwwwppwwwwwww',
+ '.xdxwwwwwwwwwwww',
+ '.xdxwwwwxxwwwwww',
+ '.xdxwwwwxwwwwwwx',
+ '.xdxwwwwxxwwwwww',
+ '..xxwpppwwwwwxwx',
+ '..xswpppwwwwwwxw',
+ '...xswwwwwwwwwww',
+ '....xsswwwwwwwww',
+ '.....xxsssssssss',
+ '......rxxxxwwxxx',
+ '.....xwwwwwxxrry',
+ '.....xwwwwwxrdrr',
+ '......xsssxxdddd',
+ '.......xxxxxxxxx',
+ '................']
+ const c=makeCanvas(32,32),a=c.getContext('2d')
+ rows.forEach((row,y)=>[...row].forEach((k,x)=>{
+ if(colors[k]){a.fillStyle=colors[k];a.fillRect(x,y,1,1);a.fillRect(31-x,y,1,1)}
+ }))
+ return c
+}
+const demo=example()
+let src=demo,W=32,H=32,locked=true,mm=5,mode=0,zoom=1,dx=0,dy=0,grid=[],palette=[],total=0
+const clamp=(n,max=160)=>Math.max(1,Math.min(max,Math.round(n)||1))
+function select(id,index){[...$(id).children].forEach((b,i)=>{b.classList.toggle('active',i===index);b.setAttribute('aria-pressed',i===index)})}
+function fit(n){
+ const scale=n/Math.max(src.width,src.height)
+ W=clamp(src.width*scale);H=clamp(src.height*scale)
+}
+function home(){dx=dy=0;zoom=1;draw()}
+function changeSize(){
+ $('w').value=W;$('h').value=H
+ const i=[24,32,48].indexOf(Math.max(W,H))
+ select('presets',locked&&i>=0?i:3)
+ dx=dy=0;zoom=1;convert()
+}
+function setLock(value){
+ locked=value;$('lock').innerHTML=icons[locked?'lock-keyhole':'lock-keyhole-open']
+ $('lock').title=locked?'解除宽高比锁定':'锁定原图比例'
+}
+$('lock').onclick=()=>{setLock(!locked);if(locked)fit(Math.max(W,H));changeSize()}
+for(const id of ['w','h']){
+ $(id).onchange=()=>{
+ const n=clamp(+$(id).value),ratio=src.width/src.height
+ if(id==='w'){W=n;if(locked){H=clamp(n/ratio);if(n/ratio>160)fit(160)}}
+ else{H=n;if(locked){W=clamp(n*ratio);if(n*ratio>160)fit(160)}}
+ changeSize()
+ }
+ $(id).onkeydown=e=>{if(e.key==='Enter')e.target.blur()}
+}
+function choices(id,fn){[...$(id).children].forEach((b,i)=>b.onclick=()=>{select(id,i);fn(i)})}
+choices('presets',i=>{
+ if(i===3){$('w').focus();$('w').select();return}
+ setLock(true);fit([24,32,48][i]);changeSize()
+})
+choices('tabs',i=>{mode=i;home()})
+choices('spec',i=>{mm=i?5:2.6;physical()})
+function physical(){$('cm').textContent=+(W*mm/10).toFixed(2)+' × ' + +(H*mm/10).toFixed(2)+' cm'}
+$('range').oninput=convert
+$('brand').onchange=convert
+$('help').onclick=()=>document.querySelector('dialog').showModal()
+$('close').onclick=()=>document.querySelector('dialog').close()
+$('drop').onclick=()=>$('file').click()
+$('file').onchange=e=>{upload(e.target.files[0]);e.target.value=''}
+document.ondragover=e=>{e.preventDefault();$('drop').classList.add('over')}
+document.ondragleave=()=>$('drop').classList.remove('over')
+document.ondrop=e=>{e.preventDefault();document.ondragleave();upload(e.dataTransfer.files[0])}
+let ticket=0
+async function upload(file){
+ if(!file)return
+ if(!/^image\/(png|jpeg|webp)$/.test(file.type))return alert('请选择 JPG、PNG 或 WebP 图片')
+ const id=++ticket,url=URL.createObjectURL(file),img=new Image()
+ try{
+ img.src=url;await img.decode()
+ if(id!==ticket)return
+ src=img;$('badge').hidden=true;$('filename').textContent=file.name
+ if(locked)fit(Math.max(W,H))
+ mode=0;select('tabs',0);changeSize()
+ }catch{alert('图片读取失败，请尝试其他图片')}finally{URL.revokeObjectURL(url)}
+}
+$('reset').onclick=()=>{
+ setLock(true);fit(32);$('brand').value='mard';$('range').value=12;mm=5;select('spec',1);mode=0;select('tabs',0);changeSize()
+}
+// Weighted farthest-point seeds followed by RGB centroid refinement.
+function quantize(points,max){
+ const distance=(a,b)=>2*(a[0]-b[0])**2+3*(a[1]-b[1])**2+2*(a[2]-b[2])**2
+ const centers=[]
+ let next=points[0]
+ while(next&&centers.length<max){
+ const c=next.rgb;centers.push(c)
+ let best=0;next=null
+ for(const p of points){
+ p.d=Math.min(p.d,distance(p.rgb,c))
+ const score=p.d*Math.sqrt(p.n)
+ if(score>best){next=p;best=score}
+ }
+ }
+ for(let t=0;t<7;t++){
+ const sums=centers.map(()=>[0,0,0,0])
+ let changed=false
+ for(const p of points){
+ let min=Infinity,index=0
+ for(let j=0;j<centers.length;j++){
+ const d=distance(p.rgb,centers[j]);if(d<min){min=d;index=j}
+ }
+ if(p.index!==index)changed=true
+ p.index=index
+ const s=sums[index];s[3]+=p.n
+ for(let k=0;k<3;k++)s[k]+=p.rgb[k]*p.n
+ }
+ if(!changed)break
+ sums.forEach((s,i)=>{if(s[3])centers[i]=s.slice(0,3).map(x=>x/s[3])})
+ }
+ const result=centers.map(rgb=>{
+ const [r,g,b]=rgb
+ return {hex:'#'+rgb.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('').toUpperCase(),ink:r*.3+g*.59+b*.11>155?'#282338':'white',n:0}
+ })
+ points.forEach(p=>{p.color=result[p.index];p.color.n+=p.n})
+ return result.filter(c=>c.n).sort((a,b)=>b.n-a.n)
+}
+function convert(){
+ const max=+$('range').value
+ $('range').style.setProperty('--pos',(max-2)/30*100+'%');$('limit').textContent=max+' 色'
+ const a=makeCanvas(W,H).getContext('2d')
+ a.imageSmoothingEnabled=src!==demo;a.imageSmoothingQuality='high';a.drawImage(src,0,0,W,H)
+ const pixels=a.getImageData(0,0,W,H).data,map=new Map()
+ grid=[];total=0
+ for(let i=0;i<pixels.length;i+=4){
+ if(pixels[i+3]<128){grid.push(null);continue}
+ const key=pixels[i]*65536+pixels[i+1]*256+pixels[i+2]
+ if(!map.has(key))map.set(key,{rgb:Array.from(pixels.slice(i,i+3)),n:0,d:Infinity})
+ const p=map.get(key);p.n++;total++;grid.push(p)
+ }
+ const branded=$('brand').value==='mard'
+ palette=(branded?matchMard:quantize)([...map.values()].sort((a,b)=>b.n-a.n),max)
+ grid=grid.map(p=>p?.color)
+ $('list').replaceChildren()
+ palette.forEach((c,i)=>{
+ c.id??=i+1
+ const el=document.createElement('div')
+ el.title=c.hex;el.innerHTML='<i style="background:'+c.hex+';color:'+c.ink+'">'+c.id+'</i>'+c.n+' 颗'
+ $('list').append(el)
+ })
+ $('size').lastChild.nodeType===3&&$('size').lastChild.remove()
+ $('size').append(W+' × '+H)
+ $('total').lastChild.nodeType===3&&$('total').lastChild.remove()
+ $('total').append(total+' 颗')
+ $('count').textContent=(branded?'MARD · ':'原图 · ')+palette.length+' 种颜色'
+ $('save').disabled=!total
+ physical();draw()
+}
+function chart(a,s,axis=false){
+ a.fillStyle='#fff';a.fillRect(0,0,W*s,H*s)
+ a.textAlign='center';a.textBaseline='middle';a.font='600 '+s*.44+'px system-ui'
+ grid.forEach((c,i)=>{
+ if(!c)return
+ const x=i%W*s,y=Math.floor(i/W)*s
+ a.fillStyle=c.hex;a.fillRect(x,y,s+.25,s+.25)
+ a.fillStyle=c.ink;a.fillText(c.id,x+s/2,y+s/2,s*.91)
+ })
+ for(let n=0;n<2;n++){
+ for(let i=0;i<=(n?H:W);i++){
+ a.strokeStyle=i%5?'#28203830':'#28203890';a.lineWidth=i%5?.65:1.4
+ a.beginPath();a.moveTo(n?0:i*s,n?i*s:0);a.lineTo(n?W*s:i*s,n?i*s:H*s);a.stroke()
+ if(axis&&i<(n?H:W)){
+ a.fillStyle='#333045';a.fillText(i+1,n?-s*.8:(i+.5)*s,n?(i+.5)*s:-s*.8)
+ }
+ }
+ }
+}
+function beads(a,s){
+ const tiles=new Map()
+ palette.forEach(c=>{
+ const tile=makeCanvas(100,100),b=tile.getContext('2d')
+ b.beginPath();b.arc(50,50,49,0,Math.PI*2);b.arc(50,50,16,0,Math.PI*2,true)
+ b.fillStyle=c.hex;b.fill();b.clip()
+ const g=b.createRadialGradient(50,50,16,50,50,49)
+ for(const [k,col] of [[0,'#10002040'],[.16,'#00000000'],[.8,'#ffffff00'],[.91,'#ffffff22'],[1,'#18082938']])g.addColorStop(k,col)
+ b.fillStyle=g;b.fillRect(0,0,100,100)
+ tiles.set(c,tile)
+ })
+ grid.forEach((c,i)=>{if(c)a.drawImage(tiles.get(c),i%W*s,Math.floor(i/W)*s,s,s)})
+}
+function draw(){
+ const width=canvas.clientWidth,height=canvas.clientHeight,d=Math.max(2,devicePixelRatio)
+ canvas.width=width*d;canvas.height=height*d
+ ctx.scale(d,d)
+ const original=mode===2,w=original?src.width:W,h=original?src.height:H
+ const s=Math.min((width-32)/w,(height-36)/h)*zoom
+ const bound=(v,l)=>Math.min(l,Math.max(-l,v))
+ dx=bound(dx,Math.max(0,(w*s-width)/2+18));dy=bound(dy,Math.max(0,(h*s-height)/2+18))
+ ctx.translate((width-w*s)/2+dx,(height-h*s)/2+dy)
+ if(original){ctx.imageSmoothingEnabled=src!==demo;ctx.drawImage(src,0,0,w*s,h*s)}
+ else if(mode)chart(ctx,s)
+ else beads(ctx,s)
+ $('percent').textContent=Math.round(zoom*100)+'%'
+ $('minus').disabled=zoom<=.5;$('plus').disabled=zoom>=16
+ canvas.style.touchAction=zoom>1?'none':'auto';canvas.style.cursor=zoom>1?'grab':'default'
+}
+function scale(f){const z=Math.min(16,Math.max(.5,zoom*f));dx*=z/zoom;dy*=z/zoom;zoom=z;draw()}
+$('plus').onclick=()=>scale(1.25);$('minus').onclick=()=>scale(.8);$('percent').onclick=home
+let start
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);start=[e.clientX-dx,e.clientY-dy]}
+canvas.onpointermove=e=>{if(start){dx=e.clientX-start[0];dy=e.clientY-start[1];draw()}}
+canvas.onlostpointercapture=()=>start=null
+$('expand').onclick=()=>{
+ const full=document.querySelector('.panel').classList.toggle('full')
+ $('expand').innerHTML=icons[full?'minimize':'maximize'];$('expand').title=full?'退出全屏':'全屏预览'
+ document.body.style.overflow=full?'hidden':''
+}
+document.onkeydown=e=>{if(e.key==='Escape'&&document.querySelector('.full'))$('expand').click()}
+$('save').onclick=()=>{
+ const s=30,width=Math.max(750,W*s+140),cols=Math.floor((width-80)/220)
+ const sheet=makeCanvas(width,H*s+242+Math.ceil(palette.length/cols)*52),a=sheet.getContext('2d')
+ a.fillStyle='white';a.fillRect(0,0,width,sheet.height)
+ a.fillStyle='#282338';a.font='bold 28px sans-serif';a.fillText('豆格   /   拼豆图纸   ·   '+($('brand').value==='mard'?'MARD 221':'原图提色'),40,48)
+ a.font='20px sans-serif';a.fillText(W+' × '+H+' 颗     '+mm+' mm     '+$('cm').textContent+'     共 '+total+' 颗     '+palette.length+' 色',40,89)
+ a.save();a.translate((width-W*s)/2,155);chart(a,s,true);a.restore()
+ palette.forEach((c,i)=>{
+ const x=42+i%cols*220,y=H*s+208+Math.floor(i/cols)*52
+ a.fillStyle=c.hex;a.fillRect(x,y,36,36);a.strokeStyle='#bbb';a.strokeRect(x,y,36,36)
+ a.fillStyle=c.ink;a.textAlign='center';a.font='bold 15px sans-serif';a.fillText(c.id,x+18,y+24,34)
+ a.textAlign='left';a.fillStyle='#282338';a.font='18px sans-serif';a.fillText(c.hex+'   '+c.n+' 颗',x+46,y+25)
+ })
+ sheet.toBlob(blob=>{
+ if(!blob)return alert('导出失败，请减小图纸尺寸重试')
+ const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download='豆格-'+W+'x'+H+'.png';link.click()
+ setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+ })
+}
+setLock(true);convert()
+new ResizeObserver(draw).observe($('stage'))
