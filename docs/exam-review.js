@@ -426,15 +426,22 @@ function emphasisEditor(group,input,item) {
 }
 // The syllable buttons work without opening a phone keyboard. The same
 // picker also follows the caret when editing a word or an inline reading.
-function toneEditor(parent,input,onChoose,visible=()=>true) {
+$('parts').addEventListener('focusin',event=>{
+  for(const panel of $('parts').querySelectorAll('.inlineTones:not([hidden])')) {
+    if(!panel.contains(event.target) && event.target!==panel.field) panel.hidden=true
+  }
+})
+function toneEditor(parent,input,onChoose,visible=()=>true,inline=false) {
   const panel=document.createElement('section'),tokens=document.createElement('div'),choices=document.createElement('div')
-  panel.className='toneEditor'
+  panel.className=inline?'toneEditor inlineTones':'toneEditor'
   tokens.className='toneTokens'
   choices.className='toneChoices'
   panel.append(tokens,choices)
   parent.append(panel)
-  let readings=[],current=-1
+  let readings=[],current=-1,composing=false,typed=false
+  if(inline) {tokens.remove();panel.field=input}
   function show(index) {
+    if(inline) panel.hidden=index<0 || !visible()
     if(current===index) return
     current=index
     for(const [j,button] of [...tokens.querySelectorAll('button')].entries())
@@ -453,23 +460,36 @@ function toneEditor(parent,input,onChoose,visible=()=>true) {
         input.setRangeText(value,reading.start,reading.end,'end')
         onChoose?.()
         input.dispatchEvent(new Event('input',{bubbles:true}))
-        show(index)
+        if(inline) {
+          typed=false
+          input.focus({preventScroll:true})
+          panel.hidden=true
+        } else show(index)
       }
       choices.append(button)
     })
   }
   function follow() {
-    if(document.activeElement!==input) return
+    if(document.activeElement!==input || composing) return
     const start=input.selectionStart,end=input.selectionEnd
-    show(readings.findIndex(r=>start>=r.start && end<=r.end))
+    const manual=end>start
+    if(inline && !manual && !typed) {show(-1);return}
+    const index=readings.findIndex(r=>start>=r.start && end<=r.end && (!inline || manual || start>r.start))
+    show(index)
+    if(index>=0 && !panel.hidden) requestAnimationFrame(()=>{
+      if(panel.hidden || document.activeElement!==input) return
+      const list=$('proofList'),bottom=list.getBoundingClientRect().bottom
+      const extra=panel.getBoundingClientRect().bottom-bottom+6
+      if(extra>0) list.scrollTop+=Math.min(extra,Math.max(0,input.getBoundingClientRect().top-list.getBoundingClientRect().top))
+    })
   }
   function update() {
     readings=examTypography.toneChoices(input.value)
     current=-1
     choices.replaceChildren()
     tokens.replaceChildren('选声调')
-    panel.hidden=!readings.length || !visible()
-    for(const [index,reading] of readings.entries()) {
+    panel.hidden=inline || !readings.length || !visible()
+    if(!inline) for(const [index,reading] of readings.entries()) {
       const button=document.createElement('button')
       button.type='button'
       button.textContent=reading.raw
@@ -480,8 +500,14 @@ function toneEditor(parent,input,onChoose,visible=()=>true) {
     if(document.activeElement===input) follow()
   }
   for(const event of ['focus','click','keyup','select','selectionchange']) input.addEventListener(event,follow)
-  input.addEventListener('input',event=>{if(!event.isComposing) update()})
-  input.addEventListener('compositionend',update)
+  if(inline) input.addEventListener('blur',()=>{typed=false})
+  input.addEventListener('compositionstart',()=>{composing=true;show(-1)})
+  input.addEventListener('input',event=>{
+    if(event.isComposing || composing) return
+    typed=true
+    update()
+  })
+  input.addEventListener('compositionend',()=>{composing=false;typed=true;update()})
   update()
   return update
 }
@@ -656,8 +682,8 @@ function renderParts() {
       }
       const updateOptions=optionEditor(group,item,input)
       group.append(bar,input)
-      const updateTones=item.phonetic?toneEditor(group,input,()=>{item.asText=true},
-        ()=>!item.phonetic.options || !examLanguage.useClip(item)):null
+      const updateTones=toneEditor(group,input,()=>{if(item.phonetic) item.asText=true},
+        ()=>!item.phonetic?.options || !examLanguage.useClip(item),!item.phonetic)
       const updateDots=emphasisEditor(group,input,item)
       modelReview.highlight(item,input)
       if(item===row.items[0] && ['单元','标题','题干','补充','大题'].includes(row.type)) {

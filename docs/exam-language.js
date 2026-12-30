@@ -100,6 +100,7 @@ const examLanguage=(()=>{
             items.some(p=>Math.abs(i.x-p.x)<w/items.length*.38))
         if(!answers && !/写词|写汉字|写字/.test(rows[index-1]?.text||'')) continue
         row.type='拼音填空'
+        row.answerLine='parentheses'
         row.columns=items.length
         row.items=items.map((i,col)=>({...clue(i,splitWord(i),left(i),right(i),i.y,Math.min(height,i.h)),col}))
         if(answers) {

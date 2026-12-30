@@ -258,3 +258,4 @@ nav h1 small{font-size:12px;font-weight:600;color:#603bc6;background:#f0ebff;bor
 #paperPreview.dragging{cursor:grabbing!important}
 #applyRegions[hidden],#parts .lineIndent[hidden]{display:none}
 #paperPreview.selectBlock.browseSheet{touch-action:auto;cursor:grab!important}
+.inlineTones .toneChoices button{min-width:42px;overflow-wrap:anywhere}

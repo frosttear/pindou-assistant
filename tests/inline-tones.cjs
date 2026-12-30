@@ -1,0 +1,40 @@
+const assert=require('node:assert/strict')
+const {chromium,webkit}=require('playwright')
+;(async()=>{
+  const browser=await (process.env.WK?webkit:chromium).launch({executablePath:process.env.WK})
+  try{
+    const p=await browser.newPage({viewport:{width:390,height:844},hasTouch:true})
+    const errors=[]
+    p.on('pageerror',e=>errors.push(e))
+    p.setDefaultTimeout(12000)
+    await p.goto(process.argv[2]||'http://127.0.0.1:8338/exam.html')
+    await p.evaluate(async()=>{
+      await nativeExam.fonts()
+      const row=(text,y)=>({type:'题干',keep:true,y,items:[{text,y,x:300,w:400,h:28,conf:1}]})
+      draft={w:800,h:1100,rows:[row('先（  ）后',100),row('读音（dá）',155)]}
+      renderParts()
+    })
+    const inputs=p.locator('#parts input[type=text]')
+    const choices=p.locator('.inlineTones:visible .toneChoices button')
+    const select=async(i,start,end)=>inputs.nth(i).evaluate((el,[a,b])=>{
+      el.focus();el.setSelectionRange(a,b);el.dispatchEvent(new Event('select'))
+    },[start,end])
+    await select(0,3,3)
+    await p.keyboard.type('da')
+    assert.deepEqual(await choices.allTextContents(),['一声dā','二声dá','三声dǎ','四声dà','轻声da'])
+    await choices.nth(1).tap()
+    assert.equal(await inputs.first().inputValue(),'先（ dá ）后')
+    assert.equal(await choices.count(),0)
+    await select(1,3,5)
+    await choices.nth(3).tap()
+    assert.equal(await inputs.nth(1).inputValue(),'读音（dà）')
+    await inputs.first().fill('时间 date')
+    assert.equal(await choices.count(),0)
+    await inputs.first().fill('输入 lv')
+    await choices.nth(3).tap()
+    assert.equal(await inputs.first().inputValue(),'输入 lǜ')
+    assert.deepEqual(await p.evaluate(()=>draft.rows.map(r=>r.items[0].text)),['输入 lǜ','读音（dà）'])
+    assert.deepEqual(errors,[])
+    console.log('Typing, selecting existing syllables, spacing, non-pinyin and ü passed')
+  } finally {await browser.close()}
+})()

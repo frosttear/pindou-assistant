@@ -21,6 +21,30 @@ function visualLine(row,item,i) {
   if(count) return Math.floor((row.grid?i:item.col??i)/count)
   return row.pair && !row.figure && !row.clip?item.baseline||0:0
 }
+// A generated answer line has its own geometry, but still belongs to
+// the same question and follows its column when the page is reflowed.
+function hasAnswerLine(row) {
+  return row.answerLine==='parentheses' || row.type==='拼音填空' // older drafts
+}
+const answerLine=line=>'answer:'+line
+const isAnswerLine=line=>String(line).startsWith('answer:')
+function restoreAnswerPositions(doc) {
+  const layout=doc.layout
+  if(!layout || layout.answerMoves) return
+  layout.answerMoves={}
+  for(const group of layout.groups) {
+    if(!hasAnswerLine(doc.rows[group.source])) continue
+    for(const ref of group.refs) {
+      const key=ref.join(':')
+      if(layout.itemMoves?.[key]) layout.answerMoves[key]=layout.itemMoves[key]
+    }
+    for(const name of ['lineMoves','lineIndents']) {
+      for(const [line,value] of Object.entries(group[name]||{})) {
+        if(!isAnswerLine(line)) group[name][answerLine(line)]=name==='lineMoves'?value:{...value}
+      }
+    }
+  }
+}
 function lineSettings(row,line) {
   return {...row,...row.lineIndents?.[line]}
 }
@@ -40,12 +64,16 @@ const pageEditor=(()=>{
   function moving(region) {
     return region.id===current && (region.line??0)===selectedLine && (whole || owns(selection?.item,region.item))
   }
+  function itemOffsets() {
+    if(isAnswerLine(selectedLine)) return draft.layout.answerMoves
+    return draft.layout.itemMoves??={}
+  }
   function offset() {
     if(!selection) return 0
-    return (whole?selection.group.lineMoves?.[selectedLine]:draft.layout.itemMoves?.[selection.key])||0
+    return (whole?selection.group.lineMoves?.[selectedLine]:itemOffsets()[selection.key])||0
   }
   function setOffset(value) {
-    const moves=whole?(selection.group.lineMoves??={}):(draft.layout.itemMoves??={})
+    const moves=whole?(selection.group.lineMoves??={}):itemOffsets()
     const key=whole?selectedLine:selection.key
     if(value) moves[key]=value
     else delete moves[key]
@@ -140,6 +168,7 @@ const pageEditor=(()=>{
   }
   function init() {
     if(!draft.layout) draft.layout={groups:draft.rows.map(pageGroup),margin:42,direction:''}
+    restoreAnswerPositions(draft)
     // Text correction can append supplemental rows between editing sessions.
     const seen=new Set(draft.layout.groups.flatMap(g=>g.refs.map(ref=>ref[0])))
     draft.rows.forEach((r,i)=>{if(!seen.has(i)) draft.layout.groups.push(pageGroup(r,i))})
@@ -172,7 +201,7 @@ const pageEditor=(()=>{
   }
   function reveal() {
     const c=$('paperPreview'),scroll=c.parentElement
-    const region=c.regions?.find(r=>r.id===current && r.item===selectedItem) || c.regions?.find(r=>r.id===current)
+    const region=c.regions?.find(r=>r.id===current && (r.line??0)===selectedLine && owns(selection?.item,r.item)) || c.regions?.find(r=>r.id===current)
     if(!region) return
     const ratio=c.clientWidth*2/c.width
     scroll.scrollTop=c.offsetTop+region.y*ratio-scroll.clientHeight/2
@@ -210,7 +239,8 @@ const pageEditor=(()=>{
     active.items.forEach((item,i)=>{
       const line=visualLine(active,item,i)
       if(!bands.has(line)) bands.set(line,item)
-      if(item===selectedItem || item.phonetic?.options?.includes(selectedItem)) selectedLine=line
+      if(hasAnswerLine(active) && !bands.has(answerLine(line))) bands.set(answerLine(line),item)
+      if(owns(item,selectedItem)) selectedLine=hasAnswerLine(active) && isAnswerLine(selectedLine)?answerLine(line):line
     })
     if(!bands.has(selectedLine)) selectedLine=bands.keys().next().value??0
     if(!active.clip && !active.figure && !active.grids && !['表格','示意图'].includes(active.type)) {
@@ -244,12 +274,20 @@ const pageEditor=(()=>{
     }
     const multi=bands.size>1
     if(multi) {
-      const chooser=select('调整行',Array.from(bands.keys(),n=>[n,'第 '+(n+1)+' 行']),selectedLine,()=>{})
-      chooser.querySelector('select').onchange=e=>{
-        selectedItem=bands.get(Number(e.target.value))
-        draw()
+      if(hasAnswerLine(active)) {
+        const hint=document.createElement('p')
+        hint.className='selectedBand'
+        const prompt=active.type==='拼音填空'?'拼音行':'提示行'
+        hint.textContent='已选'+(isAnswerLine(selectedLine)?'括号行':prompt)+' · 点预览切换'
+        positions.push(hint)
+      } else {
+        const chooser=select('调整行',Array.from(bands.keys(),n=>[n,'第 '+(n+1)+' 行']),selectedLine,()=>{})
+        chooser.querySelector('select').onchange=e=>{
+          selectedItem=bands.get(Number(e.target.value))
+          draw()
+        }
+        positions.push(chooser)
       }
-      positions.push(chooser)
     }
     function spacing(title,key,auto,min=0) {
       const choices=Array.from({length:17-min*2},(_,i)=>min+i/2)
@@ -274,7 +312,16 @@ const pageEditor=(()=>{
       const choices=Array.from({length:Math.max(8,count)},(_,i)=>[i+1,(i+1)+' 栏'])
       select('每行栏数',[['','自动 · '+count+' 栏'],...choices],group.grid||'',v=>group.grid=Number(v))
       const align={left:'左对齐',right:'右对齐',center:'居中'}[active.autoAlign]
-      positions.push(select('对齐方式',[['',align?'自动 · '+align:'自动'],['left','左对齐'],['center','居中'],['right','右对齐']],group.align||'',v=>group.align=v))
+      const split=hasAnswerLine(active)
+      const settings=split?lineSettings(group,selectedLine):group
+      positions.push(select('对齐方式',[['',align?'自动 · '+align:'自动'],['left','左对齐'],['center','居中'],['right','右对齐']],settings.align||'',v=>{
+        if(!split) group.align=v
+        else {
+          group.lineIndents??={}
+          const line=group.lineIndents[selectedLine]??={}
+          line.align=v
+        }
+      }))
       const compatible=flexible(next) && !!next.choiceBoxes===!!active.choiceBoxes &&
         (next.type==='填空')===(active.type==='填空')
       button('合并下一行',()=>{
@@ -285,12 +332,6 @@ const pageEditor=(()=>{
       if(group.refs.length>1) {
         button('拆成独立行',()=>{
           groups.splice(current,1,...group.refs.map(ref=>({...group,source:ref[0],grid:1,refs:[ref]})))
-        })
-        group.refs.forEach(([i,j],pos)=>{
-          select(draft.rows[i].items[j].text.slice(0,18)||'空白',group.refs.map((_,k)=>[k,'位置 '+(k+1)]),pos,v=>{
-            group.refs.splice(Number(v),0,group.refs.splice(pos,1)[0])
-            group.grid=count
-          })
         })
       }
     }

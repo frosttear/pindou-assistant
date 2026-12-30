@@ -103,6 +103,7 @@ const recentExams=(()=>{
       layoutMessage('已恢复照片处理记录。')
       return
     }
+    restoreAnswerPositions(draft)
     // Existing edits take priority when opening a pre-crop draft.
     if(!draft.picturesChecked) {
       for(const row of draft.rows) if(row.figure && !row.clip) {

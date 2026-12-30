@@ -379,7 +379,13 @@ const nativeExam=(()=>{
       row.items.forEach((item,i)=>{
         const slot=row.grid?i:item.col??i
         const line=visualLine(row,item,i)
-        if(!bands[line]) bands[line]={...lineSettings(row,line),line,columns,items:[],slots:[]}
+        if(!bands[line]) {
+          bands[line]={...lineSettings(row,line),line,columns,items:[],slots:[]}
+          if(hasAnswerLine(row)) {
+            const key=answerLine(line)
+            bands[line].answers={...lineSettings(row,key),line:key}
+          }
+        }
         if(item.text.trim()) {
           bands[line].items.push(item)
           bands[line].slots.push(slot%columns)
@@ -430,7 +436,7 @@ const nativeExam=(()=>{
       if(row.figure) return Math.max(row.figure.count*Math.max(16,size*1.45),row.caption?rowHeight(row.caption):0)
       if(row.pair) return row.depth*Math.max(21,size*1.5)
       if(row.grids) return row.depth*Math.max(22,size*1.6)+16
-      return Math.max(heights[row.type]||20,size*1.5)
+      return Math.max(row.answers?41:heights[row.type]||20,size*1.5)
     }
     const spacing=active.map((row,i)=>{
       const prev=active[i-1],plan=(row.caption||row).numbering
@@ -442,14 +448,19 @@ const nativeExam=(()=>{
     const unit=Math.min(1,(ph-margin*2)/(total+breaks*10||1))
     const gap=measured?0:Math.max(0,Math.min(87,(ph-margin*2-total*unit)/(breaks+1)))
     let y=margin,current
-    const moves=new Map()
-    for(const [key,dx] of Object.entries(layout?.itemMoves||{})) {
-      const [i,j]=key.split(':')
-      const item=doc.rows[i]?.items[j]
-      if(item) moves.set(item,dx)
+    function offsets(values) {
+      const result=new Map()
+      for(const [key,dx] of Object.entries(values||{})) {
+        const [i,j]=key.split(':')
+        const item=doc.rows[i]?.items[j]
+        if(item) result.set(item,dx)
+      }
+      return result
     }
+    const moves=offsets(layout?.itemMoves),answerMoves=offsets(layout?.answerMoves)
     function dx(item) {
-      return (current.lineMoves?.[current.line??0]||0)+(moves.get(item)||0)
+      const offsets=isAnswerLine(current.line)?answerMoves:moves
+      return (current.lineMoves?.[current.line??0]||0)+(offsets.get(item)||0)
     }
     function block(item,x,available,size,center=false) {
       x+=dx(item)
@@ -625,19 +636,24 @@ const nativeExam=(()=>{
       const height=rowHeights[i]*unit
       y+=starts[i]?gap:spacing[i]*unit
       y+=height/2
-      if(kind==='拼音填空' || kind==='拼音选择') {
-        const mid=y,cell=width/row.columns,write=kind==='拼音填空'
+      if(row.answers || kind==='拼音选择') {
+        const mid=y,cell=width/row.columns,write=row.answers
+        const [answerPad,answerWidth]=write?inset(write,pageWidth):[0,0]
+        const answerCell=answerWidth/row.columns
         for(const [j,item] of items.entries()) {
           const x=margin+cell*row.slots[j]+3
           y=mid-(write?height*.24:0)
           if(examLanguage.useClip(item)) pronunciation(item,x,cell-6,row.size||12,true)
           else block(item,x,cell-6,12,true)
           if(write) {
+            current=write
             y=mid+height*.24
+            const start=pageMargin+answerPad+answerCell*row.slots[j]+3
             for(const [side,char] of ['（','）'].entries()) {
-              block(item,x+side*(cell-21),15,12,true)
-              blocks.at(-1).text=char
+              block(item,start+side*(answerCell-21),15,12,true)
+              Object.assign(blocks.at(-1),{text:char,answerSide:side})
             }
+            current=row
           }
         }
         y=mid
@@ -866,7 +882,11 @@ const nativeExam=(()=>{
       const width=c.measureText(printText(b.text)).width
       const scale=Math.min(1,b.available/(width||1))
       const left=b.x+Math.max(0,b.available-width)*(b.center ? .5 : b.right?1:0)
-      canvas.regions.push({id:b.id,line:b.line,item:b.editor||b.item,x:left,y:b.y,width:width*scale,size:b.size,sourceY:b.item.y})
+      // Both ends and the empty space between them form one drag target.
+      if(b.answerSide===1) {
+        const pair=canvas.regions.at(-1)
+        pair.width=left+width*scale-pair.x
+      } else canvas.regions.push({id:b.id,line:b.line,item:b.editor||b.item,x:left,y:b.y,width:width*scale,size:b.size,sourceY:b.item.y})
       for(let index=0;index<b.text.length;index++) if(operators.includes(b.text[index]) || /[:：]/.test(b.text[index])) {
         const radius=c.measureText(b.text[index]).width*scale/2
         canvas.symbols.push({item:b.item,index:index+(b.offset||0),x:left+c.measureText(printText(b.text.slice(0,index))).width*scale+radius,y:b.y,radius:Math.max(4,radius)})

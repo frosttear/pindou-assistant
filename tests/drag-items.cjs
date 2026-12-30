@@ -56,12 +56,25 @@ const assert=require('node:assert/strict')
     second.forEach((v,i)=>check(v,first[i],i===1?right:0))
     await p.tap('#undoPage')
     assert.deepEqual(await coords(),first)
-    const delta=await drag(7,15)
+    const delta=await drag(6,15)
     const third=await coords()
-    third.forEach((v,i)=>check(v,first[i],i>=7 && i<=9?delta:0))
+    third.forEach((v,i)=>check(v,first[i],i===6?delta:0))
     await p.tap('#moveRight')
-    check((await coords())[7],third[7],2)
+    check((await coords())[6],third[6],2)
     await p.tap('#resetMove')
+    assert.deepEqual(await coords(),first)
+    // Drag the empty centre of the pair, then its whole baseline.
+    const answer=await drag(7,-12,!process.env.WK)
+    assert.match(await p.textContent('.selectedBand'),/括号行/)
+    ;(await coords()).forEach((v,i)=>check(v,first[i],i===7?answer:0))
+    await p.tap('#moveLine')
+    const shift=await drag(9,14)
+    ;(await coords()).forEach((v,i)=>check(v,first[i],(i===7?answer:0)+(i>=5 && i%2?shift:0)))
+    await p.tap('#resetMove')
+    await p.tap('#moveItem')
+    await p.tap('#undoPage')
+    await p.tap('#undoPage')
+    await p.tap('#undoPage')
     assert.deepEqual(await coords(),first)
     await p.tap('#panSheet')
     await drag(1,10)
@@ -75,6 +88,27 @@ const assert=require('node:assert/strict')
       return [canvas.regions.map(r=>r.x),pdf.type]
     })
     assert.deepEqual(restored,[first,'application/pdf'])
+    // Generated answer lines keep separate offsets at any column count,
+    // including an incomplete second band. Older saved offsets start linked.
+    const bands=await p.evaluate(()=>{
+      const results=[]
+      for(const columns of [2,3,6]) {
+        const items=Array.from({length:columns+1},(_,col)=>({col,x:50+col*70,y:90,w:50,h:25,text:'提示'}))
+        const row={type:'题干',answerLine:'parentheses',columns,y:90,items,keep:true}
+        const group={...pageGroup(row,0),lineMoves:{1:6}}
+        const copy={w:900,h:1200,rows:[row],layout:{groups:[group],itemMoves:{['0:'+columns]:5}}}
+        restoreAnswerPositions(copy)
+        const c=document.createElement('canvas')
+        nativeExam.preview(copy,c)
+        const orig=c.regions.map(r=>r.x)
+        group.lineMoves['answer:1']+=8
+        nativeExam.preview(copy,c)
+        const changed=c.regions.filter((r,i)=>Math.abs(r.x-orig[i])>0.1)
+        results.push([c.regions.length,changed.length,changed[0].line,copy.layout.answerMoves['0:'+columns]])
+      }
+      return results
+    })
+    assert.deepEqual(bands,[[6,1,'answer:1',5],[8,1,'answer:1',5],[14,1,'answer:1',5]])
     assert.deepEqual(errors,[])
     console.log('Drag line, single item, zoom, pinyin parentheses, undo, nudge, reset and PDF passed')
   } finally {await browser.close()}
