@@ -12,12 +12,35 @@ const nativeExam=(()=>{
     }))
     return scripts.get(file)
   }
+  // Cache immutable local binaries only. Worker transfers detach the buffers,
+  // so read a fresh buffer for every scan. Bump the version with model updates.
+  const cacheName='pindou-exam-ocr-v1'
   async function asset(file,label,progress=()=>{},signal) {
-    progress('加载'+label+'…')
-    const response=await fetch(new URL(file,base),{signal})
+    const url=new URL(file,base)
+    let cache
+    try {
+      cache=await caches.open(cacheName)
+      const hit=await cache.match(url)
+      if(hit) {
+        progress('从本机缓存读取'+label+'…')
+        const bytes=await hit.arrayBuffer()
+        if(bytes.byteLength===Number(hit.headers.get('Content-Length'))) return bytes
+        await cache.delete(url)
+      }
+    } catch { /* Private browsing or storage restrictions: use HTTP instead. */ }
+    progress('请求'+label+'…')
+    const response=await fetch(url,{signal})
     if(!response.ok) throw new Error(label+'加载失败')
     const total=Number(response.headers.get('Content-Length'))
-    if(!response.body) return response.arrayBuffer()
+    async function store(buffer) {
+      if(cache && buffer.byteLength && !signal?.aborted) {
+        try {
+          await cache.put(url,new Response(buffer,{headers:{'Content-Length':String(buffer.byteLength)}}))
+        } catch { /* A full cache must not block recognition. */ }
+      }
+      return buffer
+    }
+    if(!response.body) return store(await response.arrayBuffer())
     const reader=response.body.getReader(),chunks=[]
     let size=0,previous=-1
     while(true) {
@@ -34,7 +57,7 @@ const nativeExam=(()=>{
     const bytes=new Uint8Array(size)
     let offset=0
     for(const chunk of chunks) {bytes.set(chunk,offset);offset+=chunk.length}
-    return bytes.buffer
+    return store(bytes.buffer)
   }
   function surface(w,h) {
     const c=document.createElement('canvas')
@@ -191,6 +214,8 @@ const nativeExam=(()=>{
         const first=await read(box,false)
         if(first.text.trim() && first.conf>.36) lines.push({...box,...first})
       }
+      const grid=wordGrid(lines,w,h,ctx)
+      if(grid) return {words:await wordLayout(grid,lines,w,h,read,progress)}
       const review=lines.filter(line=>line.conf>.6 && line.text.length>=2 &&
         (line.scores.some(v=>v<.97) || /[0-9+×÷]/.test(line.text)))
       for(const [i,line] of review.entries()) {
@@ -224,10 +249,10 @@ const nativeExam=(()=>{
     const active=rows.filter(r=>r.keep && r.items.some(i=>i.text.trim()))
     const margin=42,width=pw-2*margin,blocks=[],lines=[]
     const metrics=surface(1,1)
-    const heights={标题:33,信息栏:32,题干:20,表格:25,示意图:24,算式:24}
+    const heights={单元:32,填空:29,标题:33,信息栏:32,题干:20,表格:25,示意图:24,算式:24}
     const starts=active.map((row,i)=>{
       const prev=active[i-1]
-      return !!prev && (row.y-prev.y>h*.052 ||
+      return !!prev && (row.type==="单元" || row.y-prev.y>h*.052 ||
         row.type==='题干' && /^\s*\d{1,2}[.、．]/.test(row.items[0].text) && prev.type==='题干')
     })
     const total=active.reduce((sum,row)=>sum+(heights[row.type]||20),0)
@@ -243,7 +268,14 @@ const nativeExam=(()=>{
       const height=(heights[kind]||20)*unit
       if(starts[i]) y+=gap
       y+=height/2
-      if(kind==='表格') {
+      if(kind==='填空') {
+        const cell=width/3
+        for(const item of items) {
+          const x=margin+cell*item.col,space=Math.min(cell*.54,Math.max(19,item.text.length*12*unit))
+          block(item,x,space,12)
+          lines.push([x+space+4,y+7*unit,x+cell-12,y+7*unit])
+        }
+      } else if(kind==='表格') {
         const cell=width/items.length
         const top=y-height/2,bottom=y+height/2
         if(prev?.type!=='表格' || starts[i]) lines.push([margin,top,pw-margin,top])

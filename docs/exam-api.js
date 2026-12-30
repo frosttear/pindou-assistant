@@ -4,7 +4,7 @@ const modelReview=(()=>{
   const history=[]
   const dialog=$('modelConfig'),key=$('modelKey'),url=$('modelUrl'),model=$('modelName')
   function status(message) {
-    $('configureModel').textContent='大模型校对 · '+(config?'已开启':saved()?'待解锁':'未开启')
+    $('configureModel').textContent='大模型校对 · '+(config?'已开启 · '+provider.querySelector('option[value="'+config.provider+'"]').textContent.split('（')[0]:savedProvider()?'待解锁':'未开启')
     $('proofModelStatus').textContent=$('modelStatus').textContent=message
     $('runModel').hidden=!config
     $('runModel').textContent=request?'停止校对':'重新校对'
@@ -19,12 +19,25 @@ const modelReview=(()=>{
       return u
     } catch {return}
   }
-  const storageKey='exam.model.encrypted.v1'
+  const provider=$('modelProvider')
+  const presets={
+    custom:'',
+    openai:'https://api.openai.com/v1/chat/completions',
+    minimax:'https://api.minimax.cn/v1/chat/completions',
+    deepseek:'https://api.deepseek.com/chat/completions',
+    kimi:'https://api.moonshot.cn/v1/chat/completions'
+  }
+  function storageKey(id=provider.value) {
+    return 'exam.model.encrypted.v1'+(id==='custom'?'':'.'+id)
+  }
+  function savedProvider() {
+    return Object.keys(presets).find(id=>saved(id))
+  }
   const remember=$('rememberConfig'),password=$('savePassword'),repeat=$('repeatPassword')
   const unlock=$('unlockPassword'),notice=$('vaultNotice'),fields=$('modelFields')
   let pendingKey,operation=0
-  function saved() {
-    try {return localStorage.getItem(storageKey)} catch {return null}
+  function saved(id) {
+    try {return localStorage.getItem(storageKey(id))} catch {return null}
   }
   async function crypt(mode,pass,salt,iv,bytes) {
     const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey'])
@@ -67,12 +80,18 @@ const modelReview=(()=>{
     password.value=repeat.value=''
     notice.textContent=''
   }
-  $('configureModel').onclick=$('proofModel').onclick=()=>{
+  provider.onchange=()=>{
     clearInputs()
+    const current=config?.provider===provider.value?config:null
     $('savedConfig').hidden=!saved()
-    url.value=config?.url || ''
-    model.value=config?.model || ''
+    url.readOnly=provider.value!=='custom'
+    url.value=presets[provider.value] || current?.url || ''
+    model.value=current?.model || ''
     validate()
+  }
+  $('configureModel').onclick=$('proofModel').onclick=()=>{
+    provider.value=config?.provider || (saved()?provider.value:savedProvider()) || 'custom'
+    provider.onchange()
     dialog.showModal()
   }
   dialog.onclose=clearInputs
@@ -98,7 +117,7 @@ const modelReview=(()=>{
     const record=saved()
     const data=await unseal(record,unlock.value)
     if(!active()) return
-    if(record!==saved()) throw new Error()
+    if(record!==saved() || (data.provider || "custom")!==provider.value || (url.readOnly && data.url!==presets[provider.value])) throw new Error()
     clearInputs()
     url.value=data.url
     model.value=data.model
@@ -109,12 +128,16 @@ const modelReview=(()=>{
     validate()
   },'无法解锁，请检查密码或本机配置。')
   $('forgetConfig').onclick=()=>{
-    if(!confirm('删除本机加密配置并停用校对？删除后需重新填写 API Key。')) return
-    try {localStorage.removeItem(storageKey)} catch {
+    if(!confirm('删除「'+provider.selectedOptions[0].textContent+'」的本机配置？其他服务商不受影响。')) return
+    try {localStorage.removeItem(storageKey())} catch {
       notice.textContent='无法删除，请检查浏览器存储权限。'
       return
     }
-    disable()
+    if(!config || config.provider===provider.value) disable()
+    else {
+      provider.onchange()
+      notice.textContent='已删除该服务商的配置。'
+    }
   }
   function cancel() {
     if(!request) return
@@ -134,14 +157,14 @@ const modelReview=(()=>{
     clearInputs()
     url.value=model.value=''
     dialog.close()
-    status(saved()?'已停用，本机配置已锁定。':'已停用，密钥已清除。')
+    status(savedProvider()?'已停用，本机配置已锁定。':'已停用，密钥已清除。')
   }
   $('clearModel').onclick=disable
   window.addEventListener('pagehide',disable)
   $('enableModel').onclick=()=>{
     validate()
     if($('enableModel').disabled) return
-    const next={url:endpoint().href,model:model.value.trim(),key:pendingKey || key.value.trim()}
+    const next={provider:provider.value,url:endpoint().href,model:model.value.trim(),key:pendingKey || key.value.trim()}
     if(!remember.checked) return enable(next)
     if(password.value.trim().length<12 || password.value!==repeat.value) {
       notice.textContent='请设置至少 12 位密码，并确保两次输入一致。'
@@ -153,7 +176,7 @@ const modelReview=(()=>{
       const record=await seal(next,password.value)
       if(!active()) return
       if(previous!==saved()) throw new Error()
-      localStorage.setItem(storageKey,record)
+      localStorage.setItem(storageKey(),record)
       enable(next)
     },'加密保存失败，请检查浏览器存储权限或取消勾选后临时使用。')
   }

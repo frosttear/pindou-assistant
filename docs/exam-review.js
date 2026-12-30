@@ -44,7 +44,7 @@ async function startLayout(input=source) {
     const scan=await nativeExam.recognize(input,report,signal)
     if(signal.aborted) throw signal.reason
     report('合并分区并保护印刷内容…')
-    const next=examLayout(scan,input)
+    const next=scan.words || examLayout(scan,input)
     if(scanController!==controller) return
     draft=next
     syncRegions()
@@ -52,7 +52,10 @@ async function startLayout(input=source) {
     if(signal.aborted) throw signal.reason
     renderParts()
     const count=next.rows.filter(r=>!r.keep).length
-    layoutMessage(next.rows.length?'已识别 '+next.rows.length+' 行，隐藏 '+count+' 行疑似作答。点击校对查看分区。':'未识别到文字，请更换清晰正向照片或手动补充。')
+    if(next.vocabulary) {
+      const prompts=next.rows.filter(r=>r.type==='填空').flatMap(r=>r.items)
+      layoutMessage('已按三栏单词卷识别 '+prompts.length+' 项，重绘填空线。请核对橙色提示及遗漏，关闭自动分区可查看原处理效果。')
+    } else layoutMessage(next.rows.length?'已识别 '+next.rows.length+' 行，隐藏 '+count+' 行疑似作答。点击校对查看分区。':'未识别到文字，请更换清晰正向照片或手动补充。')
   } catch(error) {
     if(controller!==scanController) return
     if(!signal.aborted) console.error(error)

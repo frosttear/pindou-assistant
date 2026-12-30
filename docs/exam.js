@@ -56,6 +56,11 @@ function processSheet() {
     const position=structured && Math.floor((y+.5)*shapes.h/h)*shapes.w+Math.floor((x+.5)*shapes.w/w)
     const handwritten=shape && shapes.mask[position]
     const region=zone && zone.mask[Math.floor((y+.5)*zone.h/h)*zone.w+Math.floor((x+.5)*zone.w/w)]
+    if(zone?.rules) {
+      const tone=region===2 || (r-g>.07 && r-b>.025)?255:255-(1-light-.075)*610
+      out[k]=out[k+1]=out[k+2]=tone
+      continue
+    }
     if(region===2) {marks[i]=2;continue}
     if(structured) {
       if(shapes.fields[position]) {
@@ -86,7 +91,17 @@ function processSheet() {
     out[k]=paper[t];out[k+1]=paper[t+1];out[k+2]=paper[t+2]
   }
   clean.getContext('2d').putImageData(frame,0,0)
-  if(structured && $('boxes').checked) {
+  if(zone?.rules) {
+    const pen=clean.getContext('2d')
+    pen.save()
+    pen.scale(w/zone.w,h/zone.h)
+    pen.strokeStyle='#555'
+    pen.lineWidth=1.4
+    pen.beginPath()
+    for(const [a,y,b] of zone.rules) {pen.moveTo(a,y);pen.lineTo(b,y)}
+    pen.stroke()
+    pen.restore()
+  } else if(structured && $('boxes').checked) {
     const boxes=zone?shapes.boxes.filter(b=>{
       const x=Math.floor((b.left+b.right)*zone.w/(2*shapes.w))
       const y=Math.floor((b.top+b.bottom)*zone.h/(2*shapes.h))

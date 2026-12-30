@@ -1,0 +1,123 @@
+'use strict'
+// Repeated Unit headings and aligned Chinese prompts distinguish vocabulary
+// sheets from prose and ruled arithmetic tables. Work in normalized OCR pixels.
+function wordGrid(lines,w,h,ctx) {
+  const units=lines.filter(l=>/^[【\[（(]?\s*unit\s*\d+/i.test(l.text) && l.x<w*.3)
+  if(units.length<2 || !lines.some(l=>/单词|词汇|默写/.test(l.text) && l.y<units[0].y)) return
+  const pixels=ctx.getImageData(0,0,w,h).data
+  const dark=(x,y,t=178)=>pixels[(y*w+x)*4]<t
+  const median=a=>a.sort((a,b)=>a-b)[Math.floor(a.length/2)]
+  const left=l=>Math.round(l.x-l.w/2)
+  const groups=[]
+  for(const [index,unit] of units.entries()) {
+    const end=units[index+1]?.y || h
+    const body=lines.filter(l=>l.y>unit.y+12 && l.y<end-15 && /[一-龥]/.test(l.text))
+    const first=body.filter(l=>left(l)<w*.13)
+    if(first.length<2) continue
+    const intervals=first.slice(1).map((l,i)=>l.y-first[i].y).filter(d=>d>w*.027 && d<w*.054)
+    const pitch=median(intervals)||w*.038
+    const start=median(first.map(left))
+    const cols=[start]
+    for(const fraction of [.34,.64]) {
+      const xs=body.map(left).filter(x=>Math.abs(x-w*fraction)<w*.055)
+      if(xs.length) cols.push(Math.max(Math.round(w*fraction-pitch*.55),median(xs)))
+    }
+    if(cols.length!==3) continue
+    const prompts=[]
+    for(const [col,x] of cols.entries()) {
+      const right=cols[col+1] || Math.min(w-1,x+cols[2]-cols[1])
+      const spans=[]
+      for(let y=Math.round(unit.y+pitch*.18);y<Math.min(h,end-pitch*.42);y++) {
+        let count=0
+        for(let j=x;j<x+pitch*.82;j++) if(dark(j,y)) count++
+        if(count<2) continue
+        if(!spans.length || spans.at(-1).b<y-3) spans.push({a:y})
+        spans.at(-1).b=y
+      }
+      const top=spans.find(s=>s.b-s.a>pitch*.37 && s.a>=unit.y+pitch*.18 && s.a<unit.y+pitch*1.6)
+      if(!top) continue
+      let expected=Math.round(top.a+Math.min(top.b-top.a,pitch*.66)/2)
+      for(let row=0;expected<Math.min(end-pitch*.45,h-1) && row<24;row++) {
+        const span=spans.find(s=>s.a<=expected+pitch*.19 && s.b>=expected-pitch*.19 && s.b-s.a>pitch*.35)
+        const y=span && span.b-span.a<pitch*.87?Math.round((span.a+span.b)/2):expected
+        const near=body.find(l=>Math.abs(l.y-y)<pitch*.48 && Math.abs(left(l)-x)<pitch*1.25)
+        // Trace the long baseline under the handwritten response, allowing
+        // small breaks and camera tilt. Keep its left edge for the OCR crop.
+        let best=0,edge
+        for(let j=y+Math.round(pitch*.14);j<=y+pitch*.55;j++) {
+          let from=-1,last=-1
+          for(let i=x+Math.round(pitch*.55);i<right-5;i++) {
+            if(dark(i,j,198)||dark(i,j-1,198)||dark(i,j+1,198)) {
+              if(i-last>2) from=i
+              last=i
+              if(i-from>best) {best=i-from;edge=from}
+            }
+          }
+        }
+        if(best<pitch*1.3) {
+          if(best<pitch*.85 && (!span || (!near && row>0))) break
+          if(best<pitch*.85) edge=x+Math.round((near?.text.match(/^[一-龥；：，、（）]+/)?.[0].length||2)*pitch*.78)
+        }
+        if(!span && !near && best<pitch*1.7) break
+        let endInk=edge
+        for(let i=edge-5;i<Math.min(right-10,edge+pitch*.44);i++) {
+          let n=0
+          for(let j=y-Math.round(pitch*.31);j<y+pitch*.18;j++) if(dark(i,j,110)) n++
+          if(n>=3 && i-endInk<6) endInk=i
+        }
+        const l=Math.max(0,x-6),r=Math.min(right-10,endInk+4)
+        prompts.push({col,row,x:(l+r)/2,y,w:r-l,h:Math.round(pitch*.86),slope:0,end:right-16,ruled:best>=pitch*1.3})
+        expected=Math.round(y+pitch)
+      }
+    }
+    if(cols.every((_,i)=>prompts.some(p=>p.col===i)) && prompts.filter(p=>p.ruled).length>=5) groups.push({unit,prompts})
+  }
+  if(groups.length===units.length) return groups
+}
+async function wordLayout(groups,lines,w,h,read,progress) {
+  const rows=[]
+  const header=lines.filter(l=>l.y<groups[0].unit.y)
+  const title=header.find(l=>/单词|词汇|默写/.test(l.text))
+  rows.push({type:'标题',keep:true,y:title.y,items:[title]})
+  const fields=header.filter(l=>/班级|姓名|学号/.test(l.text))
+  if(fields.length) {
+    const y=fields[0].y
+    rows.push({type:'信息栏',keep:true,y,items:fields.map(f=>({...f,text:f.text.match(/班级|姓名|学号/)[0]+' __________',alternative:null})).sort((a,b)=>a.x-b.x)})
+  }
+  for(const {unit,prompts} of groups) {
+    const text=unit.text.match(/unit\s*\d+/i)[0].replace(/unit\s*/i,'Unit ')
+    progress('分栏识别 '+text+' 的中文提示…')
+    rows.push({type:'单元',keep:true,y:unit.y,items:[{...unit,text,alternative:null,w:Math.min(unit.w,w*.129),x:unit.x-unit.w/2+Math.min(unit.w,w*.129)/2}]})
+    const items=[]
+    for(const p of prompts) {
+      const first=await read(p,false)
+      const clean=s=>s.replace(/^[^一-龥（(…\.]+/,'').split(/[a-zA-Z]/)[0].replace(/[^一-龥；：，、（）()…\.。！？]/g,'').replace(/[，、：；。]+$/,'')
+      let label=clean(first.text),conf=first.conf
+      if(!label || conf<.92) {
+        const second=await read(p,true)
+        if(clean(second.text) && (!label || second.conf>conf)) {label=clean(second.text);conf=second.conf}
+      }
+      // A tick at the left border often joins the first glyph. Retry a
+      // tighter crop when the reading is weak or misses a final thin stroke.
+      if(conf<.9 || label.length*p.h*.8<p.w*.68) {
+        const dx=Math.min(15,Math.round(p.h*.5))
+        const narrow={...p,x:p.x+dx/2,w:p.w-dx,h:p.h+2}
+        for(const dy of [-3,3]) {
+          const other=await read({...narrow,y:p.y+dy},false)
+          const next=clean(other.text)
+          if(!next) continue
+          if(other.conf>conf || (next===label+'一' && other.conf>.72 && p.w>p.h*(label.length+.7))) {
+            label=next
+            conf=other.conf
+          }
+        }
+      }
+      items.push({...p,text:label||'？',conf})
+    }
+    for(let i=0;i<=Math.max(...items.map(p=>p.row));i++) {
+      const line=items.filter(p=>p.row===i)
+      rows.push({type:'填空',keep:true,y:line[0].y,items:line})
+    }
+  }
+  return {w,h,rows,graphics:[],vocabulary:true}
+}

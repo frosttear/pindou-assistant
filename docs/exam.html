@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>试卷去手写 · 豆格</title>
-<link rel="stylesheet" href="exam.css?v=9">
+<link rel="stylesheet" href="exam.css?v=10">
 </head>
 <body>
 <header><nav>
@@ -20,7 +20,7 @@
 <p role="status" id="status">当前为示例 · 图片仅在本机处理</p>
 <label class="partition"><input id="partition" type="checkbox" checked>自动分区</label>
 <button id="autoLayout">查看分区 · 校对电子版</button>
-<p id="layoutStatus" role="status">上传后自动分析原图。首次需加载约 37 MB 组件，照片仅在本机处理。</p>
+<p id="layoutStatus" role="status">上传后自动分析原图。首次加载约 37 MB 组件，后续优先使用本机缓存，照片仅在本机处理。</p>
 <div class="model-tools"><button id="configureModel">大模型校对 · 未开启</button><p role="status" id="modelStatus"></p></div>
 <div class="shape-option">
 <label><input type="checkbox" id="shape">按字形识别黑笔（试用）</label>
@@ -111,9 +111,17 @@
 <h2 id="modelTitle">大模型自动校对</h2>
 <p>使用兼容 OpenAI Chat Completions 的接口。仅纠正等字数汉字错别字，保留数字、标点和算式符号。</p>
 <fieldset id="modelFields">
+<label>服务商<select id="modelProvider">
+<option value="custom">自定义</option>
+<option value="openai">OpenAI</option>
+<option value="minimax">MiniMax（国内）</option>
+<option value="deepseek">DeepSeek</option>
+<option value="kimi">Kimi（国内）</option>
+</select></label>
+<p>每家单独保存一份配置。切换并开启后生效。</p>
 <div id="savedConfig" hidden>
 <label>解锁本机配置<input type="password" id="unlockPassword" autocomplete="off" placeholder="输入保存时设置的密码"></label>
-<div class="vaultActions"><button id="unlockConfig">解锁配置</button><button id="forgetConfig">删除本机配置</button></div>
+<div class="vaultActions"><button id="unlockConfig">解锁配置</button><button id="forgetConfig">删除该配置</button></div>
 </div>
 <label>接口地址<input type="url" id="modelUrl" placeholder="https://…/v1/chat/completions" autocomplete="off" spellcheck="false" autocapitalize="none"></label>
 <p id="modelHost" role="status"></p>
@@ -135,10 +143,11 @@
 <script src="stroke-model.js"></script>
 <script src="exam-fields.js?v=6"></script>
 <script src="handwriting.js?v=6"></script>
-<script src="exam-layout.js?v=8"></script>
-<script src="exam-pdf.js?v=6"></script>
-<script src="exam.js?v=6"></script>
-<script src="exam-review.js?v=8"></script>
+<script src="exam-layout.js?v=10"></script>
+<script src="exam-words.js?v=1"></script>
+<script src="exam-pdf.js?v=10"></script>
+<script src="exam.js?v=10"></script>
+<script src="exam-review.js?v=10"></script>
 <script src="exam-corrections.js?v=7"></script>
-<script src="exam-api.js?v=9"></script>
+<script src="exam-api.js?v=10"></script>
 </body></html>

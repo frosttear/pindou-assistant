@@ -48,6 +48,41 @@ const {chromium}=require('playwright')
     page.once('dialog',d=>d.accept())
     await page.click('#forgetConfig')
     assert.equal(await page.evaluate(()=>localStorage.getItem('exam.model.encrypted.v1')),null)
+    const urls={
+      openai:'https://api.openai.com/v1/chat/completions',
+      minimax:'https://api.minimax.cn/v1/chat/completions',
+      kimi:'https://api.moonshot.cn/v1/chat/completions',
+      deepseek:'https://api.deepseek.com/chat/completions'
+    }
+    await page.reload()
+    for(const [id,url] of Object.entries(urls)) {
+      await page.click('#configureModel')
+      await page.selectOption('#modelProvider',id)
+      assert.equal(await page.inputValue('#modelUrl'),url)
+      assert.equal(await page.inputValue('#modelKey'),'')
+      await page.fill('#modelName',id+'-test')
+      await page.fill('#modelKey',secret+id)
+      await page.check('#rememberConfig')
+      await page.fill('#savePassword',pass+id)
+      await page.fill('#repeatPassword',pass+id)
+      await page.click('#enableModel')
+      await page.waitForSelector('#modelConfig',{state:'hidden'})
+    }
+    await page.reload()
+    await page.click('#configureModel')
+    for(const [id,url] of Object.entries(urls)) {
+      await page.selectOption('#modelProvider',id)
+      assert.ok(await page.isDisabled('#enableModel'))
+      await page.fill('#unlockPassword',pass+id)
+      await page.click('#unlockConfig')
+      await page.waitForSelector('#enableModel:enabled')
+      assert.equal(await page.inputValue('#modelName'),id+'-test')
+      assert.equal(await page.inputValue('#modelUrl'),url)
+    }
+    await page.selectOption('#modelProvider','kimi')
+    page.once('dialog',d=>d.accept())
+    await page.click('#forgetConfig')
+    assert.equal(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('exam.model.encrypted.')).length),3)
     assert.deepEqual(errors,[])
     console.log('Encrypted save, reload, wrong password, unlock, mock usage, removal passed')
   } finally {await browser.close()}

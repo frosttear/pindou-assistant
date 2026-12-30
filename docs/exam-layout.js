@@ -223,6 +223,23 @@ function buildRegionMask(doc,canvas) {
     const b=Math.min(h,Math.ceil(y+height/2))
     for(let j=Math.max(0,Math.floor(y-height/2));j<b;j++) mask.fill(value,j*w+l,j*w+r)
   }
+  if(doc.vocabulary) {
+    const rules=[]
+    mask.fill(2)
+    for(const row of rows) if(row.keep) for(const item of row.items) {
+      if(row.type==='填空') {
+        const left=item.x-item.w/2
+        const right=left+item.w-(item.ruled?3:0)
+        rect((left+right)/2,item.y,right-left,item.h,1)
+        rules.push([right,item.y+item.h*.35,item.end])
+      } else if(row.type==='信息栏') {
+        const x=item.x-item.w/2
+        rect(x+31,item.y,66,34,1)
+        rules.push([x+70,item.y+12,x+w*.23])
+      } else rect(item.x,item.y,item.w+6,item.h+3,1)
+    }
+    return {w,h,mask,rules}
+  }
   const cells=[]
   // Clean answer strokes first. A printed question at an overlapping
   // boundary takes priority, even when its OCR box is slightly tilted.
