@@ -4,7 +4,7 @@ const modelReview=(()=>{
   const history=[]
   const dialog=$('modelConfig'),key=$('modelKey'),url=$('modelUrl'),model=$('modelName')
   function status(message) {
-    $('configureModel').textContent='大模型校对 · '+(config?'已开启':'未开启')
+    $('configureModel').textContent='大模型校对 · '+(config?'已开启':saved()?'待解锁':'未开启')
     $('proofModelStatus').textContent=$('modelStatus').textContent=message
     $('runModel').hidden=!config
     $('runModel').textContent=request?'停止校对':'重新校对'
@@ -19,22 +19,103 @@ const modelReview=(()=>{
       return u
     } catch {return}
   }
+  const storageKey='exam.model.encrypted.v1'
+  const remember=$('rememberConfig'),password=$('savePassword'),repeat=$('repeatPassword')
+  const unlock=$('unlockPassword'),notice=$('vaultNotice'),fields=$('modelFields')
+  let pendingKey,operation=0
+  function saved() {
+    try {return localStorage.getItem(storageKey)} catch {return null}
+  }
+  async function crypt(mode,pass,salt,iv,bytes) {
+    const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey'])
+    const aes=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},
+      base,{name:'AES-GCM',length:256},false,[mode])
+    return crypto.subtle[mode]({name:'AES-GCM',iv},aes,bytes)
+  }
+  async function seal(data,pass) {
+    const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12))
+    const bytes=new TextEncoder().encode(JSON.stringify(data))
+    const encrypted=await crypt('encrypt',pass,salt,iv,bytes)
+    return JSON.stringify({salt:[...salt],iv:[...iv],data:[...new Uint8Array(encrypted)]})
+  }
+  async function unseal(record,pass) {
+    const {salt,iv,data}=JSON.parse(record)
+    const bytes=await crypt('decrypt',pass,new Uint8Array(salt),new Uint8Array(iv),new Uint8Array(data))
+    return JSON.parse(new TextDecoder().decode(bytes))
+  }
+  function clearInputs() {
+    operation++
+    fields.disabled=false
+    pendingKey=null
+    key.value=password.value=repeat.value=unlock.value=''
+    key.placeholder='输入 API Key'
+    remember.checked=false
+    $('passwordFields').hidden=true
+    notice.textContent=''
+  }
   function validate() {
     const u=endpoint()
     $('modelHost').textContent=u?'密钥和文字将发送至 '+u.origin:'请填写完整 HTTPS 地址，不含查询参数。'
-    $('enableModel').disabled=!u || !model.value.trim() || !/^[!-~]+$/.test(key.value.trim())
+    $('enableModel').disabled=fields.disabled || !u || !model.value.trim() || !/^[!-~]+$/.test(pendingKey || key.value.trim())
+    $('unlockConfig').disabled=!unlock.value
   }
-  url.oninput=()=>{key.value='';validate()}
-  model.oninput=key.oninput=validate
+  url.oninput=()=>{key.value='';key.oninput()}
+  key.oninput=()=>{pendingKey=null;key.placeholder='输入 API Key';validate()}
+  model.oninput=unlock.oninput=validate
+  remember.onchange=()=>{
+    $('passwordFields').hidden=!remember.checked
+    password.value=repeat.value=''
+    notice.textContent=''
+  }
   $('configureModel').onclick=$('proofModel').onclick=()=>{
+    clearInputs()
+    $('savedConfig').hidden=!saved()
     url.value=config?.url || ''
     model.value=config?.model || ''
-    key.value=''
     validate()
     dialog.showModal()
   }
-  dialog.onclose=()=>{key.value=''}
+  dialog.onclose=clearInputs
   $('closeModel').onclick=()=>dialog.close()
+  async function perform(action,error) {
+    const id=++operation
+    fields.disabled=true
+    validate()
+    notice.textContent='正在处理本机配置…'
+    const active=()=>id===operation && dialog.open
+    try {
+      await action(active)
+    } catch {
+      if(active()) notice.textContent=error
+    } finally {
+      if(active()) {
+        fields.disabled=false
+        validate()
+      }
+    }
+  }
+  $('unlockConfig').onclick=()=>perform(async active=>{
+    const record=saved()
+    const data=await unseal(record,unlock.value)
+    if(!active()) return
+    if(record!==saved()) throw new Error()
+    clearInputs()
+    url.value=data.url
+    model.value=data.model
+    pendingKey=data.key
+    key.placeholder='已解锁 · 修改接口需重新输入密钥'
+    $('savedConfig').hidden=true
+    notice.textContent='已解锁。请确认接口域名，再点击开启并校对。'
+    validate()
+  },'无法解锁，请检查密码或本机配置。')
+  $('forgetConfig').onclick=()=>{
+    if(!confirm('删除本机加密配置并停用校对？删除后需重新填写 API Key。')) return
+    try {localStorage.removeItem(storageKey)} catch {
+      notice.textContent='无法删除，请检查浏览器存储权限。'
+      return
+    }
+    disable()
+  }
   function cancel() {
     if(!request) return
     request.abort()
@@ -50,18 +131,36 @@ const modelReview=(()=>{
   function disable() {
     cancel()
     config=null
-    key.value=url.value=model.value=''
+    clearInputs()
+    url.value=model.value=''
     dialog.close()
-    status('已停用，密钥已清除。')
+    status(saved()?'已停用，本机配置已锁定。':'已停用，密钥已清除。')
   }
   $('clearModel').onclick=disable
   window.addEventListener('pagehide',disable)
   $('enableModel').onclick=()=>{
     validate()
     if($('enableModel').disabled) return
+    const next={url:endpoint().href,model:model.value.trim(),key:pendingKey || key.value.trim()}
+    if(!remember.checked) return enable(next)
+    if(password.value.trim().length<12 || password.value!==repeat.value) {
+      notice.textContent='请设置至少 12 位密码，并确保两次输入一致。'
+      return
+    }
+    const previous=saved()
+    if(previous && !confirm('覆盖之前保存的本机配置？')) return
+    perform(async active=>{
+      const record=await seal(next,password.value)
+      if(!active()) return
+      if(previous!==saved()) throw new Error()
+      localStorage.setItem(storageKey,record)
+      enable(next)
+    },'加密保存失败，请检查浏览器存储权限或取消勾选后临时使用。')
+  }
+  function enable(next) {
     cancel()
-    config={url:endpoint().href,model:model.value.trim(),key:key.value.trim()}
-    key.value=''
+    config=next
+    clearInputs()
     dialog.close()
     status('已开启，识别后自动校对。')
     run()
@@ -149,5 +248,6 @@ const modelReview=(()=>{
     cancel()
     status('本次校对已停止。')
   }
+  status('')
   return {reset,run,get busy(){return !!request}}
 })()

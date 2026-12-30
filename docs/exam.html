@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>试卷去手写 · 豆格</title>
-<link rel="stylesheet" href="exam.css?v=8">
+<link rel="stylesheet" href="exam.css?v=9">
 </head>
 <body>
 <header><nav>
@@ -110,13 +110,26 @@
 <dialog id="modelConfig" aria-labelledby="modelTitle">
 <h2 id="modelTitle">大模型自动校对</h2>
 <p>使用兼容 OpenAI Chat Completions 的接口。仅纠正等字数汉字错别字，保留数字、标点和算式符号。</p>
+<fieldset id="modelFields">
+<div id="savedConfig" hidden>
+<label>解锁本机配置<input type="password" id="unlockPassword" autocomplete="off" placeholder="输入保存时设置的密码"></label>
+<div class="vaultActions"><button id="unlockConfig">解锁配置</button><button id="forgetConfig">删除本机配置</button></div>
+</div>
 <label>接口地址<input type="url" id="modelUrl" placeholder="https://…/v1/chat/completions" autocomplete="off" spellcheck="false" autocapitalize="none"></label>
 <p id="modelHost" role="status"></p>
 <label>模型名称<input id="modelName" placeholder="填写服务商提供的模型 ID" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
-<label>API Key<input id="modelKey" type="password" placeholder="每次开启需重新填写" autocomplete="off" spellcheck="false"></label>
+<label>API Key<input id="modelKey" type="password" placeholder="输入 API Key" autocomplete="off" spellcheck="false"></label>
+<label class="remember"><input type="checkbox" id="rememberConfig">加密记住配置和 API Key</label>
+<div id="passwordFields" hidden>
+<label>设置本机密码<input type="password" id="savePassword" autocomplete="new-password" placeholder="建议使用独立长密码，至少 12 位"></label>
+<label>确认密码<input type="password" id="repeatPassword" autocomplete="new-password"></label>
+<p>密码由你保管。忘记后只能删除本机配置并重新填写。</p>
+</div>
+</fieldset>
+<p id="vaultNotice" role="status"></p>
 <p>开启后，当前及后续试卷识别完成时，会把勾选的标题和题干文字发给该服务，可能产生费用。照片留在本机，分区误判可能导致个人信息外发。</p>
-<p>密钥仅在本页内存中使用，刷新即清除。请确认接收域名，优先使用可信代理或限额临时密钥。</p>
-<div><button id="closeModel">返回</button><button id="clearModel" hidden>停用并清除</button><button class="primary" id="enableModel" disabled>开启并校对</button></div>
+<p>默认不保存。加密保存后，刷新需重新解锁。请确认接收域名，优先使用可信代理或限额临时密钥。</p>
+<div><button id="closeModel">返回</button><button id="clearModel" hidden>停用并锁定</button><button class="primary" id="enableModel" disabled>开启并校对</button></div>
 </dialog>
 <script src="icons.js"></script>
 <script src="stroke-model.js"></script>
@@ -127,5 +140,5 @@
 <script src="exam.js?v=6"></script>
 <script src="exam-review.js?v=8"></script>
 <script src="exam-corrections.js?v=7"></script>
-<script src="exam-api.js?v=7"></script>
+<script src="exam-api.js?v=9"></script>
 </body></html>
