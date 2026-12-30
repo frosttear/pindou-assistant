@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>试卷去手写 v16 · 豆格</title>
-<link rel="stylesheet" href="exam.css?v=16">
+<title>试卷去手写 v17 · 豆格</title>
+<link rel="stylesheet" href="exam.css?v=17">
 </head>
 <body>
 <header><nav>
 <a href="index.html"><svg viewBox="0 0 13 11" width="34"><path fill="#794cff" d="M2 0h3v1h1v1h1V1h1V0h3v1h1v1h1v3h-1v1h-1v1h-1v1H9v1H8v1H7v1H6v-1H5V9H4V8H3V7H2V6H1V5H0V2h1V1h1"/><path fill="white" d="M2 2h2v1H3v1H2z"/></svg>豆格</a>
-<h1>试卷去手写 <small>v16</small></h1><a class="back" href="index.html">拼豆图纸</a>
+<h1>试卷去手写 <small>v17</small></h1><a class="back" href="index.html">拼豆图纸</a>
 <button class="primary" id="save" data-i="download">排版 PDF</button>
 </nav></header>
 <main>
@@ -61,7 +61,7 @@
 </section>
 </details>
 </aside>
-<article>
+<article id="photo">
 <div class="head"><h2 data-i="scan">试卷预览</h2>
 <div class="group" id="views"><button>原图</button><button>处理后</button><button>对比</button></div></div>
 <div id="stage">
@@ -75,14 +75,24 @@
 <div class="zoom"><button id="minus" data-i="minus" aria-label="缩小"></button><button id="fit" title="适应页面">100%</button><button id="plus" data-i="plus" aria-label="放大"></button></div>
 </div>
 </article>
-</main>
-<dialog id="proof" aria-labelledby="proofTitle">
-<div class="proof-head"><h2 id="proofTitle">电子试卷校对</h2><button id="closeProof">返回</button><button class="primary" id="downloadPdf" disabled>下载 PDF</button></div>
+<article hidden id="proof" aria-labelledby="proofTitle">
+<div class="proof-head"><h2 id="proofTitle">电子试卷</h2><button id="closeProof">照片工具</button><button class="primary" id="downloadPdf" disabled>下载 PDF</button></div>
 <p id="proofStatus" role="status"></p>
 <button id="stopScan" hidden>停止识别</button><button id="retryScan" hidden>重新识别</button>
 <div id="proofBody" hidden>
-<div class="proof-paper"><div class="group"><button id="showPrint" aria-pressed="true">电子版</button><button id="showSource" aria-pressed="false">分区图</button></div>
+<div class="proof-paper"><div class="group"><button id="showPrint" aria-pressed="true">电子版</button><button id="showSource" aria-pressed="false">分区图</button><button id="showLayout" aria-pressed="false">调整版面</button><select aria-label="预览缩放" id="paperScale"><option value="100">100%</option><option value="150">150%</option><option value="200">200%</option><option value="300">300%</option></select></div>
 <canvas id="paperPreview"></canvas></div>
+<div id="pageEditor" hidden>
+<div class="page-actions"><h3>调整版面</h3><button id="undoPage">撤销</button><button id="resetPage">恢复自动排版</button></div>
+<div class="page-fields">
+<label>纸张方向<select id="paperDirection"><option value="">自动</option><option value="portrait">纵向</option><option value="landscape">横向</option></select></label>
+<label>页边距<select id="paperMargin"><option value="24">窄</option><option value="42">标准</option><option value="60">宽</option></select></label>
+</div>
+<p>点预览中的文字或在下方选择内容。修改会同步到 PDF。</p>
+<select id="pageBlock" aria-label="选择排版区域"></select>
+<div id="blockTools"></div>
+<button id="finishLayout">返回文字校对</button>
+</div>
 <div id="proofList"><h3>自动分区</h3>
 <p>分区图中绿色为保留，红色为忽略。点算式中的紫色符号单独替换，或在文本框内改字。请核对数字、运算符和图表。橙色标出需优先检查的内容。</p>
 <div class="model-tools">
@@ -105,7 +115,8 @@
 <button id="rescan">用处理后的图重新识别</button><button id="insertLine">＋ 补充一行</button>
 </div>
 </div>
-</dialog>
+</article>
+</main>
 <dialog id="operatorPicker" aria-labelledby="symbolTitle">
 <h2 id="symbolTitle">替换符号</h2>
 <div id="symbolContext"></div>
@@ -148,11 +159,12 @@
 <script src="stroke-model.js"></script>
 <script src="exam-fields.js?v=6"></script>
 <script src="handwriting.js?v=6"></script>
-<script src="exam-layout.js?v=16"></script>
+<script src="exam-layout.js?v=17"></script>
 <script src="exam-words.js?v=14"></script>
-<script src="exam-pdf.js?v=16"></script>
-<script src="exam.js?v=16"></script>
-<script src="exam-review.js?v=16"></script>
+<script src="exam-pdf.js?v=17"></script>
+<script src="exam.js?v=17"></script>
+<script src="exam-columns.js?v=17"></script>
+<script src="exam-review.js?v=17"></script>
 <script src="exam-corrections.js?v=7"></script>
 <script src="exam-api.js?v=10"></script>
 </body></html>

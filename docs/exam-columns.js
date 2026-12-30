@@ -1,0 +1,188 @@
+'use strict'
+// Layout stores references, never copies of OCR text. Physical coordinates,
+// masks and correction controls stay in source order even after reflow.
+function pageGroup(row,index) {
+  return {source:index,refs:row.items.map((_,i)=>[index,i])}
+}
+function printableGroups(doc) {
+  const plan=doc.layout?.groups || doc.rows.map(pageGroup)
+  return plan.map((group,id)=>{
+    const base=doc.rows[group.source]
+    const items=group.refs.filter(([i])=>doc.rows[i].keep).map(([i,j])=>doc.rows[i].items[j])
+    return {...base,...group,id,items}
+  }).filter(row=>row.items.some(i=>i.text.trim()))
+}
+const pageEditor=(()=>{
+  const history=[]
+  let current=0
+  const panel=$('pageEditor'),tools=$('blockTools')
+  function mode(active) {
+    panel.hidden=!active
+    $('proofList').hidden=active
+    $('showLayout').setAttribute('aria-pressed',active)
+    $('paperPreview').classList.toggle('selectBlock',active)
+  }
+  function init() {
+    if(!draft.layout) draft.layout={groups:draft.rows.map(pageGroup),margin:42,direction:''}
+    // Text correction can append supplemental rows between editing sessions.
+    const seen=new Set(draft.layout.groups.flatMap(g=>g.refs.map(ref=>ref[0])))
+    draft.rows.forEach((r,i)=>{if(!seen.has(i)) draft.layout.groups.push(pageGroup(r,i))})
+  }
+  function edit(action) {
+    history.push({layout:JSON.stringify(draft.layout),current})
+    if(history.length>50) history.shift()
+    action()
+    draw()
+  }
+  function button(title,action,disabled=false) {
+    const b=document.createElement('button')
+    b.textContent=title;b.disabled=disabled
+    b.onclick=()=>edit(action)
+    tools.append(b)
+  }
+  function select(title,list,value,change) {
+    const label=document.createElement('label'),el=document.createElement('select')
+    label.append(title,el)
+    for(const [id,name] of list) el.add(new Option(name,id))
+    el.value=value
+    el.onchange=()=>edit(()=>change(el.value))
+    tools.append(label)
+  }
+  function reveal() {
+    const c=$('paperPreview'),scroll=c.parentElement
+    const region=c.regions?.find(r=>r.id===current)
+    if(!region) return
+    const ratio=c.clientWidth*2/c.width
+    scroll.scrollTop=c.offsetTop+region.y*ratio-scroll.clientHeight/2
+    scroll.scrollLeft=(region.x+region.width/2)*ratio-scroll.clientWidth/2
+  }
+  $('paperScale').onchange=e=>{
+    $('paperPreview').style.width=e.target.value+'%'
+    if(!panel.hidden) reveal()
+  }
+  function draw() {
+    init()
+    const {groups,margin,direction}=draft.layout
+    const rows=printableGroups(draft)
+    const active=rows.find(r=>r.id===current) || rows[0]
+    current=active?.id??0
+    $('paperMargin').value=margin
+    $('paperDirection').value=direction
+    $('undoPage').disabled=!history.length
+    $('pageBlock').replaceChildren(...rows.map((r,i)=>new Option(
+      (i+1)+' · '+r.type+'　'+r.items.map(v=>v.text).join('  ').slice(0,42),r.id)))
+    $('pageBlock').value=current
+    tools.replaceChildren()
+    if(!active) {tools.textContent='请先在文字校对中勾选要排版的内容。';refreshPaper();return}
+    const index=rows.indexOf(active),group=groups[current],next=rows[index+1]
+    function move(n) {
+      const dest=rows[index+n].id
+      groups.splice(dest,0,groups.splice(current,1)[0])
+      current=dest
+    }
+    button('上移',()=>move(-1),index===0)
+    button('下移',()=>move(1),!next)
+    const flexible=r=>r && !['表格','示意图'].includes(r.type)
+    if(flexible(active)) {
+      const count=active.grid || active.columns || (['算式','信息栏'].includes(active.type)?active.items.length:1)
+      const choices=Array.from({length:Math.max(8,count)},(_,i)=>[i+1,(i+1)+' 栏'])
+      select('每行栏数',[['','自动 · '+count+' 栏'],...choices],group.grid||'',v=>group.grid=Number(v))
+      select('对齐方式',[['','自动'],['left','左对齐'],['center','居中'],['right','右对齐']],group.align||'',v=>group.align=v)
+      const compatible=flexible(next) && !!next.choiceBoxes===!!active.choiceBoxes &&
+        (next.type==='填空')===(active.type==='填空')
+      button('合并下一行',()=>{
+        group.refs.push(...groups[next.id].refs)
+        group.grid=group.refs.length
+        groups.splice(next.id,1)
+      },!compatible)
+      if(group.refs.length>1) {
+        button('拆成独立行',()=>{
+          groups.splice(current,1,...group.refs.map(ref=>({...group,source:ref[0],grid:1,refs:[ref]})))
+        })
+        group.refs.forEach(([i,j],pos)=>{
+          select(draft.rows[i].items[j].text.slice(0,18)||'空白',group.refs.map((_,k)=>[k,'位置 '+(k+1)]),pos,v=>{
+            group.refs.splice(Number(v),0,group.refs.splice(pos,1)[0])
+            group.grid=count
+          })
+        })
+      }
+    }
+    select('字号',[['','自动'],[9,'9 pt'],[11,'11 pt'],[12,'12 pt'],[14,'14 pt'],[16,'16 pt'],[18,'18 pt']],group.size||'',v=>group.size=Number(v))
+    select('下方留白',[['','自动'],[0,'无'],[24,'小'],[48,'中'],[96,'大'],[144,'特大']],group.space??'',v=>{
+      if(v==='') delete group.space
+      else group.space=Number(v)
+    })
+    const supplement=document.createElement('input')
+    supplement.placeholder='输入漏识别的文字或算式'
+    supplement.setAttribute('aria-label','补充内容')
+    tools.append(supplement)
+    const add=inline=>{
+      const text=supplement.value.trim()
+      if(!text) {supplement.focus();return}
+      edit(()=>{
+        const i=draft.rows.length
+        const item={text,x:draft.w/2,y:active.y,w:0,h:0,conf:1,manual:true}
+        draft.rows.push({type:'补充',keep:true,y:active.y,items:[item],bounds:[]})
+        history.at(-1).added=i
+        if(inline) {
+          group.refs.push([i,0])
+          group.grid=group.refs.length
+        } else groups.splice(++current,0,pageGroup(draft.rows[i],i))
+        renderParts()
+      })
+    }
+    for(const [title,inline] of [['补到本行',true],['在下方新增',false]]) {
+      if(inline && !flexible(active)) continue
+      const b=document.createElement('button')
+      b.textContent=title
+      b.onclick=()=>add(inline)
+      tools.append(b)
+    }
+    refreshPaper()
+    reveal()
+  }
+  $('paperMargin').onchange=e=>edit(()=>draft.layout.margin=Number(e.target.value))
+  $('paperDirection').onchange=e=>edit(()=>draft.layout.direction=e.target.value)
+  $('pageBlock').onchange=e=>{current=Number(e.target.value);draw()}
+  $('undoPage').onclick=()=>{
+    const prev=history.pop()
+    if(!prev) return
+    if(prev.added!=null) {
+      draft.rows[prev.added].keep=false
+      renderParts()
+    }
+    draft.layout=JSON.parse(prev.layout)
+    current=prev.current
+    draw()
+  }
+  $('resetPage').onclick=()=>edit(()=>{delete draft.layout;current=0})
+  return {
+    get active(){return !panel.hidden},
+    clear(){
+      history.length=0
+      current=0
+      mode(false)
+      $('paperScale').value='100'
+      $('paperPreview').style.width='100%'
+    },
+    open(){compareOriginal=false;mode(true);draw()},
+    close(original){mode(false);compareOriginal=original;refreshPaper()},
+    pick(x,y){
+      const target=$('paperPreview').regions.find(r=>x>=r.x-3 && x<=r.x+r.width+3 && Math.abs(y-r.y)<Math.max(9,r.size*.7))
+      if(target) {current=target.id;draw();panel.scrollTop=0}
+    },
+    highlight(canvas){
+      if(panel.hidden) return
+      const pen=canvas.getContext('2d')
+      pen.save()
+      pen.setTransform(2,0,0,2,0,0)
+      pen.fillStyle='#794cff22'
+      pen.strokeStyle='#794cff'
+      for(const r of canvas.regions) if(r.id===current) {
+        const rect=[r.x-2,r.y-r.size*.65,r.width+4,r.size*1.3]
+        pen.fillRect(...rect);pen.strokeRect(...rect)
+      }
+      pen.restore()
+    }
+  }
+})()

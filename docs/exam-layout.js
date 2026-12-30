@@ -1,21 +1,129 @@
 'use strict'
+const mathHeading=(l,w)=>l.x-l.w/2<w*.32 &&
+  /^(?:[一二三四五六七八九十百]+[、.．]|\d{1,2}、)\s*(?:口算|笔算|竖式|递等式|脱式|计算|填空|判断|选择|解答|应用题|解决问题)/.test(l.text)
+const mathLeft=l=>l.x-l.w/2
+const mathMedian=a=>a.slice().sort((a,b)=>a-b)[Math.floor(a.length/2)]
+function calculationSections(lines,w) {
+  const heads=lines.filter(l=>mathHeading(l,w))
+  return heads.map((head,i)=>{
+    const oral=/口算/.test(head.text)
+    const work=/笔算|竖式|递等式|脱式/.test(head.text)
+    if(!oral && !work) return
+    const items=lines.filter(l=>l.y>head.y && l.y<(heads[i+1]?.y??Infinity) &&
+      /^\s*[（(\[\d]/.test(l.text) && /\d\s*[+＋×÷−-]/.test(l.text) &&
+      !/[一-龥]/.test(l.text) && (!oral || /[=＝]/.test(l.text)))
+    if(items.length<2) return
+    const height=mathMedian(items.map(l=>l.h))
+    const clusters=[]
+    for(const item of items.slice().sort((a,b)=>mathLeft(a)-mathLeft(b))) {
+      if(!clusters.length || mathLeft(item)-mathLeft(clusters.at(-1)[0])>height*1.5) clusters.push([])
+      clusters.at(-1).push(item)
+    }
+    const xs=clusters.map(c=>mathMedian(c.map(mathLeft)))
+    if(xs.length<2 || xs.some((x,j)=>j && x-xs[j-1]<height*2.4)) return
+    return {items,height,xs,oral,head}
+  }).filter(Boolean)
+}
+
+// A long detection can cover several questions. Only replace it when each
+// crop at the other rows' column starts independently reads as an expression.
+async function splitCalculations(lines,w,read,progress) {
+  for(const {oral,items,xs,height} of calculationSections(lines,w)) {
+    if(!oral) continue
+    for(const box of items) {
+      const start=mathLeft(box)
+      const anchors=xs.filter(x=>x>=start-height && x<start+box.w-2*height)
+      if(anchors.length<2) continue
+      progress('按栏复核口算题…')
+      const parts=[]
+      for(const [j,x] of anchors.entries()) {
+        const left=Math.max(0,x-3),right=Math.min(anchors[j+1] || start+box.w,x+box.w)
+        const pitch=j?x-anchors[j-1]:anchors[1]-x
+        const crop={x:(left+right)/2,y:box.y+(x+pitch/2-box.x)*box.slope,
+          w:right-left,h:Math.min(box.h,height*1.14),slope:box.slope}
+        let result=await read(crop,false)
+        if(!/^\d+(?:[+＋×÷−-]\d+)+[=＝]/.test(result.text)) {
+          const width=Math.min(crop.w,pitch*.82)
+          result=await read({...crop,x:left+width/2,w:width},false)
+        }
+        if(!/^\d+(?:[+＋×÷−-]\d+)+[=＝]/.test(result.text) || result.conf<.45) break
+        parts.push({...crop,...result})
+      }
+      if(parts.length===anchors.length) lines.splice(lines.indexOf(box),1,...parts)
+    }
+  }
+  lines.sort((a,b)=>a.y-b.y)
+}
+
+// Follow adjacent columns, allowing camera tilt. One question per column
+// per row prevents the next line of calculations from being folded into it.
+function calculationRows(lines,w) {
+  const grouped=new Map()
+  for(const {items,xs,height,oral,head} of calculationSections(lines,w)) {
+    const bands=[]
+    for(const [col,x] of xs.entries()) {
+      const column=items.filter(i=>xs.reduce((a,b)=>Math.abs(b-mathLeft(i))<Math.abs(a-mathLeft(i))?b:a)===x)
+      // Match the upper prompt first. A partial final row must not move
+      // the first prompt in a later column into the preceding row.
+      for(const item of column.sort((a,b)=>a.y-b.y)) {
+        let best=Infinity,band
+        for(const candidate of bands) {
+          const prev=candidate.items.at(-1)
+          const dy=Math.abs(item.y-prev.y)
+          if(prev.col>=col || dy>height*.62+(x-xs[prev.col])*.045) continue
+          if(dy<best) {best=dy;band=candidate}
+        }
+        if(!band) {
+          band={type:'算式',columns:xs.length,workSpace:!oral,items:[],y:item.y}
+          bands.push(band)
+        }
+        band.items.push({...item,col})
+        grouped.set(item,band)
+      }
+    }
+    // Short, isolated calculations directly under a full problem row
+    // are often intermediate steps. Leave them to the normal answer filter.
+    if(!oral) for(const item of items) {
+      const band=grouped.get(item)
+      if(band.items.length===1 && bands.some(other=>other.items.length>1 &&
+        other.items.some(p=>p.col===band.items[0].col && item.y>p.y && item.y-p.y<height*1.5))) grouped.delete(item)
+    }
+    if(/口算|笔算|竖式/.test(head.text)) {
+      for(const row of bands) for(const item of row.items) clearEquationAnswer(item)
+    }
+  }
+  return grouped
+}
+function clearEquationAnswer(item) {
+  const match=item.text.match(/^(.+?[=＝])([^=＝]*)$/)
+  if(match && !/[+＋×÷−-]/.test(match[2])) {
+    item.text=match[1]
+    delete item.alternative
+  }
+}
+
 // Group by physical row before deciding which small fragments are answers.
 // Coordinates are always relative to the current scan, never to a template.
 function examLayout({lines,w,h,ctx},canvas) {
   const rows=[]
-  const section=l=>l.x-l.w/2<w*.32 &&
-    /^(?:[一二三四五六七八九十百]+[、.．]|\d{1,2}、)\s*(?:口算|笔算|竖式|递等式|脱式|计算|填空|判断|选择|解答|应用题|解决问题)/.test(l.text)
+  const section=l=>mathHeading(l,w)
+  const calculations=calculationRows(lines,w)
   const equation=l=>/^\d+(?:[+＋×÷−-]\d+)+[=＝]/.test(l.text)
   const drills=lines.filter(section).length>=2 && lines.filter(equation).length>=4
   // The heading can share a baseline with the name field or with working
   // from the preceding question. Keep its original box separate.
   for(const item of lines) {
+    const band=calculations.get(item)
+    if(band) {
+      if(!rows.includes(band)) rows.push(band)
+      continue
+    }
     if(section(item)) {
       rows.push({y:item.y,items:[item],type:'大题'})
       continue
     }
     const row=rows.at(-1)
-    if(!row || row.type==='大题' || Math.abs(item.y-row.y)>Math.min(16,item.h*.44)) rows.push({y:item.y,items:[item]})
+    if(!row || row.type || Math.abs(item.y-row.y)>Math.min(16,item.h*.44)) rows.push({y:item.y,items:[item]})
     else row.items.push(item)
   }
   const data=ctx.getImageData(0,0,w,h).data
@@ -191,15 +299,7 @@ function examLayout({lines,w,h,ctx},canvas) {
       if(!examples.length) continue
       row.type='算式'
       row.items=row.items.filter(item=>!/^\d+$/.test(item.text))
-      for(const item of examples) {
-        const match=item.text.match(/^(.+?[=＝])([^=＝]*)$/)
-        // Keep merged expressions for manual review. A digit after a
-        // second operator can be the next printed question.
-        if(match && !/[+＋×÷−-]/.test(match[2])) {
-          item.text=match[1]
-          delete item.alternative
-        }
-      }
+      for(const item of examples) clearEquationAnswer(item)
     }
   }
   const header=rows.find(r=>r.y<h*.32 && /姓名|学号|班级/.test(r.text))
@@ -229,7 +329,7 @@ function examLayout({lines,w,h,ctx},canvas) {
     if(row.type==='题干' && row.items.length>1) row.items=row.items.filter(i=>i.conf>.54 || i.text.length>1)
     row.keep=row.type!=='答题区'
     for(const i of row.items) {
-      i.y=row.y
+      if(!row.columns) i.y=row.y
 
     }
     previous=row

@@ -5,6 +5,8 @@ function layoutMessage(message) {
   $('layoutStatus').textContent=message
 }
 function resetLayout() {
+  pageEditor.clear()
+  showProof(false)
   modelReview.reset()
   scanController?.abort()
   scanController=null
@@ -34,6 +36,7 @@ async function startLayout(input=source) {
     if(controller===scanController) layoutMessage(stage+' · 已用 '+Math.floor((Date.now()-started)/1000)+' 秒')
   }
   const report=msg=>{stage=msg;changed=Date.now();display()}
+  showProof(true)
   $('stopScan').hidden=false
   display()
   const timer=setInterval(()=>{
@@ -59,7 +62,7 @@ async function startLayout(input=source) {
       const columns=[...new Set(blanks.map(r=>r.columns))].sort((a,b)=>a-b)
       const prompts=blanks.flatMap(r=>r.items)
       layoutMessage('单词卷 · '+columns.join('、')+' 栏，已识别 '+prompts.length+' 项，重绘填空线。请核对橙色提示及遗漏，关闭自动分区可查看原处理效果。')
-    } else layoutMessage(next.rows.length?'已识别 '+next.rows.length+' 行，隐藏 '+count+' 行疑似作答。点击校对查看分区。':'未识别到文字，请更换清晰正向照片或手动补充。')
+    } else layoutMessage(next.rows.length?'已识别 '+next.rows.length+' 行，隐藏 '+count+' 行疑似作答。可切换分区图或调整版面。':'未识别到文字，请更换清晰正向照片或手动补充。')
   } catch(error) {
     if(controller!==scanController) return
     if(!signal.aborted) console.error(error)
@@ -105,7 +108,8 @@ function refreshPaper() {
       pen.strokeRect(item.x-item.w/2,item.y-item.h/2,item.w,item.h)
     }
   } else nativeExam.preview(draft,c)
-  $('showPrint').setAttribute('aria-pressed',!compareOriginal)
+  pageEditor.highlight(c)
+  $('showPrint').setAttribute('aria-pressed',!compareOriginal && !pageEditor.active)
   $('showSource').setAttribute('aria-pressed',compareOriginal)
 }
 const operators='+-−×÷=≠<>≤≥±%√/＋－＊＝*'
@@ -155,6 +159,7 @@ $('paperPreview').onclick=e=>{
   if(compareOriginal) return
   const c=e.currentTarget,r=c.getBoundingClientRect()
   const x=(e.clientX-r.left)*c.width/r.width/2,y=(e.clientY-r.top)*c.height/r.height/2
+  if(pageEditor.active) return pageEditor.pick(x,y)
   const target=c.symbols?.find(t=>Math.abs(t.x-x)<t.radius && Math.abs(t.y-y)<7)
   if(target) chooseOperator(tokenViews.get(target.item),target.index)
 }
@@ -303,6 +308,7 @@ function renderParts() {
     }
     parts.append(group)
   }
+  showProof(true)
   $('proofBody').hidden=false
   $('downloadPdf').disabled=modelReview.busy
   compareOriginal=false
@@ -312,6 +318,7 @@ $('insertLine').onclick=()=>{
   const {rows,w,h}=draft
   const y=Math.min(h-10,Math.max(0,...rows.filter(r=>r.keep).map(r=>r.y))+40)
   rows.push({type:'补充',keep:true,y,items:[{x:w/2,y,w:w*.9,h:24,text:'',conf:1}]})
+  if(draft.layout) draft.layout.groups.push(pageGroup(rows.at(-1),rows.length-1))
   renderParts()
   $('parts').lastChild.querySelector('input[type=text]').focus()
 }
@@ -323,13 +330,20 @@ $('rescan').onclick=()=>{
   snapshot.getContext('2d').drawImage(result,0,0)
   startLayout(snapshot)
 }
-$('showPrint').onclick=()=>{compareOriginal=false;refreshPaper()}
-$('showSource').onclick=()=>{compareOriginal=true;refreshPaper()}
+function showProof(show) {
+  $('photo').hidden=show
+  $('proof').hidden=!show
+  if(!show) resize(zoom)
+}
+$('showPrint').onclick=$('finishLayout').onclick=()=>pageEditor.close(false)
+$('showSource').onclick=()=>pageEditor.close(true)
+$('showLayout').onclick=()=>pageEditor.open()
 $('save').onclick=$('autoLayout').onclick=()=>{
   if(!draft && !scanController) startLayout()
-  $('proof').showModal()
+  showProof(true)
+  $('proof').scrollIntoView({block:'nearest'})
 }
-$('closeProof').onclick=()=>$('proof').close()
+$('closeProof').onclick=()=>showProof(false)
 $('downloadPdf').onclick=async()=>{
   const button=$('downloadPdf')
   button.disabled=true

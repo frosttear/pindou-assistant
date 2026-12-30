@@ -326,6 +326,7 @@ Array.from($('tools').children).forEach((b,i)=>b.onclick=()=>setTool(i))
 function resize(multiplier) {
   zoom=Math.min(8,Math.max(1,multiplier))
   const box=scrolls[view===0?0:1]
+  if(!box.offsetWidth || !box.offsetHeight) return
   const scale=Math.min((box.offsetWidth-30)/source.width,(box.offsetHeight-28)/source.height)*zoom
   for(const canvas of [source,result]) {
     canvas.style.width=source.width*scale+'px'

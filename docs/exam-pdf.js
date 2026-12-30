@@ -241,6 +241,7 @@ const nativeExam=(()=>{
       }
       const grid=wordGrid(lines,w,h,ctx)
       if(grid) return {words:await wordLayout(grid,lines,w,h,read,progress)}
+      await splitCalculations(lines,w,read,progress)
       const review=lines.filter(line=>line.conf>.6 && line.text.length>=2 &&
         (line.scores.some(v=>v<.97) || /[0-9+×÷]/.test(line.text)))
       for(const [i,line] of review.entries()) {
@@ -269,34 +270,53 @@ const nativeExam=(()=>{
   // Align by role, not by the photographed left edge. Allocate remaining
   // space between questions only after reserving every printed row.
   function typeset(doc) {
-    const {w,h,rows}=doc
-    const [pw,ph]=w>h?[841.89,595.28]:[595.28,841.89]
-    const active=rows.filter(r=>r.keep && r.items.some(i=>i.text.trim()))
-    const margin=42,width=pw-2*margin,blocks=[],lines=[]
+    const {w,h,layout}=doc
+    const landscape=layout?.direction?layout.direction==='landscape':w>h
+    const [pw,ph]=landscape?[841.89,595.28]:[595.28,841.89]
+    const active=printableGroups(doc).flatMap(row=>{
+      const columns=row.grid || row.columns
+      if(!columns) return [row]
+      const bands=[]
+      row.items.forEach((item,i)=>{
+        const slot=row.grid?i:item.col??i
+        const line=Math.floor(slot/columns)
+        if(!bands[line]) bands[line]={...row,columns,items:[],slots:[]}
+        if(item.text.trim()) {
+          bands[line].items.push(item)
+          bands[line].slots.push(slot%columns)
+        }
+      })
+      return bands.filter(b=>b.items.length)
+    })
+    const margin=layout?.margin||42,width=pw-2*margin,blocks=[],lines=[]
     const metrics=surface(1,1)
     const heights={单元:32,填空:29,标题:33,信息栏:32,题干:20,表格:25,示意图:24,算式:24}
     const starts=active.map((row,i)=>{
       const prev=active[i-1]
-      return !!prev && (row.type==="单元" || row.y-prev.y>h*.052 ||
+      return !!prev && prev.space==null && !prev.workSpace && prev.type!=='大题' && (row.type==="单元" || row.y-prev.y>h*.052 ||
         row.type==='题干' && /^\s*\d{1,2}[.、．]/.test(row.items[0].text) && prev.type==='题干')
     })
-    const total=active.reduce((sum,row)=>sum+(heights[row.type]||20),0)
+    const work=row=>row.space??(row.workSpace?96:0)
+    const rowHeight=row=>Math.max(heights[row.type]||20,(row.size||0)*1.5)
+    const total=active.reduce((sum,row)=>sum+rowHeight(row)+work(row),0)
     const breaks=starts.filter(Boolean).length
-    const unit=Math.min(1,(ph-80)/(total+breaks*10||1))
-    const gap=Math.max(0,Math.min(87,(ph-80-total*unit)/(breaks+1)))
-    let y=36
+    const unit=Math.min(1,(ph-margin*2)/(total+breaks*10||1))
+    const gap=Math.max(0,Math.min(87,(ph-margin*2-total*unit)/(breaks+1)))
+    let y=margin,current
     function block(item,x,available,size,center=false) {
-      blocks.push({item,text:item.text,x,available,y,size:size*unit,center})
+      const align=current.align || (center?'center':'left')
+      blocks.push({id:current.id,item,text:item.text,x,available,y,size:(current.size||size)*unit,center:align==='center',right:align==='right'})
     }
     for(const [i,row] of active.entries()) {
       const prev=active[i-1],kind=row.type,items=row.items
-      const height=(heights[kind]||20)*unit
+      current=row
+      const height=rowHeight(row)*unit
       if(starts[i]) y+=gap
       y+=height/2
       if(kind==='填空') {
         const cell=width/row.columns
-        for(const item of items) {
-          const x=margin+cell*item.col,space=Math.min(cell*.54,Math.max(19,item.text.length*12*unit))
+        for(const [j,item] of items.entries()) {
+          const x=margin+cell*row.slots[j],space=Math.min(cell*.54,Math.max(19,item.text.length*12*unit))
           block(item,x,space,12)
           lines.push([x+space+4,y+7*unit,x+cell-12,y+7*unit])
         }
@@ -310,11 +330,12 @@ const nativeExam=(()=>{
           lines.push([x,top,x,bottom])
           if(j<items.length) block(items[j],x+4,cell-8,10.5,true)
         }
-      } else if(kind==='算式') {
-        const cell=width/items.length
+      } else if(kind==='算式' || row.grid) {
+        const cell=width/(row.columns || items.length)
         items.forEach((item,j)=>{
-          const x=margin+j*cell
-          block(item,x+cell*.12,cell*.68,12)
+          const x=margin+(row.slots?.[j]??j)*cell
+          if(row.columns) block(item,x+4,cell*(row.choiceBoxes ? .68 : 1)-10,kind==='标题'?17:12)
+          else block(item,x+cell*.12,cell*.68,12)
           if(row.choiceBoxes) {
             const cx=x+cell*.84,r=5.3*unit
             lines.push([cx-r,y-r,cx+r,y-r],[cx+r,y-r,cx+r,y+r],[cx+r,y+r,cx-r,y+r],[cx-r,y+r,cx-r,y-r])
@@ -334,19 +355,20 @@ const nativeExam=(()=>{
         const cell=width/items.length
         items.forEach((item,j)=>block(item,margin+j*cell,cell,kind==='标题'?17:11,true))
       } else {
-        const indent=prev?.type==='题干' && !starts[i]?16:0
-        const size=11.8
+        const indent=!row.align && prev?.type==='题干' && !starts[i]?16:0
+        const size=row.size||11.8
         metrics.font=(size*unit)+'px ExamPrint, sans-serif'
         const lengths=items.map(item=>metrics.measureText(item.text).width)
         const factor=Math.min(1,(width-indent)/(lengths.reduce((a,b)=>a+b,0)||1))
-        let x=margin+indent
+        const slack=Math.max(0,width-indent-lengths.reduce((a,b)=>a+b,0))
+        let x=margin+indent+slack*(row.align==='center' ? .5 : row.align==='right'?1:0)
         items.forEach((item,j)=>{
           const available=lengths[j]*factor
           block(item,x,available,size)
           x+=available
         })
       }
-      y+=height/2
+      y+=height/2+work(row)*unit
     }
     return {pw,ph,blocks,lines}
   }
@@ -355,6 +377,7 @@ const nativeExam=(()=>{
     canvas.width=Math.round(pw*2);canvas.height=Math.round(ph*2)
     const c=canvas.getContext('2d')
     canvas.symbols=[]
+    canvas.regions=[]
     c.scale(2,2)
     c.fillStyle='white';c.fillRect(0,0,pw,ph)
     c.fillStyle='#111';c.lineWidth=.7
@@ -363,15 +386,16 @@ const nativeExam=(()=>{
     }
     for(const b of blocks) {
       c.font=b.size+'px ExamPrint, sans-serif'
-      c.textAlign=b.center?'center':'left'
+      c.textAlign='left'
       const width=c.measureText(b.text).width
       const scale=Math.min(1,b.available/(width||1))
-      const left=b.x+(b.center?Math.max(0,b.available-width)/2:0)
+      const left=b.x+Math.max(0,b.available-width)*(b.center ? .5 : b.right?1:0)
+      canvas.regions.push({id:b.id,x:left,y:b.y,width:width*scale,size:b.size})
       for(let index=0;index<b.text.length;index++) if(operators.includes(b.text[index])) {
         const radius=c.measureText(b.text[index]).width*scale/2
         canvas.symbols.push({item:b.item,index,x:left+c.measureText(b.text.slice(0,index)).width*scale+radius,y:b.y,radius:Math.max(4,radius)})
       }
-      c.fillText(b.text,b.x+(b.center?b.available/2:0),b.y+b.size*.36,b.available)
+      c.fillText(b.text,left,b.y+b.size*.36,b.available)
     }
   }
   async function pdf(doc) {
@@ -392,7 +416,7 @@ const nativeExam=(()=>{
       const heading=latin && text.match(/^([【［\[（(]?)(Unit\s*\d+)([】］\]）)]?)$/i)
       const runs=heading?[[heading[1],font],[heading[2],latin],[heading[3],font]]:[[text,font]]
       const width=runs.reduce((sum,[s,f])=>sum+(s?f.widthOfTextAtSize(s,b.size):0),0)
-      const x=b.x+(b.center?Math.max(0,b.available-width)/2:0)
+      const x=b.x+Math.max(0,b.available-width)*(b.center ? .5 : b.right?1:0)
       page.pushOperators(PDFLib.pushGraphicsState(),PDFLib.concatTransformationMatrix(Math.min(1,b.available/(width||1)),0,0,1,x,0))
       let offset=0
       for(const [part,face] of runs) {
