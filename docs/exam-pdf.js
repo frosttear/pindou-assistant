@@ -146,7 +146,7 @@ const nativeExam=(()=>{
     }
     return regions({data,dims:[1,1,h,w]})
   }
-  async function recognize(canvas,progress,signal) {
+  async function recognize(canvas,progress,signal,flip) {
     const worker=new Worker(new URL('exam-infer.mjs',document.baseURI),{type:'module'})
     let failure,rejectPending
     worker.onerror=()=>{failure=new Error('识别组件启动失败');rejectPending?.(failure)}
@@ -177,7 +177,7 @@ const nativeExam=(()=>{
       await call({model:det,wasm},[det,wasm])
       const scale=Math.min(960/Math.min(canvas.width,canvas.height),1664/Math.max(canvas.width,canvas.height))
       const w=Math.max(32,Math.round(canvas.width*scale/32)*32),h=Math.max(32,Math.round(canvas.height*scale/32)*32)
-      const ctx=prepare(canvas,w,h)
+      let ctx=prepare(canvas,w,h)
       const boxes=await detect(ctx,run,progress)
       const dictionary=await load('ppocr_keys_v1.txt','字典')
       const chars=['',...new TextDecoder().decode(dictionary).trimEnd().split(/\r?\n/),' ']
@@ -186,14 +186,14 @@ const nativeExam=(()=>{
       await call({model:rec},[rec])
       const lines=[]
       const crop=surface(1,48)
-      async function read(box,alternate) {
+      async function read(box,alternate,inverted=false) {
         const {x,y,slope}=box
         const sw=Math.max(16,Math.min(1800,Math.round(box.w*(alternate?44:box.w>box.h*10?37:48)/box.h)))
         crop.canvas.width=sw
         crop.fillStyle='white';crop.fillRect(0,0,sw,48)
         crop.translate(sw/2,24)
         crop.scale(sw/box.w,48/box.h)
-        crop.rotate(-Math.atan(slope))
+        crop.rotate((inverted?Math.PI:0)-Math.atan(slope))
         if(alternate) crop.drawImage(canvas,-x,-y,w,h)
         else crop.drawImage(ctx.canvas,-x,-y)
         const {data,dims}=await run(crop,false)
@@ -209,9 +209,34 @@ const nativeExam=(()=>{
         conf/=text.length||1
         return {text,conf,scores}
       }
+      // Reuse detection and a small sample of readings to resolve 180°.
+      const samples=new Map()
+      if(flip) {
+        const candidates=boxes.filter(b=>b.w>=b.h*2 && b.h>=12)
+          .sort((a,b)=>b.w/b.h-a.w/a.h).slice(0,5)
+        let votes=0,margin=0
+        for(const box of candidates) {
+          progress('核对文字方向…')
+          const a=await read(box,false),b=await read(box,false,true)
+          samples.set(box,[a,b])
+          const score=r=>r.conf*Math.min(1,r.text.trim().length/4)
+          const diff=score(b)-score(a)
+          votes+=Math.sign(diff)
+          margin+=diff
+          if(samples.size>=3 && Math.abs(votes)>=3 && Math.abs(margin)>.8) break
+        }
+        if(signal.aborted) throw signal.reason
+        if(votes>=2 && margin>.25) {
+          flip()
+          ctx=prepare(canvas,w,h)
+          for(const box of boxes) {box.x=w-box.x;box.y=h-box.y}
+          boxes.sort((a,b)=>a.y-b.y || a.x-b.x)
+          for(const pair of samples.values()) pair.reverse()
+        }
+      }
       for(const [i,box] of boxes.entries()) {
         progress('识别文字 '+(i+1)+' / '+boxes.length)
-        const first=await read(box,false)
+        const first=samples.get(box)?.[0] || await read(box,false)
         if(first.text.trim() && first.conf>.36) lines.push({...box,...first})
       }
       const grid=wordGrid(lines,w,h,ctx)

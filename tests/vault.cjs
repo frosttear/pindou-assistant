@@ -13,6 +13,7 @@ const {chromium}=require('playwright')
     })
     const pass='test password for vault',secret='fake-key-for-vault-test'
     await page.goto(process.argv[2]||'http://127.0.0.1:8314/exam.html')
+    await page.locator('#moreTools summary').click()
     await page.click('#configureModel')
     await page.fill('#modelUrl','https://model.example/v1')
     await page.fill('#modelName','mock-id')
@@ -26,6 +27,7 @@ const {chromium}=require('playwright')
     assert.ok(stored.includes('exam.model.encrypted'))
     for(const s of [pass,secret,'model.example','mock-id']) assert.ok(!stored.includes(s))
     await page.reload()
+    await page.evaluate(()=>document.querySelector('#moreTools').open=true)
     await page.click('#configureModel')
     await page.fill('#unlockPassword','wrong-pass')
     await page.click('#unlockConfig')
@@ -55,6 +57,7 @@ const {chromium}=require('playwright')
       deepseek:'https://api.deepseek.com/chat/completions'
     }
     await page.reload()
+    await page.evaluate(()=>document.querySelector('#moreTools').open=true)
     for(const [id,url] of Object.entries(urls)) {
       await page.click('#configureModel')
       await page.selectOption('#modelProvider',id)
@@ -69,6 +72,7 @@ const {chromium}=require('playwright')
       await page.waitForSelector('#modelConfig',{state:'hidden'})
     }
     await page.reload()
+    await page.evaluate(()=>document.querySelector('#moreTools').open=true)
     await page.click('#configureModel')
     for(const [id,url] of Object.entries(urls)) {
       await page.selectOption('#modelProvider',id)

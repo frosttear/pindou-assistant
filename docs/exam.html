@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>试卷去手写 v15 · 豆格</title>
-<link rel="stylesheet" href="exam.css?v=15">
+<title>试卷去手写 v16 · 豆格</title>
+<link rel="stylesheet" href="exam.css?v=16">
 </head>
 <body>
 <header><nav>
 <a href="index.html"><svg viewBox="0 0 13 11" width="34"><path fill="#794cff" d="M2 0h3v1h1v1h1V1h1V0h3v1h1v1h1v3h-1v1h-1v1h-1v1H9v1H8v1H7v1H6v-1H5V9H4V8H3V7H2V6H1V5H0V2h1V1h1"/><path fill="white" d="M2 2h2v1H3v1H2z"/></svg>豆格</a>
-<h1>试卷去手写 <small>v15</small></h1><a class="back" href="index.html">拼豆图纸</a>
+<h1>试卷去手写 <small>v16</small></h1><a class="back" href="index.html">拼豆图纸</a>
 <button class="primary" id="save" data-i="download">排版 PDF</button>
 </nav></header>
 <main>
@@ -18,10 +18,14 @@
 <input type="file" hidden accept="image/jpeg,image/png,image/webp" id="file">
 <button id="drop"><span data-i="image-plus"></span><b id="name">点击上传或拖入试卷</b><small>JPG、PNG、WebP</small></button>
 <p role="status" id="status">当前为示例 · 图片仅在本机处理</p>
-<label class="partition"><input id="partition" type="checkbox" checked>自动分区</label>
-<button id="autoLayout">查看分区 · 校对电子版</button>
+<div class="workflow"><label class="partition"><input id="partition" type="checkbox" checked>自动分区</label>
+<button id="autoLayout">校对电子版</button></div>
 <p id="layoutStatus" role="status">上传后自动分析原图。首次加载约 37 MB 组件，后续优先使用本机缓存，照片仅在本机处理。</p>
-<div class="model-tools"><button id="configureModel">大模型校对 · 未开启</button><p role="status" id="modelStatus"></p></div>
+<p role="status" id="modelStatus"></p>
+<details id="moreTools">
+<summary>更多工具</summary>
+<div class="turns"><button id="turnLeft">↶ 左转 90°</button><button id="turnRight">↷ 右转 90°</button></div>
+<div class="model-tools"><button id="configureModel">大模型校对 · 未开启</button></div>
 <div class="shape-option">
 <label><input type="checkbox" id="shape">按字形识别黑笔（试用）</label>
 <div id="extraOptions" hidden>
@@ -55,6 +59,7 @@
 <label for="width">笔刷大小<output id="pixels"></output></label>
 <input type="range" id="width" min="3" max="80" value="22">
 </section>
+</details>
 </aside>
 <article>
 <div class="head"><h2 data-i="scan">试卷预览</h2>
@@ -64,9 +69,9 @@
 <div class="pane"><span>处理后</span><div class="scroll"><canvas id="result" aria-label="处理后试卷"></canvas></div></div>
 </div>
 <div class="bar">
-<div class="group" id="tools"><button>移动</button><button>橡皮擦</button><button>还原笔</button><button>补线</button><button>补框</button></div>
+<div id="manualBar" hidden><div class="group" id="tools"><button>移动</button><button>橡皮擦</button><button>还原笔</button><button>补线</button><button>补框</button></div>
 <button id="undo" data-i="rotate-ccw" disabled>撤销</button>
-<button id="clear" disabled>清空笔刷</button>
+<button id="clear" disabled>清空笔刷</button></div>
 <div class="zoom"><button id="minus" data-i="minus" aria-label="缩小"></button><button id="fit" title="适应页面">100%</button><button id="plus" data-i="plus" aria-label="放大"></button></div>
 </div>
 </article>
@@ -143,11 +148,11 @@
 <script src="stroke-model.js"></script>
 <script src="exam-fields.js?v=6"></script>
 <script src="handwriting.js?v=6"></script>
-<script src="exam-layout.js?v=10"></script>
+<script src="exam-layout.js?v=16"></script>
 <script src="exam-words.js?v=14"></script>
-<script src="exam-pdf.js?v=14"></script>
-<script src="exam.js?v=10"></script>
-<script src="exam-review.js?v=14"></script>
+<script src="exam-pdf.js?v=16"></script>
+<script src="exam.js?v=16"></script>
+<script src="exam-review.js?v=16"></script>
 <script src="exam-corrections.js?v=7"></script>
 <script src="exam-api.js?v=10"></script>
 </body></html>

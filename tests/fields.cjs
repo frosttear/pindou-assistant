@@ -7,6 +7,7 @@ const {pathToFileURL}=require('node:url')
     const page=await browser.newPage()
     page.on('pageerror',console.error)
     await page.goto(process.argv[2]||pathToFileURL(process.cwd()+'/docs/exam.html').href)
+    await page.locator('#moreTools summary').click()
     await page.evaluate(()=>{
       loadSheet(760,1050,c=>{
         c.fillStyle='#111'

@@ -8,6 +8,7 @@ const {pathToFileURL}=require('node:url')
     const errors=[]
     page.on('pageerror',e=>errors.push(e))
     await page.goto(pathToFileURL(process.cwd()+'/docs/exam.html').href)
+    await page.locator('#moreTools summary').click()
     const data=await page.evaluate(()=>{
       const c=document.createElement('canvas')
       c.width=760

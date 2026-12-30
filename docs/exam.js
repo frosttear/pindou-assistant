@@ -175,6 +175,74 @@ function loadSheet(w,h,draw) {
   setView(innerWidth<1050?1:2)
 }
 
+// Local projections still show text bands on a tilted page. Compare both
+// axes in square patches instead of relying on the camera aspect ratio.
+function sideways(img) {
+  const scale=Math.min(1,1080/Math.max(img.width,img.height))
+  const c=document.createElement('canvas')
+  c.width=Math.round(img.width*scale)
+  c.height=Math.round(img.height*scale)
+  const {width:w,height:h}=c
+  if(Math.min(w,h)<180) return false
+  const ctx=c.getContext('2d')
+  ctx.drawImage(img,0,0,w,h)
+  const data=ctx.getImageData(0,0,w,h).data
+  let score=0,count=0,totalInk=0
+  const size=96
+  for(let y=Math.floor(h%size/2);y+size<=h;y+=size) {
+    for(let x=Math.floor(w%size/2);x+size<=w;x+=size) {
+      let peak=0
+      for(let j=0;j<size;j+=4) for(let i=0;i<size;i+=4)
+        peak=Math.max(peak,data[4*((y+j)*w+x+i)+1])
+      const rows=new Uint8Array(size),cols=new Uint8Array(size)
+      let ink=0
+      for(let j=0;j<size;j++) for(let i=0;i<size;i++) {
+        if(peak-data[4*((y+j)*w+x+i)+1]<48) continue
+        rows[j]++;cols[i]++;ink++
+      }
+      if(ink<100 || ink>size*size*.35) continue
+      const variance=a=>a.reduce((sum,n)=>sum+(n-ink/size)**2,0)
+      const r=variance(rows),s=variance(cols)
+      totalInk+=ink
+      score+=(s-r)/(s+r||1)
+      count++
+    }
+  }
+  return count>=5 && totalInk>w*h*.009 && score/count>.16
+}
+let checkDirection=false
+function drawTurn(c,img,w,h,turn) {
+  c.save()
+  c.translate(c.canvas.width/2,c.canvas.height/2)
+  c.rotate(turn*Math.PI/2)
+  c.drawImage(img,-w/2,-h/2,w,h)
+  c.restore()
+}
+function rotateSheet(turn) {
+  const {width:w,height:h}=source
+  const snapshot=document.createElement('canvas')
+  snapshot.width=w;snapshot.height=h
+  snapshot.getContext('2d').drawImage(source,0,0)
+  const edits=strokes
+  loadSheet(turn===2?w:h,turn===2?h:w,c=>drawTurn(c,snapshot,w,h,turn))
+  snapshot.width=snapshot.height=0
+  for(const stroke of edits) stroke.points=stroke.points.map(([x,y])=>
+    turn===2?[w-x,h-y]:turn===1?[h-y,x]:[y,w-x])
+  strokes=edits
+  redraw()
+  $('status').textContent=(turn===2?'已自动转正':'已手动旋转')+' · '+source.width+' × '+source.height
+}
+function manualTurn(turn) {
+  if(draft && !confirm('旋转后将重新分区，替换当前文字校对结果。继续吗？')) return
+  checkDirection=false
+  resetLayout()
+  rotateSheet(turn)
+  if($('partition').checked) startLayout()
+  else layoutMessage('已旋转，排版 PDF 时可识别。')
+}
+$('turnLeft').onclick=()=>manualTurn(-1)
+$('turnRight').onclick=()=>manualTurn(1)
+
 let upload=0
 async function openFile(file) {
   if(!file) return
@@ -188,7 +256,10 @@ async function openFile(file) {
     if(id!==upload) return
     const scale=Math.min(1,4096/Math.max(img.width,img.height),Math.sqrt(12000000/(img.width*img.height)))
     const w=Math.max(1,Math.round(img.width*scale)),h=Math.max(1,Math.round(img.height*scale))
-    loadSheet(w,h,c=>c.drawImage(img,0,0,w,h))
+    const turn=sideways(img)
+    checkDirection=true
+    if(turn) loadSheet(h,w,c=>drawTurn(c,img,w,h,-1))
+    else loadSheet(w,h,c=>c.drawImage(img,0,0,w,h))
     fileName=file.name.replace(/\.[^.]+$/,'')
     $('name').textContent=file.name
     if($('partition').checked) startLayout()
@@ -196,7 +267,7 @@ async function openFile(file) {
       resetLayout()
       layoutMessage('自动分区已关闭。排版 PDF 时可手动启动。')
     }
-    $('status').textContent=(scale<1?'已缩小至 ':'')+w+' × '+h+' · 点击可换图'
+    $('status').textContent=(turn?'已自动旋转 · ':scale<1?'已缩小至 ':'')+source.width+' × '+source.height+' · 点击可换图'
   } catch {
     if(id===upload) $('status').textContent='无法读取图片，请换一张 JPG、PNG 或 WebP。'
   } finally { URL.revokeObjectURL(url) }
@@ -237,6 +308,11 @@ function setView(index) {
   panes.forEach((pane,i)=>pane.hidden=index!==2 && i!==index)
   if(index===0) setTool(0)
   resize(1)
+}
+$('moreTools').ontoggle=()=>{
+  const open=$('moreTools').open
+  $('manualBar').hidden=!open
+  if(!open) setTool(0)
 }
 function setTool(index) {
   if(index && view===0) setView(1)

@@ -3,9 +3,19 @@
 // Coordinates are always relative to the current scan, never to a template.
 function examLayout({lines,w,h,ctx},canvas) {
   const rows=[]
+  const section=l=>l.x-l.w/2<w*.32 &&
+    /^(?:[一二三四五六七八九十百]+[、.．]|\d{1,2}、)\s*(?:口算|笔算|竖式|递等式|脱式|计算|填空|判断|选择|解答|应用题|解决问题)/.test(l.text)
+  const equation=l=>/^\d+(?:[+＋×÷−-]\d+)+[=＝]/.test(l.text)
+  const drills=lines.filter(section).length>=2 && lines.filter(equation).length>=4
+  // The heading can share a baseline with the name field or with working
+  // from the preceding question. Keep its original box separate.
   for(const item of lines) {
+    if(section(item)) {
+      rows.push({y:item.y,items:[item],type:'大题'})
+      continue
+    }
     const row=rows.at(-1)
-    if(!row || Math.abs(item.y-row.y)>Math.min(16,item.h*.44)) rows.push({y:item.y,items:[item]})
+    if(!row || row.type==='大题' || Math.abs(item.y-row.y)>Math.min(16,item.h*.44)) rows.push({y:item.y,items:[item]})
     else row.items.push(item)
   }
   const data=ctx.getImageData(0,0,w,h).data
@@ -170,6 +180,26 @@ function examLayout({lines,w,h,ctx},canvas) {
     for(const item of row.items) if(item.x<x && item.x+item.w/2>x-r-3) {
       const left=item.x-item.w/2
       item.w=x-r-5-left;item.x=left+item.w/2
+    }
+  }
+  if(drills) {
+    let practice=false
+    for(const row of rows) {
+      if(row.type==='大题') practice=/口算|笔算|竖式/.test(row.text)
+      if(!practice || row.type) continue
+      const examples=row.items.filter(equation)
+      if(!examples.length) continue
+      row.type='算式'
+      row.items=row.items.filter(item=>!/^\d+$/.test(item.text))
+      for(const item of examples) {
+        const match=item.text.match(/^(.+?[=＝])([^=＝]*)$/)
+        // Keep merged expressions for manual review. A digit after a
+        // second operator can be the next printed question.
+        if(match && !/[+＋×÷−-]/.test(match[2])) {
+          item.text=match[1]
+          delete item.alternative
+        }
+      }
     }
   }
   const header=rows.find(r=>r.y<h*.32 && /姓名|学号|班级/.test(r.text))

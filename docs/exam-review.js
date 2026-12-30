@@ -41,7 +41,9 @@ async function startLayout(input=source) {
     if(Date.now()-changed>60000) {timedOut=true;controller.abort()}
   },1000)
   try {
-    const scan=await nativeExam.recognize(input,report,signal)
+    const auto=input===source && checkDirection
+    const scan=await nativeExam.recognize(input,report,signal,auto?()=>rotateSheet(2):null)
+    if(auto && !signal.aborted) checkDirection=false
     if(signal.aborted) throw signal.reason
     report('合并分区并保护印刷内容…')
     const next=scan.words || examLayout(scan,input)
@@ -190,7 +192,7 @@ function questionPrefix(text) {
   return {number,body:text.slice(match[0].length)}
 }
 function markerEditor(group,input,row,index) {
-  const heading=row.type==='单元' || row.type==='标题'
+  const heading=row.type==='单元' || row.type==='标题' || (row.type==='大题' && !questionPrefix(input.value).number)
   const panel=document.createElement('details'),summary=document.createElement('summary')
   panel.className='marker'
   panel.hidden=input.disabled
@@ -286,7 +288,7 @@ function renderParts() {
         if(!compareOriginal) refreshPaper()
       }
       group.append(bar,input)
-      if(item===row.items[0] && ['单元','标题','题干','补充'].includes(row.type)) {
+      if(item===row.items[0] && ['单元','标题','题干','补充','大题'].includes(row.type)) {
         markerEditor(group,input,row,index)
       }
       if(item.alternative) addReading(group,input,item)

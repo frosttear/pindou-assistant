@@ -14,6 +14,7 @@ const {chromium}=require('playwright')
       await route.fulfill({json:{choices:[{message:{content:JSON.stringify(edits)}}]}})
     })
     await page.goto(process.argv[2]||'http://127.0.0.1:8314/exam.html')
+    await page.locator('#moreTools summary').click()
     await page.evaluate(async before=>{
       nativeExam.recognize=async()=>({})
       nativeExam.fonts=async()=>{}
