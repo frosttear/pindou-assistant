@@ -26,7 +26,9 @@ const examLanguage=(()=>{
   }
   function detect(rows,w,h,dark) {
     let mode='',start=0
-    const language=rows.some(r=>/拼音|读音|多音字|注音/.test(r.text))
+    const hint=/拼音|读音|多音字|注音|音节|字音/
+    const marked=/[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]/
+    const language=rows.some(r=>hint.test(r.text) || r.items.filter(i=>marked.test(i.text)).length>=2)
     if(!language) return
     function valley(x,y,height,radius) {
       let best=x,score=Infinity
@@ -41,13 +43,17 @@ const examLanguage=(()=>{
       const {items,text}=row
       if(row.type) continue
       if(chapter.test(text)) {mode='';row.type='大题'}
-      if(/拼音|读音|多音字|注音/.test(text) && (chapter.test(text) || /看拼音|读拼音|选择正确的读音/.test(text))) {
+      if(hint.test(text) && (chapter.test(text) || /看拼音|读拼音|选择正确的读音/.test(text))) {
         mode=/拼音|注音/.test(text)?'write':'choose'
         row.type='大题'
         start=row.y
         continue
       }
       if(!index && row.width>w*.48 && items[0].h>h*.022 && han.test(text)) row.type='标题'
+      if(!mode && items.filter(i=>marked.test(i.text)).length>=2) {
+        mode=han.test(text)?'choose':'write'
+        start=row.y
+      }
       if(row.type || !mode || row.y-start>h*.44) continue
       if(mode==='write' && items.length>=2 && items.every(i=>letter.test(i.text) && !han.test(i.text))) {
         const next=rows[index+1],height=mathMedian(items.map(i=>i.h))
@@ -190,8 +196,10 @@ function clearPronunciationTick(canvas,source,x,y,w,h) {
   for(const ray of [a,b]) for(let j=0;j<ray.n+H*.18;j++) {
     const X=Math.round(u+ray.dx*j),Y=v-j-Math.round(H*.4)
     if(X<1 || X>=W-1 || Y<0 || Y>=H) continue
-    if(tone(X-2,v-j)<130 || tone(X+2,v-j)<130) continue
+    if(X<2 || X>=W-2 || tone(X-2,v-j)<145 || tone(X+2,v-j)<145) continue
+    if(tone(X,v-j)>165) continue
     for(let i=X-1;i<=X+1;i++) {
+      if(i!==X && tone(i,v-j)<tone(X,v-j)-15) continue
       const k=(Y*W+i)*4
       pixels[k]=pixels[k+1]=pixels[k+2]=255
     }

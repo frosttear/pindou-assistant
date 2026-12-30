@@ -8,7 +8,7 @@ const {chromium}=require('playwright')
     const files=[]
     await page.route(/\.(onnx|wasm|ttf|txt)$/,route=>{
       files.push(route.request().url().split('/').pop())
-      return files.length<=5?route.continue():route.abort()
+      return new Set(files).size===files.length?route.continue():route.abort()
     })
     await page.goto(process.argv[2]||'http://127.0.0.1:8314/exam.html')
     for(let i=0;i<2;i++) {
@@ -19,7 +19,8 @@ const {chromium}=require('playwright')
       }
       await page.evaluate(()=>startLayout())
       assert.ok(await page.evaluate(()=>draft?.rows.length>0))
-      assert.equal(files.length,5)
+      assert.ok(files.includes('print-style-v1.onnx'))
+      assert.equal(new Set(files).size,files.length)
     }
     console.log('Two OCR scans across page query changes, one request per binary',files)
   } finally {await browser.close()}

@@ -44,7 +44,6 @@ const examFormat=(()=>{
     if(!samples.length) return
     const height=median(samples.map(r=>r.ink.height)),weight=median(samples.map(r=>r.ink.weight))
     const contrast=median(samples.map(r=>r.ink.contrast))
-    const pronunciation=rows.some(r=>r.items.some(i=>i.phonetic))
     const left=r=>Math.min(...(r.bounds||r.items).map(i=>i.x-i.w/2))
     const right=r=>Math.max(...(r.bounds||r.items).map(i=>i.x+i.w/2))
     const l=Math.min(doc.w*.18,...samples.map(left)),r=Math.max(doc.w*.82,...samples.map(right))
@@ -67,9 +66,9 @@ const examFormat=(()=>{
         Math.min(heading?19:16,Math.max(10,Math.round(size*2)/2))
       row.autoBold=ink.weight>weight*1.22 || heading && ink.weight>=weight*.94
       row.autoFace=(ink.contrast>1.22 || contrast>1.18 && ink.contrast>1.01)?'serif':'sans'
-      if(pronunciation && !heading && contrast>1.06 && ink.contrast>1.02 && ink.straight>.28) row.autoFace='serif'
       if(row.type==='大题') {row.autoFace='sans';row.autoBold=true;row.autoSize=Math.max(13,base)}
       if(script.has(row)) {row.autoFace='kai';row.autoBold=false}
+      if(ink.face && (ink.face!=='kai' || ink.straight<.36) && (ink.face!=='serif' || ink.contrast>1.035)) row.autoFace=ink.face
       if(row.type==='标题') {
         const em=Array.from(row.items.map(i=>i.text).join('')).reduce((n,c)=>n+(/[\x00-\xff]/.test(c)?.55:1),0)
         const scale=row.sourceScale || (doc.w>doc.h?756:511)/doc.w

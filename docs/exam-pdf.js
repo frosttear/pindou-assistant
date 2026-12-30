@@ -257,7 +257,23 @@ const nativeExam=(()=>{
         line.text=trimmed
         delete line.scores
       }
-      return {w,h,ctx,...await readGrids(tables,lines,ctx,read,progress)}
+      const scan={w,h,ctx,...await readGrids(tables,lines,ctx,read,progress)}
+      const layout=examLayout(scan,canvas)
+      let loaded=false
+      try {
+        await examTypography.refine(layout,canvas,async(data,dims)=>{
+          if(!loaded) {
+            const model=await load('print-style-v1.onnx','字体与拼音模型')
+            await call({model},[model])
+            loaded=true
+          }
+          return (await call({data,dims},[data.buffer])).data
+        })
+      } catch(error) {
+        if(signal.aborted) throw error
+        console.warn('字体与拼音分析失败，保留基础识别结果',error)
+      }
+      return {...scan,layout}
     } finally {
       signal.removeEventListener('abort',abort)
       worker.terminate()
@@ -667,10 +683,44 @@ const nativeExam=(()=>{
       }
       y+=height/2+work(row,i)*unit
     }
-    return {pw,ph,blocks,lines,pictures,groups}
+    // Split at visual boundaries only. Source offsets stay valid for editing.
+    const decorated=[],checkSymbols=[]
+    for(const b of blocks) {
+      const {item,text,size,offset=0}=b
+      const styles=item.badges && !item.hideBadges && item.badgeLength===item.text.length?item.badges:[]
+      const ticks=new Set()
+      for(const m of text.matchAll(/[✓✔√]/g)) {
+        const j=m.index
+        if(m[0]!=='√' || /[“‘「"'（(]\s*$/.test(text.slice(0,j)) && /^\s*[”’」"'）)]/.test(text.slice(j+1))) ticks.add(j)
+      }
+      if(!styles.length && !ticks.size) {decorated.push(b);continue}
+      metrics.font=size+'px '+faceName(b.face)+', sans-serif'
+      const width=s=>metrics.measureText(printText(s)).width
+      const full=width(text)||1,scale=Math.min(1,b.available/full)
+      const left=b.x+Math.max(0,b.available-full)*(b.center ? .5 : b.right?1:0)
+      const at=j=>left+width(text.slice(0,j))*scale
+      for(let j=0;j<text.length;) {
+        const x=at(j)
+        if(ticks.has(j)) {
+          const w=at(j+1)-x
+          checkSymbols.push({item,index:offset+j,x:x+w/2,y:b.y,radius:Math.max(4,w/2)})
+          lines.push([x,b.y,x+w*.34,b.y+size*.32],[x+w*.34,b.y+size*.32,x+w,b.y-size*.42])
+          j++
+          continue
+        }
+        const badgeAt=k=>styles.find(s=>s.start<=offset+k && offset+k<s.end)
+        const badge=badgeAt(j)
+        let end=j+1
+        while(end<text.length && !ticks.has(end) && badgeAt(end)===badge) end++
+        decorated.push({...b,x,available:at(end)-x,center:!!badge,right:false,offset:offset+j,text:text.slice(j,end),
+          badge,size:badge?size*.88:size,bold:badge?false:b.bold})
+        j=end
+      }
+    }
+    return {pw,ph,blocks:decorated,lines,pictures,groups,checkSymbols}
   }
   function preview(doc,canvas) {
-    const {pw,ph,blocks,lines,pictures,groups}=typeset(doc)
+    const {pw,ph,blocks,lines,pictures,groups,checkSymbols}=typeset(doc)
     canvas.formats=new Map(groups.map(r=>[r.id,{autoSize:r.autoSize,autoIndent:r.numbering?null:r.autoIndent,autoAlign:r.autoAlign,autoBold:r.autoBold,autoFace:r.autoFace}]))
     if(!canvas.loadingFace) {
       const pending=pendingFaces(blocks)
@@ -684,7 +734,7 @@ const nativeExam=(()=>{
     }
     canvas.width=Math.round(pw*2);canvas.height=Math.round(ph*2)
     const c=canvas.getContext('2d')
-    canvas.symbols=[]
+    canvas.symbols=checkSymbols
     canvas.regions=[]
     c.scale(2,2)
     c.fillStyle='white';c.fillRect(0,0,pw,ph)
@@ -707,6 +757,13 @@ const nativeExam=(()=>{
         const radius=c.measureText(b.text[index]).width*scale/2
         canvas.symbols.push({item:b.item,index:index+(b.offset||0),x:left+c.measureText(printText(b.text.slice(0,index))).width*scale+radius,y:b.y,radius:Math.max(4,radius)})
       }
+      if(b.badge) {
+        c.fillStyle=b.badge.dark?'#555':'#eee'
+        c.fillRect(b.x,b.y-b.size*.61,b.available,b.size*1.22)
+        c.lineWidth=.45;c.strokeStyle='#666'
+        c.strokeRect(b.x,b.y-b.size*.61,b.available,b.size*1.22)
+        c.strokeStyle='#111'
+      }
       for(const edit of activeModelEdits(doc,b.item)) {
         const pos=Array.from(b.item.text).slice(0,edit.index).join('').length-(b.offset||0)
         if(pos<0 || !b.text.startsWith(edit.to,pos)) continue
@@ -719,7 +776,9 @@ const nativeExam=(()=>{
         c.lineWidth=b.size*.035
         c.strokeText(printText(b.text),left,b.y+b.size*.36,b.available)
       }
+      if(b.badge?.dark) c.fillStyle='white'
       c.fillText(printText(b.text),left,b.y+b.size*.36,b.available)
+      c.fillStyle='#111'
     }
   }
   async function pdf(doc,original=null) {
@@ -761,6 +820,8 @@ const nativeExam=(()=>{
     for(const [x,y,u,v] of lines) page.drawLine({start:{x,y:ph-y},end:{x:u,y:ph-v},thickness:.7})
     for(const b of blocks) {
       const text=printText(b.text).replace(/[\r\n\t]/g,' ')
+      if(b.badge) page.drawRectangle({x:b.x,y:ph-b.y-b.size*.61,width:b.available,height:b.size*1.22,
+        color:PDFLib.grayscale(b.badge.dark ? .33 : .93),borderColor:PDFLib.grayscale(.4),borderWidth:.45})
       // Keep Latin unit numbers copyable while using CJK glyphs for brackets.
       const heading=latin && text.match(/^([【［\[（(]?)(Unit\s*\d+)([】］\]）)]?)$/i)
       const candidate=embedded[b.face]
@@ -774,7 +835,7 @@ const nativeExam=(()=>{
       for(const [part,face] of runs) {
         if(!part) continue
         if(currentFont!==face) {page.setFont(face);currentFont=face}
-        page.drawText(part,{size:b.size,x:offset,y:ph-b.y-b.size*.36})
+        page.drawText(part,{color:PDFLib.grayscale(b.badge?.dark?1:0),size:b.size,x:offset,y:ph-b.y-b.size*.36})
         offset+=face.widthOfTextAtSize(part,b.size)
       }
       page.pushOperators(PDFLib.popGraphicsState())

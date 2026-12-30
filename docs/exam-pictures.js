@@ -13,7 +13,7 @@ function pictureCanvas(doc,box,max=2200) {
   c.height=Math.max(1,Math.round(h*scale))
   c.getContext('2d').drawImage(source,box.x*sx-w/2,box.y*sy-h/2,w,h,0,0,c.width,c.height)
   if(box.printInk) {
-    if(box.check) clearPronunciationTick(c,source,box.x*sx-w/2,box.y*sy-h/2,w,h)
+    if(box.check && !box.keepTick) clearPronunciationTick(c,source,box.x*sx-w/2,box.y*sy-h/2,w,h)
     const ctx=c.getContext('2d'),frame=ctx.getImageData(0,0,c.width,c.height),d=frame.data
     const levels=[]
     for(let k=1;k<d.length;k+=4) levels.push(d[k])

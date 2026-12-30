@@ -223,7 +223,7 @@ function examLayout({lines,w,h,ctx,grids=[]},canvas) {
   examLanguage.detect(rows,w,h,dark)
   examStructure.detect(rows,w,shortRules)
   separateBlanks(rows,w,h,data)
-  for(const row of rows) for(const item of row.items) delete item.positions
+  for(const row of rows) for(const item of row.items) examTypography.remember(item)
 
   // Faint or tilted rules may not survive thresholding. Two matching
   // rows with several aligned cell centers can still define the grid.

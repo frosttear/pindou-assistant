@@ -49,7 +49,7 @@ async function startLayout(input=source) {
     if(auto && !signal.aborted) checkDirection=false
     if(signal.aborted) throw signal.reason
     report('合并分区并保护印刷内容…')
-    const next=scan.words || examLayout(scan,input)
+    const next=scan.words || scan.layout || examLayout(scan,input)
     if(scanController!==controller) return
     if(!scan.words) detectPictures(next)
     else if(scan.ctx) examFormat.measure(next,scan.ctx.getImageData(0,0,next.w,next.h).data)
@@ -380,6 +380,18 @@ function renderParts() {
         input.className=''
         if(['print','compare'].includes(paperView)) refreshPaper()
       }
+      if(item.badges || item.phonetic?.check) {
+        const label=document.createElement('label'),toggle=document.createElement('input')
+        toggle.type='checkbox'
+        toggle.checked=item.badges?!item.hideBadges:!item.phonetic.keepTick
+        label.append(toggle,item.badges?'还原标签底纹和边框':'清理拼音上的手写对勾')
+        toggle.onchange=()=>{
+          if(item.badges) item.hideBadges=!toggle.checked
+          else item.phonetic.keepTick=!toggle.checked
+          refreshPaper()
+        }
+        group.append(label)
+      }
       if(item.phonetic) {
         const caption=document.createElement('label'),box=document.createElement('input')
         box.type='checkbox'
@@ -395,6 +407,17 @@ function renderParts() {
         }
         input.addEventListener('input',()=>{box.checked=!examLanguage.useClip(item)})
         group.append(caption)
+        if(item.phonetic.suggestion) {
+          const use=document.createElement('button')
+          use.type='button'
+          use.textContent='采用拼音候选 '+item.phonetic.suggestion
+          use.onclick=()=>{
+            input.value=item.phonetic.suggestion
+            item.asText=true
+            input.dispatchEvent(new Event('input',{bubbles:true}))
+          }
+          group.append(use)
+        }
       }
       group.append(bar,input)
       modelReview.highlight(item,input)
