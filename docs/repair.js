@@ -6,7 +6,7 @@ function setRepairSource(image){
  if(editor.open)editor.close()
  repairSource=image
  savedEdits=[]
- $('repair').lastChild.textContent='去水印'
+ $('photoTools').removeAttribute('data-edited')
 }
 function fillPatch({x,y,w,h,clear}){
  if(clear){brush.clearRect(x,y,w,h);return}
@@ -32,38 +32,73 @@ function fillPatch({x,y,w,h,clear}){
  }
  brush.putImageData(patch,x,y)
 }
+let tool=2,square=false
 function updateEditor(){
  $('undoRepair').disabled=!edits.length
  $('restoreRepair').disabled=!edits.length
- $('applyRepair').disabled=JSON.stringify(edits)===JSON.stringify(savedEdits)
- $('repairTip').textContent=edits.length?'已处理 '+edits.length+' 处，可继续框选或撤销。':'拖动框选水印，松手预览。可多次框选，尽量避开主体。'
+ $('applyRepair').disabled=edits.length===savedEdits.length&&edits.every((op,i)=>op===savedEdits[i])
+ $('repairTip').textContent=tool===1?'拖动选择要保留的区域，松手预览。可撤销后重选。':tool===0?'检查处理效果，误删时可撤销或切换到手动修复。':'拖动框选水印，松手预览。可多次框选，尽量避开主体。'
+ $('repairArea').style.width='min(100%, '+(52*surface.width/surface.height)+'dvh)'
 }
-function replay(){
- brush.clearRect(0,0,surface.width,surface.height)
- brush.drawImage(repairSource,0,0,surface.width,surface.height)
- edits.forEach(fillPatch)
+function perform(op){
+ if(op.crop){
+  const data=brush.getImageData(op.x,op.y,op.w,op.h)
+  surface.width=op.w;surface.height=op.h
+  brush.putImageData(data,0,0)
+ }else if(op.marks)op.marks.forEach(mark=>repairStrokes(brush,mark))
+ else fillPatch(op)
+}
+function commitEdit(op){
+ edits.push(op)
+ perform(op)
  updateEditor()
 }
-function cancelSelection(){anchor=null;box.hidden=true}
-editor.onclose=()=>{cancelSelection();surface.width=surface.height=1}
-$('repair').onclick=()=>{
- if(repairSource===demo){
-  const picker=$('file').cloneNode()
-  picker.removeAttribute('id')
-  picker.onchange=async()=>{if(await upload(picker.files[0]))openEditor()}
-  picker.click()
-  return
- }
- openEditor()
-}
-function openEditor(){
+function replay(){
  const ratio=Math.min(1,4096/Math.max(repairSource.width,repairSource.height))
  surface.width=Math.max(1,Math.round(repairSource.width*ratio))
  surface.height=Math.max(1,Math.round(repairSource.height*ratio))
- $('repairArea').style.width='min(100%, '+(52*surface.width/surface.height)+'dvh)'
+ brush.drawImage(repairSource,0,0,surface.width,surface.height)
+ edits.forEach(perform)
+ updateEditor()
+}
+function chooseTool(i){
+ tool=i
+ select('editTools',i)
+ $('methods').hidden=i!==2
+ $('cropOptions').hidden=i!==1
+ $('repairTitle').textContent=['自动去水印','裁剪图片','手动修复'][i]
+ surface.style.cursor=i===0?'default':'crosshair'
+ updateEditor()
+ if(i!==0)return
+ const marks=detectMarks(surface)
+ if(marks.length)commitEdit({marks})
+ $('repairTip').textContent=marks.length?'已自动填补 '+marks.length+' 处疑似文字水印，请检查后应用，误删可撤销。':'未发现明显的边缘文字水印。可手动修复或裁剪。'
+}
+choices('editTools',chooseTool)
+choices('cropOptions',i=>{
+ square=i!==0
+ if(i!==2)return
+ select('cropOptions',1)
+ const w=Math.min(surface.width,surface.height)
+ if(surface.width===surface.height){$('repairTip').textContent='当前图片已是正方形，可拖动裁剪。';return}
+ commitEdit({x:Math.floor((surface.width-w)/2),y:Math.floor((surface.height-w)/2),w,h:w,crop:true})
+})
+function cancelSelection(){anchor=null;box.hidden=true}
+editor.onclose=()=>{if(!editor.open){cancelSelection();edits=[];surface.width=surface.height=1}}
+for(const [i,id] of ['autoRepair','crop','repair'].entries()){
+ $(id).onclick=()=>{
+  if(repairSource!==demo)return openEditor(i)
+  const picker=$('file').cloneNode()
+  picker.removeAttribute('id')
+  picker.onchange=async()=>{if(await upload(picker.files[0]))openEditor(i)}
+  picker.click()
+ }
+}
+function openEditor(i){
  edits=savedEdits.slice()
  replay()
  editor.showModal()
+ chooseTool(i)
 }
 choices('methods',i=>{erase=i===1})
 function point(e){
@@ -73,10 +108,14 @@ function point(e){
 }
 function bounds(e){
  const [u,v]=point(e),x=Math.floor(Math.min(anchor.x,u)),y=Math.floor(Math.min(anchor.y,v))
- return {x,y,w:Math.ceil(Math.max(anchor.x,u))-x,h:Math.ceil(Math.max(anchor.y,v))-y,clear:erase}
+ if(tool===1&&square){
+  const side=Math.min(Math.abs(u-anchor.x),Math.abs(v-anchor.y))
+  return {x:Math.floor(u<anchor.x?anchor.x-side:anchor.x),y:Math.floor(v<anchor.y?anchor.y-side:anchor.y),w:Math.floor(side),h:Math.floor(side),crop:true}
+ }
+ return {x,y,crop:tool===1,w:Math.ceil(Math.max(anchor.x,u))-x,h:Math.ceil(Math.max(anchor.y,v))-y,clear:erase}
 }
 surface.onpointerdown=e=>{
- if(anchor||e.button!==0)return
+ if(tool===0||anchor||e.button!==0)return
  const [x,y]=point(e)
  anchor={x,y,id:e.pointerId}
  surface.setPointerCapture(e.pointerId)
@@ -94,12 +133,10 @@ surface.onpointerup=e=>{
  cancelSelection()
  if(!rect.w||!rect.h||rect.w*rect.h<2)return
  if(rect.w===surface.width&&rect.h===surface.height){
-  $('repairTip').textContent='请只框选水印，保留周围的图像。'
+  $('repairTip').textContent=tool===1?'已选中整张图片，请缩小范围。':'请只框选水印，保留周围的图像。'
   return
  }
- edits.push(rect)
- fillPatch(rect)
- updateEditor()
+ commitEdit(rect)
 }
 $('undoRepair').onclick=()=>{edits.pop();replay()}
 $('restoreRepair').onclick=()=>{edits=[];replay()}
@@ -110,8 +147,9 @@ $('applyRepair').onclick=()=>{
   src=makeCanvas(surface.width,surface.height)
   src.getContext('2d').drawImage(surface,0,0)
  }else src=repairSource
- $('repair').lastChild.textContent=savedEdits.length?'去水印 · 已处理 '+savedEdits.length+' 处':'去水印'
+ $('photoTools').toggleAttribute('data-edited',!!savedEdits.length)
  editor.close()
  if(smartEnabled())autoSize()
+ else if(locked&&!squareBoard)fit(Math.max(W,H))
  changeSize()
 }

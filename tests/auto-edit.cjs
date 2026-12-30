@@ -1,0 +1,53 @@
+const {chromium}=require('playwright');
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROME_BIN})
+ const p=await browser.newPage({viewport:{width:1360,height:900}})
+ p.on('pageerror',console.error)
+ const assert=require('node:assert/strict')
+ await p.goto(process.argv[2]||'file://'+process.cwd()+'/docs/index.html')
+ p.setDefaultTimeout(5000)
+ await p.setViewportSize({width:390,height:844})
+ const data=await p.evaluate(()=>{
+  const img=makeCanvas(640,360),a=img.getContext('2d')
+  a.fillStyle='#3876cc';a.fillRect(0,0,640,360)
+  if(detectMarks(img).length)throw Error('False positive on flat image')
+  a.fillStyle='#ffffff88';a.font='bold 25px Arial'
+  a.fillText('Watermark',470,335)
+  return img.toDataURL().split(',')[1]
+ })
+ await p.setInputFiles('#file',{name:'example.png',mimeType:'image/png',buffer:Buffer.from(data,'base64')})
+ await p.waitForFunction(()=>$('filename').textContent==='example.png')
+ await p.click('#autoRepair')
+ const contrast=()=>p.evaluate(()=>{
+  const data=brush.getImageData(450,300,190,60).data
+  let sum=0
+  for(let i=0;i<data.length;i+=4)sum+=Math.abs(data[i]-56)
+  return sum
+ })
+ const after=await contrast()
+ assert.ok(await p.isEnabled('#applyRepair'))
+ await p.click('#undoRepair')
+ const before=await contrast()
+ console.log({before,after})
+ assert.ok(before>0&&after<before*.1)
+ await p.click('#editTools button:first-child')
+ await p.click('#applyRepair')
+ await p.click('#crop')
+ await p.getByText('居中裁方',{exact:true}).click()
+ assert.deepEqual(await p.evaluate(()=>[surface.width,surface.height]),[360,360])
+ await p.click('#undoRepair')
+ await p.getByText('自由裁剪',{exact:true}).click()
+ const rect=await p.locator('#repairCanvas').boundingBox()
+ await p.mouse.move(rect.x+rect.width*.1,rect.y+rect.height*.2)
+ await p.mouse.down()
+ await p.mouse.move(rect.x+rect.width*.6,rect.y+rect.height*.9)
+ await p.mouse.up()
+ await p.click('#applyRepair')
+ assert.ok(await p.evaluate(()=>Math.abs(src.width-320)<=2&&Math.abs(src.height-252)<=2))
+ await p.click('#crop')
+ await p.click('#restoreRepair')
+ await p.click('#applyRepair')
+ assert.deepEqual(await p.evaluate(()=>[src.width,src.height]),[640,360])
+ console.log('Auto cleanup, square and free crops, undo, apply and restore passed')
+ await browser.close()
+})().catch(e=>{console.error(e);process.exit(1)})

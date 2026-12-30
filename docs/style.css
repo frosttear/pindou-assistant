@@ -69,3 +69,12 @@ section{margin-top:23px}section+section{border-top:1px solid var(--line);padding
 #repairActions button{padding:9px 4px}
 #repairActions #applyRepair{margin-left:auto;padding:10px 14px;background:var(--v);color:white}
 @media(max-width:760px){#repair{margin:0}#editor{padding:14px}#repairActions{gap:6px}}
+#photoTools{display:flex;gap:6px;width:100%;margin-top:12px}
+#photoTools button{background:#f4f0ff;color:var(--v);padding:9px 6px;flex:1 0 auto;width:auto;margin:0;font-size:14px}
+#editor .choices button{white-space:nowrap;font-size:14px;flex:1 0 auto}
+#editor .choices{gap:5px}
+#editor #editTools{margin-top:15px}
+#editor #cropOptions,#editor #methods{margin-top:8px}
+#repairArea{overflow:hidden}
+#selection{box-shadow:0 0 0 1px white,0 0 0 4096px #18122566}
+@media(max-width:760px){#photoTools{margin-top:0}#editor .choices button{font-size:13px;padding:0 5px}}

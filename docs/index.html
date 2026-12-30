@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>豆格 · 拼豆图纸生成器</title><link rel="stylesheet" href="style.css?v=repair1">
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>豆格 · 拼豆图纸生成器</title><link rel="stylesheet" href="style.css?v=autoedit2">
 <style>@media(max-width:490px){#help{font-size:0;gap:0;padding:4px}nav{justify-content:space-between}#save{padding:8px}nav strong{gap:4px}}</style><style>.exam-link{margin-left:auto;color:#7044dc;text-decoration:none;font-size:14px;font-weight:600}nav .exam-link+*{margin-left:0!important}
 @media(max-width:540px){header nav{gap:6px;flex-wrap:wrap;height:auto;min-height:66px;padding:8px 0}nav a,nav .exam-link{font-size:12px!important}nav strong{font-size:19px;gap:3px}nav strong svg{width:26px}nav #help{font-size:0;gap:0;padding:3px}nav #save{padding:8px;font-size:12px}}</style><header><nav><strong><svg viewBox="0 0 13 11" width="39"><path fill="#794cff" d="M2 0h3v1h1v1h1V1h1V0h3v1h1v1h1v3h-1v1h-1v1h-1v1H9v1H8v1H7v1H6v-1H5V9H4V8H3V7H2V6H1V5H0V2h1V1h1"/><path fill="white" d="M2 2h2v1H3v1H2z"/></svg>豆格</strong><span class="sub">拼豆图纸生成器</span><a class="exam-link" href="exam.html">试卷去手写</a><a href="downloads.html" style="margin-left:auto;color:#7044dc;text-decoration:none;font-size:14px;font-weight:600">豆好拼下载</a><button style="margin-left:0" id="help" aria-label="使用指南" data-i="book-open">使用指南</button><button id="save" data-i="download">导出图纸</button></nav></header>
 <main>
@@ -6,7 +6,7 @@
 <div class="row"><h2 data-i="sliders-horizontal">参数设置</h2><button id="reset" data-i="rotate-ccw">重置</button></div>
 <input type="file" accept="image/png,image/jpeg,image/webp" hidden id="file">
 <button id="drop"><span data-i="image-plus" id="upicon"></span><b id="filename">点击上传或拖拽图片</b><small>支持 JPG、PNG、WebP</small></button>
-<button id="repair" data-i="image">去水印</button>
+<div id="photoTools"><button id="autoRepair">自动去水印</button><button id="crop">裁剪</button><button id="repair">手动修复</button></div>
 <section><div class="row"><h3>图纸尺寸 <small>（颗）</small></h3><button id="smart" aria-pressed="true">智能尺寸</button></div>
 <div id="presets" class="choices"><button>24</button><button class="active">32</button><button>48</button><button>104</button><button>自定义</button></div>
 <div class="row dims"><label>宽<input type="number" id="w" min="1" max="160" value="32"></label><button title="锁定宽高比" id="lock" data-i="lock-keyhole"></button><label>高<input type="number" id="h" min="1" max="160" value="32"></label></div></section>
@@ -27,14 +27,16 @@
 <div class="palette"><div class="row"><h2 data-i="palette">用色清单</h2><small id="count"></small></div><div id="list"></div></div></article></main>
 <dialog><div class="row"><h2>使用指南</h2><button data-i="x" title="关闭" id="close"></button></div>
 <p>1. 点击上传或拖入图片。图片仅在本机处理，透明处留空，白色会计入用豆量。</p>
-<p>去水印时，请框选有权编辑的图片区域。填补会根据周围像素估算颜色，无法找回被遮挡的细节。擦成透明会留空。超过 4096 像素的长边将缩至 4096 像素。应用会重新生成图纸并重置分区进度。</p><p>2. 智能尺寸会根据图片细节和预计用豆量自动选尺寸，最长边不超过 104 颗。手动选尺寸后关闭，点击「智能尺寸」可恢复。</p><p>24、32、48 指长边颗数。104 固定为 104 × 104 颗，图片等比居中，留空处不计豆。也可选择自定义，或输入 1–160 颗的宽高。点击锁可解除比例限制，此时图片会拉伸至指定尺寸。</p>
+<p>自动去水印会尝试识别图片边缘的文字，可能误识别正常文字。请先检查预览，必要时撤销。裁剪支持自由比例和正方形。填补会根据周围像素估算颜色，无法找回被遮挡的细节。擦成透明会留空。超过 4096 像素的长边将缩至 4096 像素。应用会重新生成图纸并重置分区进度。</p><p>2. 智能尺寸会根据图片细节和预计用豆量自动选尺寸，最长边不超过 104 颗。手动选尺寸后关闭，点击「智能尺寸」可恢复。</p><p>24、32、48 指长边颗数。104 固定为 104 × 104 颗，图片等比居中，留空处不计豆。也可选择自定义，或输入 1–160 颗的宽高。点击锁可解除比例限制，此时图片会拉伸至指定尺寸。</p>
 <p>3. 颜色上限默认随图纸尺寸调整。手动拖动滑块后锁定上限，点击「随尺寸调整」恢复自动。选择豆子规格可估算整张图纸的尺寸，包含空白边缘。</p>
 <p>4. 成品按图纸色号连续显示方块。104 × 104 可点选分区查看和标记完成，进度仅在本页保留，重新生成图纸会清空。去白点按邻域亮度和颜色替换孤立亮点，默认开启。加强模式还会合并浅色碎块，减少斑驳，可能影响眼睛高光等细节。关闭去白点即可还原。初配色数是限色、去噪前匹配到的不同色号数。</p><p>拖动熨烫滑块查看孔洞和间隙的变化。百分比仅表示模拟程度，不对应温度或时间，也不改变导出的图纸。</p><p>5. 切换到图纸查看编号，放大后可拖动。默认导出高清加框 PNG，方便导入豆好拼。需要打印或备豆时，在「导出格式」里选择「坐标与用色清单」。MARD 模式显示色卡编号，原图提色模式使用临时编号。</p><p>色卡来自 <a href="https://github.com/HansBug/pindou-color-data/tree/178dafbc9e77d3de556550dbd058270200129186/mard-221-github" target="_blank" rel="noopener">HansBug 社区整理版</a>，颜色以实物为准。</p></dialog>
 <dialog id="editor" aria-labelledby="repairTitle">
 <div class="row"><h2 id="repairTitle">去水印</h2><button id="cancelRepair" data-i="x" aria-label="取消"></button></div>
+<div class="choices" id="editTools"><button>自动去水印</button><button>裁剪</button><button>手动修复</button></div>
+<div class="choices" id="cropOptions" hidden><button class="active">自由裁剪</button><button>正方形</button><button>居中裁方</button></div>
 <div class="choices" id="methods"><button class="active" aria-pressed="true">周围颜色填补</button><button aria-pressed="false">擦成透明</button></div>
 <p id="repairTip" role="status">拖动框选水印，松手预览。可多次框选，尽量避开主体。</p>
 <div id="repairArea"><canvas id="repairCanvas" aria-label="拖动框选水印"></canvas><div id="selection" hidden></div></div>
 <div id="repairActions"><button id="undoRepair">撤销</button><button id="restoreRepair">恢复原图</button><button id="applyRepair">应用到图纸</button></div>
 </dialog>
-<script src="icons.js"></script><script src="mard.js?v=repair1"></script><script src="sizing.js"></script><script src="app.js?v=repair1"></script><script src="repair.js?v=1"></script></html>
+<script src="icons.js"></script><script src="mard.js?v=autoedit2"></script><script src="sizing.js"></script><script src="app.js?v=autoedit2"></script><script src="watermark.js?v=2"></script><script src="repair.js?v=autoedit2"></script></html>
