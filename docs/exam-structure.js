@@ -217,6 +217,70 @@ const examStructure=(()=>{
     if(row.type==='题干' && /^[（(]\d+[）)]/.test(row.items[0].text)) return '小题段落'
     return row.type
   }
+  // Measure a local grid from neighbouring rows. Unequal word lengths
+  // reveal whether the source aligned leading edges or centred each item.
+  function guideUnits(rows,doc,width,X) {
+    const eligible=r=>r && r.columns>1 && r.slots && !r.grid && !r.pair && !r.clip && !r.grids &&
+      !r.align && !r.choiceBoxes && r.type!=='表格' && r.type!=='示意图' &&
+      r.items.every(b=>!b.manual && !b.estimated && b.w>0 && b.h>0 && Number.isFinite(b.x))
+    for(let i=0;i<rows.length;i++) {
+      const first=rows[i]
+      if(!eligible(first)) continue
+      const n=first.columns,pitch=doc.w/n
+      const cols=Array.from({length:n},()=>[])
+      const group=[]
+      for(let j=i;j<rows.length;j++) {
+        const r=rows[j]
+        if(!eligible(r) || r.columns!==n || r.type!==first.type || !!r.answers!==!!first.answers ||
+          (j>i && (r.y<=rows[j-1].y || r.y-rows[j-1].y>doc.h*.09))) break
+        if(r.items.some((b,k)=>{
+          const prev=cols[r.slots[k]][0]
+          return prev && Math.min(Math.abs(prev.x-b.x),Math.abs(left(prev)-left(b)))>pitch*.22
+        })) break
+        r.items.forEach((b,k)=>cols[r.slots[k]].push(b))
+        group.push(r)
+      }
+      i+=group.length-1
+      if(cols.some(c=>!c.length)) continue
+      function fit(edge) {
+        const anchors=cols.map(c=>median(c.map(edge)))
+        const deviations=cols.flatMap((c,k)=>c.map(b=>Math.abs(edge(b)-anchors[k])))
+        return {anchors,error:deviations.reduce((a,b)=>a+b,0)/deviations.length}
+      }
+      const start=fit(left),middle=fit(b=>b.x)
+      const centered=!!first.answers || (first.type!=='填空' && middle.error+pitch*.012<start.error)
+      const xs=(centered?middle:start).anchors.map(X)
+      const gaps=xs.slice(1).map((x,k)=>x-xs[k])
+      if(gaps.some(d=>d<width/n*.48)) continue
+      // Average small scan jitter, retaining deliberately uneven gutters.
+      const step=(xs.at(-1)-xs[0])/(n-1)
+      if(xs.every((x,k)=>Math.abs(x-xs[0]-step*k)<step*.045))
+        xs.forEach((_,k)=>xs[k]=xs[0]+k*step)
+      const cells=xs.map((x,k)=>{
+        if(!centered) return [x,(xs[k+1]??width)-x]
+        const span=Math.min(k?x-xs[k-1]:2*x,k<n-1?xs[k+1]-x:2*(width-x))
+        return [x-span/2,span]
+      })
+      if(cells.some(([,span])=>span<Math.max(24,width/n*.42))) continue
+      // A short final line may have lost an interior column. Inherit
+      // positions only if every remaining box matches a distinct anchor.
+      const tail=rows[i+1]
+      if(eligible(tail) && tail.type===first.type && tail.columns<n && tail.items.length>=2 &&
+        !!tail.answers===!!first.answers && tail.y>rows[i].y && tail.y-rows[i].y<doc.h*.09) {
+        const anchors=centered?middle.anchors:start.anchors
+        const slots=tail.items.map(b=>anchors.findIndex(x=>Math.abs(x-(centered?b.x:left(b)))<pitch*.12))
+        if(slots.every((slot,k)=>slot>=0 && (!k || slot>slots[k-1]))) {
+          tail.unitSlots=slots
+          group.push(tail)
+          i++
+        }
+      }
+      for(const r of group) {
+        r.unitCells=cells
+        r.unitCentered=centered
+      }
+    }
+  }
   // Attach guides to temporary print groups only. Never move the original
   // boxes used by the correction, region selection or handwriting tools.
   function guides(rows,doc,width) {
@@ -229,6 +293,7 @@ const examStructure=(()=>{
     const x0=Math.min(w*.16,...boxes.map(left)),x1=Math.max(w*.84,...boxes.map(right))
     const scale=width/(x1-x0)
     const X=x=>clamp((x-x0)*scale,0,width)
+    guideUnits(rows,doc,width,X)
     const bodySize=body.length>=5?clamp(median(boxes.map(i=>i.h))*scale*.82,11.8,14.5):11.8
     for(const r of rows) {
       if(r.grids && !r.align) {

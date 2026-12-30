@@ -636,19 +636,31 @@ const nativeExam=(()=>{
       const height=rowHeights[i]*unit
       y+=starts[i]?gap:spacing[i]*unit
       y+=height/2
+      // Both lanes use the same column centre. Manual indents and offsets
+      // remain independent and are applied after the automatic fit.
+      function cellAt(index,span) {
+        const slot=row.unitSlots?.[index]??row.slots?.[index]??index
+        const cell=row.unitCells?.[slot]
+        if(cell) return [cell[0]*span/pageWidth,cell[1]*span/pageWidth]
+        const pitch=span/(row.columns||items.length)
+        if(row.stops) return [row.stops[slot]*span/pageWidth,(row.stops[slot+1]-row.stops[slot])*span/pageWidth]
+        return [slot*pitch,pitch]
+      }
       if(row.answers || kind==='拼音选择') {
-        const mid=y,cell=width/row.columns,write=row.answers
+        const mid=y,write=row.answers
         const [answerPad,answerWidth]=write?inset(write,pageWidth):[0,0]
-        const answerCell=answerWidth/row.columns
+        const center=row.unitCentered??true
         for(const [j,item] of items.entries()) {
-          const x=margin+cell*row.slots[j]+3
+          const [offset,cell]=cellAt(j,width)
+          const x=margin+offset+3
           y=mid-(write?height*.24:0)
-          if(examLanguage.useClip(item)) pronunciation(item,x,cell-6,row.size||12,true)
-          else block(item,x,cell-6,12,true)
+          if(examLanguage.useClip(item)) pronunciation(item,x,cell-6,row.size||12,center)
+          else block(item,x,cell-6,12,center)
           if(write) {
             current=write
             y=mid+height*.24
-            const start=pageMargin+answerPad+answerCell*row.slots[j]+3
+            const [offset,answerCell]=cellAt(j,answerWidth)
+            const start=pageMargin+answerPad+offset+3
             for(const [side,char] of ['（','）'].entries()) {
               block(item,start+side*(answerCell-21),15,12,true)
               Object.assign(blocks.at(-1),{text:char,answerSide:side})
@@ -658,9 +670,9 @@ const nativeExam=(()=>{
         }
         y=mid
       } else if(kind==='填空') {
-        const cell=width/row.columns
         for(const [j,item] of items.entries()) {
-          const x=margin+cell*row.slots[j],space=Math.min(cell*.54,Math.max(19,item.text.length*12*unit))
+          const [offset,cell]=cellAt(j,width)
+          const x=margin+offset,space=Math.min(cell*.54,Math.max(19,item.text.length*12*unit))
           block(item,x,space,12)
           underline(item,x+space+4,x+cell-12,row.size||13)
         }
@@ -756,13 +768,11 @@ const nativeExam=(()=>{
           if(j<items.length) block(items[j],x+4,cell-8,10.5,true)
         }
       } else if(kind==='算式' || kind==='并列题' || kind==='选项' || row.grid) {
-        const pitch=width/(row.columns || items.length)
         items.forEach((item,j)=>{
-          const slot=row.slots?.[j]??j
-          const x=margin+(row.stops?row.stops[slot]*width/pageWidth:slot*pitch)
-          const cell=row.stops?(row.stops[slot+1]-row.stops[slot])*width/pageWidth:pitch
-          if(examLanguage.useClip(item)) pronunciation(item,x+4,Math.max(1,cell-10),row.size||12,false)
-          else if(row.columns || row.stops) block(item,x+4,Math.max(1,cell*(row.choiceBoxes ? .68 : 1)-10),kind==='标题'?17:12)
+          const [offset,cell]=cellAt(j,width)
+          const x=margin+offset
+          if(examLanguage.useClip(item)) pronunciation(item,x+4,Math.max(1,cell-8),row.size||12,row.unitCentered??false)
+          else if(row.columns || row.stops) block(item,x+4,Math.max(1,cell*(row.choiceBoxes ? .68 : 1)-(row.unitCentered?8:10)),kind==='标题'?17:12,row.unitCentered)
           else block(item,x+cell*.12,cell*.68,12)
           if(row.choiceBoxes) {
             const cx=x+cell*.84+dx(item),r=5.3*unit
