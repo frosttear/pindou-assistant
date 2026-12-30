@@ -46,12 +46,136 @@ function ruledGrids(ctx,w,h) {
   return grids
 }
 
+// Measure only the interior of a cell. Keep these pixels local to the scan,
+// never in the saved draft. Column runs split isolated digits from units.
+function cellInk(ctx,x,y,w,h) {
+  const pixels=ctx.getImageData(x,y,w,h).data
+  const runs=[]
+  let count=0
+  for(let i=0;i<w;i++) {
+    let top=h,bottom=-1
+    for(let j=0;j<h;j++) if(pixels[4*(j*w+i)]<142) {
+      top=Math.min(top,j)
+      bottom=j
+      count++
+    }
+    if(bottom<0) continue
+    let run=runs.at(-1)
+    if(!run || run.right<i-1) {
+      run={left:i,top,bottom}
+      runs.push(run)
+    }
+    run.right=i
+    run.top=Math.min(run.top,top)
+    run.bottom=Math.max(run.bottom,bottom)
+    run.height=run.bottom-run.top+1
+  }
+  function shape(run) {
+    const mask=new Float32Array(16*24)
+    const width=run.right-run.left+1
+    for(let j=0;j<run.height;j++) for(let i=0;i<width;i++) {
+      if(pixels[((j+run.top)*w+i+run.left)*4]>=142) continue
+      const x0=i*16/width,x1=(i+1)*16/width,y0=j*24/run.height,y1=(j+1)*24/run.height
+      for(let v=Math.floor(y0);v<y1;v++) for(let u=Math.floor(x0);u<x1;u++) {
+        mask[v*16+u]+=(Math.min(u+1,x1)-Math.max(u,x0))*(Math.min(v+1,y1)-Math.max(v,y0))
+      }
+    }
+    return mask
+  }
+  function crop() {
+    const l=runs[0].left,r=runs.at(-1).right
+    const t=Math.min(...runs.map(a=>a.top)),b=Math.max(...runs.map(a=>a.bottom))
+    const pad=Math.max(2,Math.round((b-t+1)*.08))
+    return {x:x+(l+r+1)/2,y:y+(t+b+1)/2,w:Math.min(w,r-l+1+2*pad),h:Math.min(h,b-t+1+2*pad),slope:0}
+  }
+  return {count,runs,shape,crop}
+}
+
+// Known print shapes veto removal. Compare normalized coverage rather
+// than raw pixel distances so larger typesetting remains protected.
+function gridPrintShapes() {
+  const fonts=['sans-serif','serif','monospace','"Noto Sans CJK SC"','"Noto Serif CJK SC"']
+  const samples=new Map()
+  const c=document.createElement('canvas')
+  c.width=c.height=64
+  const pen=c.getContext('2d',{willReadFrequently:true})
+  return digit=>{
+    if(!samples.has(digit)) {
+      const shapes=[]
+      for(const family of fonts) for(const weight of [400,700,'italic 400','italic 700']) {
+        pen.fillStyle='white';pen.fillRect(0,0,64,64)
+        pen.font=weight+' 48px '+family
+        pen.fillStyle='black';pen.fillText(digit,8,51)
+        const ink=cellInk(pen,0,0,64,64)
+        shapes.push(ink.runs.length===1?ink.shape(ink.runs[0]):null)
+      }
+      samples.set(digit,shapes)
+    }
+    return samples.get(digit)
+  }
+}
+function gridSimilarity(a,b) {
+  let overlap=0,total=0
+  for(let i=0;i<a.length;i++) {
+    overlap+=a[i]*b[i]
+    total+=a[i]*a[i]+b[i]*b[i]
+  }
+  return 2*overlap/(total||1)
+}
+
+function gridNumber(item,ink,row,col) {
+  const text=item.text.normalize('NFKC')
+  const digits=text.match(/^[0-9]+/)?.[0]
+  if(!digits || ink.runs.length!==Array.from(text).length) return
+  const runs=ink.runs.slice(0,digits.length)
+  if(runs.some(r=>r.height<10 || r.right-r.left<3)) return
+  return {item,row,col,digits,plain:text===digits,height:mathMedian(runs.map(r=>r.height)),
+    shapes:runs.map(ink.shape)}
+}
+
+function screenGridNumbers(numbers,templates) {
+  // Require a stable reference across several cells and rows. Only plain
+  // numeric cells can be hidden. Never strip units, formulas or labels.
+  const height=mathMedian(numbers.map(n=>n.height))
+  const print=numbers.filter(n=>Math.abs(n.height-height)<=height*.15)
+  if(print.length<3 || print.length<=numbers.length/2 || new Set(print.map(n=>n.row)).size<2) return
+  const local=new Map()
+  for(const n of print) n.shapes.forEach((shape,i)=>{
+    const digit=n.digits[i]
+    if(!local.has(digit)) local.set(digit,[])
+    local.get(digit).push(shape)
+  })
+  for(const n of numbers) {
+    if(!n.plain || n.height<height*1.4 || !print.some(p=>p.row===n.row)) continue
+    // A consistently larger column is more likely a typographic choice.
+    if(!print.some(p=>p.col===n.col)) continue
+    // Score the entire number in each typeface. Picking a different
+    // font for every glyph can turn an isolated oval into a false match.
+    const samples=Array.from(n.digits,templates)
+    const matches=samples[0].some((_,face)=>{
+      let score=0
+      for(const [i,shape] of n.shapes.entries()) {
+        const ref=samples[i][face]
+        if(!ref) return false
+        score+=gridSimilarity(shape,ref)
+      }
+      return score/n.shapes.length>=.88
+    })
+    const matchesLocal=n.shapes.every((shape,i)=>
+      local.get(n.digits[i])?.some(ref=>gridSimilarity(shape,ref)>=.88))
+    if(matches || matchesLocal) continue
+    n.item.cellBackup=n.item.text
+    n.item.text=''
+  }
+}
+
 async function readGrids(grids,lines,ctx,read,progress) {
   const used=new Set(),rows=[]
+  let templates
   for(const grid of grids.sort((a,b)=>a.xs[0]-b.xs[0])) {
     const {xs,ys}=grid
     const l=xs[0],r=xs.at(-1),t=ys[0],b=ys.at(-1)
-    const items=[]
+    const items=[],numbers=[]
     // Some multiplication grids label the columns above the top border.
     const headers=xs.slice(1).map((x,j)=>lines.find(i=>i.y<t && t-i.y<(ys[1]-t)*.85 &&
       Math.abs(i.x-(xs[j]+x)/2)<(x-xs[j])*.22 && /^\d+$/.test(i.text)))
@@ -69,16 +193,23 @@ async function readGrids(grids,lines,ctx,read,progress) {
         const cell=lines.filter(v=>v.y>ys[i-1] && v.y<ys[i] && v.x>=a && v.x<z).sort((p,q)=>p.x-q.x)
         for(const v of cell) used.add(v)
         const box={x:(a+z)/2,y,w:z-a-4,h:h-4,slope:0}
+        const ink=cellInk(ctx,a+4,ys[i-1]+4,z-a-8,h-8)
         let result=cell[0]
         if(cell.length!==1 || result.conf<.8 || result.w>z-a+6 || /[()（）]/.test(result.text)) {
-          const pixels=ctx.getImageData(a+4,ys[i-1]+4,z-a-8,h-8).data
-          let count=0
-          for(let k=0;k<pixels.length;k+=4) if(pixels[k]<142) count++
-          if(count>=6) {
+          if(ink.count>=6) {
             const first=await read(box,false)
             const other=await read(box,true)
             if(first.text.trim()) compareReadings(first,other)
             result=first.text.trim()?first:other
+            // Wide cells can reduce a single printed character to a few
+            // pixels in the recognizer. Retry just the ink with padding.
+            if(result.conf<.8 && ink.runs.length===1 && ink.runs[0].height>=10 && !/\d/.test(result.text)) {
+              const crop=ink.crop()
+              if(crop.w<box.w*.65 && crop.w>crop.h*.6 && crop.w<crop.h*1.4) {
+                const tight=await read(crop,false)
+                if(/^[一-龥]$/.test(tight.text.trim()) && tight.conf>=.8 && tight.conf>result.conf+.1) result=tight
+              }
+            }
           } else result=null
         }
         const item={...result,...box,text:result?.text.trim()||'',conf:result?.conf??1,label:j?i+' 行 '+j+' 列':'行标'}
@@ -86,8 +217,13 @@ async function readGrids(grids,lines,ctx,read,progress) {
         item.text=item.text.replace(/[（(]\s*[）)]/g,'（　　）')
         delete item.scores
         items.push(item)
+        if(!labelled && i>1) {
+          const number=gridNumber(item,ink,i,j)
+          if(number) numbers.push(number)
+        }
       }
     }
+    if(numbers.length>=4) screenGridNumbers(numbers,templates??=gridPrintShapes())
     const bounds={x:(left+r)/2,y:(top+b)/2,w:r-left,h:b-top}
     let row=rows.find(v=>Math.abs(v.top-top)<(ys[1]-t)*.6 && v.right<left)
     if(!row) {

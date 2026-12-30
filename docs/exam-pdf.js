@@ -774,6 +774,8 @@ const nativeExam=(()=>{
             y=Y(item.y)
             const span=Math.max(1,item.w*scale-2)
             block(item,X(item.x)-span/2,span,10.5,true)
+            // Empty cells must remain selectable across the whole interior.
+            blocks.at(-1).cell={x:X(item.x)-span/2,width:span,size:Y(item.y+item.h/2)-Y(item.y-item.h/2)}
           }
         }
         y=mid
@@ -913,7 +915,7 @@ const nativeExam=(()=>{
       const width=c.measureText(printText(b.text)).width
       const scale=Math.min(1,b.available/(width||1))
       const left=b.x+Math.max(0,b.available-width)*(b.center ? .5 : b.right?1:0)
-      canvas.regions.push({id:b.id,line:b.line,answerSide:b.answerSide,item:b.editor||b.item,x:left,y:b.y,width:width*scale,size:b.size,sourceY:b.item.y})
+      canvas.regions.push({id:b.id,line:b.line,answerSide:b.answerSide,item:b.editor||b.item,x:left,y:b.y,width:width*scale,size:b.size,...b.cell,sourceY:b.item.y})
       for(let index=0;index<b.text.length;index++) if(operators.includes(b.text[index]) || /[:：]/.test(b.text[index])) {
         const radius=c.measureText(b.text[index]).width*scale/2
         canvas.symbols.push({item:b.item,index:index+(b.offset||0),x:left+c.measureText(printText(b.text.slice(0,index))).width*scale+radius,y:b.y,radius:Math.max(4,radius)})

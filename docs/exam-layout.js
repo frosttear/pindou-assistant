@@ -494,6 +494,10 @@ function buildRegionMask(doc,canvas) {
     ctx.drawImage(canvas,0,0,w,h)
     for(const cell of cells) clearCell(ctx,cell,rect)
   }
+  // Keep grid strokes intact when hiding only a cell's original contents.
+  for(const row of rows) if(row.keep && row.grids) for(const cell of row.items) {
+    if(cell.cellBackup && !cell.text) rect(cell.x,cell.y,cell.w-2,cell.h-2,2)
+  }
   const answerCells=rows.filter(row=>!row.keep && row.answerCells).flatMap(row=>row.answerCells)
   for(const cell of answerCells) rect(cell.x,cell.y,cell.w,cell.h,2)
   const answerLines=[]

@@ -59,12 +59,13 @@ async function startLayout(input=source) {
     if(signal.aborted) throw signal.reason
     renderParts()
     const count=next.rows.filter(r=>!r.keep).length
+    const hiddenCells=next.rows.reduce((sum,r)=>sum+r.items.filter(i=>i.cellBackup && !i.text).length,0)
     if(next.vocabulary) {
       const blanks=next.rows.filter(r=>r.type==='填空')
       const columns=[...new Set(blanks.map(r=>r.columns))].sort((a,b)=>a-b)
       const prompts=blanks.flatMap(r=>r.items)
       layoutMessage('单词卷 · '+columns.join('、')+' 栏，已识别 '+prompts.length+' 项，重绘填空线。请核对橙色提示及遗漏，关闭自动分区可查看原处理效果。')
-    } else layoutMessage(next.rows.length?'已识别 '+next.rows.length+' 行，隐藏 '+count+' 行疑似作答。可对照原版、查看分区或调整版面。':'未识别到文字，请更换清晰正向照片或手动补充。')
+    } else layoutMessage(next.rows.length?'已识别 '+next.rows.length+' 行，隐藏 '+count+' 行疑似作答。'+(hiddenCells?'已清空 '+hiddenCells+' 个疑似手写单元格，可点选恢复。':'可对照原版、查看分区或调整版面。'):'未识别到文字，请更换清晰正向照片或手动补充。')
   } catch(error) {
     if(controller!==scanController) return
     if(!signal.aborted) console.error(error)
@@ -122,7 +123,7 @@ function regionBoxes(row) {
 function drawRegions(pen,c) {
   pen.scale(c.width/draft.w,c.height/draft.h)
   for(const row of draft.rows) for(const item of regionBoxes(row)) {
-    const keep=row.keep && (!item.isAnswer || item.restore)
+    const keep=row.keep && (!item.isAnswer || item.restore) && !(item.cellBackup && !item.text)
     pen.fillStyle=keep?'#0faa6733':'#ea345844'
     pen.strokeStyle=keep?'#078b48':'#c71f43'
     pen.fillRect(item.x-item.w/2,item.y-item.h/2,item.w,item.h)
@@ -230,6 +231,11 @@ $('paperPreview').onclick=e=>{
     }
     if(hit>=0 && draft.rows[hit].keep) {
       const x=px/sx,y=py/sy
+      if(draft.rows[hit].grids) {
+        const cell=draft.rows[hit].items.find(i=>Math.abs(i.x-x)<=i.w/2+2 && Math.abs(i.y-y)<=i.h/2+2)
+        if(cell) locateField({item:cell})
+        return
+      }
       const item=draft.rows[hit].items.find(({answer:a})=>a && Math.abs(a.x-x)<=a.w/2 && Math.abs(a.y-y)<=a.h/2)
       if(item) {
         item.answer.restore=!item.answer.restore
@@ -576,6 +582,28 @@ function optionEditor(group,item,input) {
   update()
   return update
 }
+function cellControl(group,input,item,title,toggle) {
+  const line=document.createElement('div'),caption=document.createElement('small')
+  line.className='cellControl'
+  caption.textContent=title
+  const button=document.createElement('button')
+  button.type='button'
+  const update=()=>{
+    button.disabled=!toggle.checked || !(input.value || item.cellBackup)
+    button.textContent=input.value || !item.cellBackup?'清空单元格':'恢复 '+item.cellBackup
+    button.setAttribute('aria-label',title+' '+button.textContent)
+  }
+  button.onclick=()=>{
+    input.value=input.value?'':item.cellBackup
+    input.dispatchEvent(new Event('input',{bubbles:true}))
+    locateField({item})
+  }
+  toggle.addEventListener('change',update)
+  update()
+  line.append(caption,button)
+  group.append(line)
+  return update
+}
 function renderParts() {
   clearReview()
   tokenViews.clear()
@@ -606,15 +634,15 @@ function renderParts() {
       input.type='text'
       input.value=item.text
       input.disabled=!row.keep
+      let updateCell
       let title=(row.letterList?'字母选项':row.type)+' '+(index+1)
       if(row.grids) {
         const position=row.items.indexOf(item)
         const table=row.grids.findIndex(g=>position<g.offset+g.count)+1
-        const caption=document.createElement('small')
-        caption.textContent='表 '+table+' · '+item.label
-        title+=' '+caption.textContent
+        const caption='表 '+table+' · '+item.label
+        title+=' '+caption
         input.placeholder='空白'
-        group.append(caption)
+        updateCell=cellControl(group,input,item,caption,toggle)
       }
       input.setAttribute('aria-label',title)
       if(row.keep && (item.alternative || item.conf<.94 || /\d|[+×÷]/.test(item.text))) input.className='check'
@@ -636,10 +664,14 @@ function renderParts() {
           item.emphasis=item.emphasis.filter(m=>m.index<start || m.index>=old.length-end)
           for(const m of item.emphasis) if(m.index>=start) m.index+=next.length-old.length
         }
+        const changedVisibility=row.grids && !!input.value!==!!item.text
+        if(changedVisibility && !input.value) item.cellBackup=item.text
         item.text=input.value
+        updateCell?.()
+        if(changedVisibility && $('partition').checked) syncRegions()
         modelReview.highlight(item,input)
         input.className=''
-        if(['print','compare'].includes(paperView)) refreshPaper()
+        if(['print','compare'].includes(paperView) || changedVisibility && paperView==='regions') refreshPaper()
       }
       if(item.badges || item.phonetic?.check) {
         const label=document.createElement('label'),toggle=document.createElement('input')
