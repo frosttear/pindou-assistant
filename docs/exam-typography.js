@@ -70,6 +70,83 @@ const examTypography=(()=>{
     const cuts=[0,...split.map(g=>g.x).sort((a,b)=>a-b)]
     return cuts.map((x,i)=>patch(box,x,cuts[i+1]??W))
   }
+  // Find the inner edges of the parentheses, then cut only at wide
+  // inter-option spaces. Keep the Chinese prompt as printed, even when
+  // OCR omitted a rare character. Never infer a reading from its meaning.
+  function choiceParts(item,box) {
+    const {a,W,H}=box,clip=item.phonetic
+    const gaps=[]
+    let gap=0
+    for(let x=0;x<W;x++) {
+      let peak=0
+      for(let y=Math.floor(H*.25);y<H*.68;y++) peak=Math.max(peak,a[y*W+x])
+      if(peak<.25) {gap++;continue}
+      if(gap>=2) gaps.push({x:x-gap/2,gap})
+      gap=0
+    }
+    let start=0,end=W
+    if(clip.open!=null) {
+      const open=clip.open-item.x+W/2
+      const after=gaps.find(g=>g.x>open && g.x<open+H*.48)
+      const before=gaps.findLast(g=>g.x<W-H*.12 && g.x>W-H*.48)
+      if(!after || !before || before.x-after.x<H) return
+      start=after.x;end=before.x
+    } else if(/[一-龥]/.test(item.text)) return
+    const cuts=[start,...gaps.filter(g=>g.gap>H*.32 && g.x-start>H*.36 && end-g.x>H*.36).map(g=>g.x),end]
+    if(clip.open!=null && cuts.length<3) return
+    return cuts.slice(1).map((r,j)=>({from:cuts[j],to:r}))
+  }
+  function readChoices(item,box,canvas,jobs,finish) {
+    const parts=choiceParts(item,box)
+    if(!parts) return
+    const clip=item.phonetic
+    const cleaned=document.createElement('canvas')
+    const {W,H}=box
+    cleaned.width=W;cleaned.height=H
+    const ctx=cleaned.getContext('2d')
+    const l=item.x-W/2,t=item.y-H/2
+    ctx.drawImage(canvas,l,t,W,H,0,0,W,H)
+    clearPronunciationTick(cleaned,canvas,l,t,W,H)
+    const clean=strip(ctx.getImageData(0,0,W,H).data,W,H,{x:W/2,y:H/2,w:W,h:H})
+    for(const part of parts) {
+      const readings=[]
+      const clipped={...clean,a:clean.a.slice()}
+      let baseline=Math.round(H*.62)
+      for(let y=Math.floor(H*.51);y<H*.81;y++) {
+        let count=0
+        for(let x=Math.ceil(part.from);x<part.to;x++) if(clean.a[y*W+x]>.43) count++
+        if(count>Math.max(3,(part.to-part.from)*.17)) baseline=y
+      }
+      clipped.a.fill(0,(baseline+1)*W)
+      const raw={...box,a:box.a.slice()}
+      raw.a.fill(0,(baseline+1)*W)
+      for(const [k,sample] of [box,clean,raw,clipped].entries()) {
+        const data=patch(sample,part.from,part.to)
+        if(!data) continue
+        jobs.push({data,read:(i,p,n,q)=>{if(bases[i]) readings[k]={s:tone(bases[i],n),p,q}}})
+      }
+      finish.push(()=>{
+        // Cropping below the baseline removes a tick's tail but can also
+        // remove a descender. Check against full-height ink or OCR initials.
+        const strong=r=>r && r.p>.90 && r.q>.91
+        const match=(a,b)=>strong(a) && strong(b) && a.s===b.s
+        const [original,cleaned,trimmed,both]=readings
+        const words=item.text.match(/[a-zA-Zü]+/g)||[]
+        const hint=words.length===parts.length?words[parts.indexOf(part)].toLowerCase():''
+        const best=match(trimmed,both)?both:readings.filter(Boolean).sort((a,b)=>b.p*b.q-a.p*a.q)[0]
+        if(!best || best.p<.7 || best.q<.75) return
+        const latin=best.s.normalize('NFD').replace(/[^a-z]/g,'')
+        const supported=hint && hint[0]===latin[0]
+        if(readings.filter(Boolean).length<2) return
+        part.value=best.s
+        part.use=!!(match(trimmed,both) && (supported || match(original,both) ||
+          match(cleaned,both) || (!strong(original) && !strong(cleaned) && !hint)))
+      })
+    }
+    finish.push(()=>{
+      clip.options=parts.map(p=>({from:p.from,to:p.to,value:p.value||'',use:!!p.use,y:item.y}))
+    })
+  }
   async function refine(doc,canvas,run) {
     const {w,h}=doc,c=document.createElement('canvas')
     c.width=w;c.height=h
@@ -81,9 +158,13 @@ const examTypography=(()=>{
       if(!row.keep) continue
       const votes=[]
       for(const item of row.items) {
-        if(!item.w || !item.h || item.h<9 || item.phonetic && /[一-龥]/.test(item.text)) continue
+        if(!item.w || !item.h || item.h<9) continue
         if(!item.phonetic && !row.ink && row.type!=='并列题') continue
         const box=strip(pixels,w,h,item)
+        if(item.phonetic?.check) {
+          readChoices(item,box,c,jobs,finish)
+          continue
+        }
         if(item.phonetic) {
           const pieces=syllables(box,item.text)
           if(!pieces.length || pieces.length>7 || pieces.some(p=>!p)) continue

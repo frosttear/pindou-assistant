@@ -444,7 +444,25 @@ const nativeExam=(()=>{
       const clip=item.phonetic
       const height=Math.min(size*unit*1.45,span*clip.h/clip.w)
       const width=height*clip.w/clip.h
-      pictures.push({id:current.id,clip,x:x+(center?(span-width)/2:0),y:y-height/2,w:width,h:height})
+      const left=x+(center?(span-width)/2:0)
+      const options=clip.keepTick?[]:clip.options?.filter(o=>o.use && o.value.trim())||[]
+      const pixels=Math.ceil(clip.w)
+      const at=u=>left+u*width/pixels
+      function crop(from,to) {
+        if(to<=from) return
+        const part=from===0 && to===pixels?clip:{...clip,w:(to-from)*clip.w/pixels,
+          x:clip.x-clip.w/2+(from+to)*clip.w/(2*pixels)}
+        pictures.push({id:current.id,clip:part,x:at(from),y:y-height/2,w:at(to)-at(from),h:height})
+      }
+      let from=0
+      for(const o of options) {
+        crop(from,o.from)
+        const room=at(o.to)-at(o.from)
+        blocks.push({id:current.id,item:{text:o.value,y:o.y},text:o.value,x:at(o.from)+room*.05,available:room*.90,
+          y,face:'sans',center:true,size:Math.min(size*unit,height*.79)})
+        from=o.to
+      }
+      crop(from,pixels)
     }
     // Each level has a shared number column. Continuations start at the
     // same body position, including the lines beside a cropped diagram.
@@ -484,7 +502,7 @@ const nativeExam=(()=>{
           const [from,end]=row.blankStops[j]
           block(item,left+start,from-start-2,size)
           Object.assign(blocks.at(-1),{text,offset})
-          lines.push([left+from,y+5*unit,left+end,y+5*unit])
+          lines.push([left+from,y+5*unit,left+end,y+5*unit,1.15])
           start=end+8
         })
         return
@@ -525,7 +543,7 @@ const nativeExam=(()=>{
           Object.assign(blocks.at(-1),{text,offset})
         }
         if(item.underline) {
-          lines.push([x+available-blank+2,y+5*unit,x+available-4,y+5*unit])
+          lines.push([x+available-blank+2,y+5*unit,x+available-4,y+5*unit,1.15])
           if(item.answer?.restore && item.answer.text) {
             block(item,x+available-blank+2,Math.max(1,blank-6),size,true)
             blocks.at(-1).text=item.answer.text
@@ -561,7 +579,7 @@ const nativeExam=(()=>{
         for(const [j,item] of items.entries()) {
           const x=margin+cell*row.slots[j],space=Math.min(cell*.54,Math.max(19,item.text.length*12*unit))
           block(item,x,space,12)
-          lines.push([x+space+4,y+7*unit,x+cell-12,y+7*unit])
+          lines.push([x+space+4,y+7*unit,x+cell-12,y+7*unit,1.15])
         }
       } else if(row.clip || row.figure || row.pair) {
         const caption=row.figure || row.clip?row.caption:row
@@ -717,6 +735,14 @@ const nativeExam=(()=>{
         j=end
       }
     }
+    // If a label collides with another run after reflow, drop the fill
+    // and its white foreground together. Keep the text in normal ink.
+    for(const b of decorated) if(b.badge) {
+      const overlaps=(x,y,w,h)=>x<b.x+b.available-.01 && x+w>b.x+.01 &&
+        y<b.y+b.size*.61 && y+h>b.y-b.size*.61
+      if(decorated.some(other=>other!==b && overlaps(other.x,other.y-other.size*.55,other.available,other.size*1.1)) ||
+        pictures.some(pic=>overlaps(pic.x,pic.y,pic.w,pic.h))) delete b.badge
+    }
     return {pw,ph,blocks:decorated,lines,pictures,groups,checkSymbols}
   }
   function preview(doc,canvas) {
@@ -738,14 +764,28 @@ const nativeExam=(()=>{
     canvas.regions=[]
     c.scale(2,2)
     c.fillStyle='white';c.fillRect(0,0,pw,ph)
+    // Paint the paper and all label backgrounds before any foreground ink.
+    c.save()
+    for(const b of blocks) {
+      if(b.badge) {
+        c.fillStyle=b.badge.dark?'#555':'#eee'
+        c.fillRect(b.x,b.y-b.size*.61,b.available,b.size*1.22)
+        c.lineWidth=.45;c.strokeStyle='#666'
+        c.strokeRect(b.x,b.y-b.size*.61,b.available,b.size*1.22)
+        c.strokeStyle='#111'
+      }
+    }
+    c.restore()
     for(const {id,clip,x,y,w,h} of pictures) {
       c.drawImage(pictureCanvas(doc,clip,Math.ceil(Math.max(w,h)*3)),x,y,w,h)
       canvas.regions.push({id,x,y:y+h/2,width:w,size:h,sourceY:clip.y})
     }
     c.fillStyle='#111';c.lineWidth=.7
-    for(const [x,y,u,v] of lines) {
+    for(const [x,y,u,v,thickness=.7] of lines) {
+      c.lineWidth=thickness
       c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.stroke()
     }
+    const foreground=[]
     for(const b of blocks) {
       c.font=b.size+'px '+faceName(b.face)+', sans-serif'
       c.textAlign='left'
@@ -757,25 +797,25 @@ const nativeExam=(()=>{
         const radius=c.measureText(b.text[index]).width*scale/2
         canvas.symbols.push({item:b.item,index:index+(b.offset||0),x:left+c.measureText(printText(b.text.slice(0,index))).width*scale+radius,y:b.y,radius:Math.max(4,radius)})
       }
-      if(b.badge) {
-        c.fillStyle=b.badge.dark?'#555':'#eee'
-        c.fillRect(b.x,b.y-b.size*.61,b.available,b.size*1.22)
-        c.lineWidth=.45;c.strokeStyle='#666'
-        c.strokeRect(b.x,b.y-b.size*.61,b.available,b.size*1.22)
-        c.strokeStyle='#111'
-      }
       for(const edit of activeModelEdits(doc,b.item)) {
         const pos=Array.from(b.item.text).slice(0,edit.index).join('').length-(b.offset||0)
         if(pos<0 || !b.text.startsWith(edit.to,pos)) continue
         const x=left+c.measureText(printText(b.text.slice(0,pos))).width*scale
-        c.fillStyle='#80edd0'
+        c.fillStyle=b.badge?.dark?'#006452':'#80edd0'
         c.fillRect(x,b.y-b.size*.55,c.measureText(edit.to).width*scale,b.size*1.16)
         c.fillStyle='#111'
       }
+      foreground.push({b,left,scale,font:c.font})
+    }
+    for(const {b,left,scale,font} of foreground) {
+      c.font=font
       if(b.bold) {
         c.lineWidth=b.size*.035
         c.strokeText(printText(b.text),left,b.y+b.size*.36,b.available)
       }
+      examEmphasis.draw(b,s=>c.measureText(printText(s)).width*scale,(x,y,r)=>{
+        c.beginPath();c.arc(left+x,y,r,0,Math.PI*2);c.fill()
+      })
       if(b.badge?.dark) c.fillStyle='white'
       c.fillText(printText(b.text),left,b.y+b.size*.36,b.available)
       c.fillStyle='#111'
@@ -809,6 +849,10 @@ const nativeExam=(()=>{
       page.drawImage(image,{x:pw+(pw-width)/2,y:(ph-height)/2,width,height})
       page.drawLine({start:{x:pw,y:0},end:{x:pw,y:ph},color:PDFLib.grayscale(.85),thickness:.7})
     }
+    for(const b of blocks) {
+      if(b.badge) page.drawRectangle({x:b.x,y:ph-b.y-b.size*.61,width:b.available,height:b.size*1.22,
+        color:PDFLib.grayscale(b.badge.dark ? .33 : .93),borderColor:PDFLib.grayscale(.4),borderWidth:.45})
+    }
     let currentFont=font
     page.setFont(font)
     for(const {clip,x,y,w,h} of pictures) {
@@ -817,11 +861,9 @@ const nativeExam=(()=>{
       const image=await file.embedPng(await png.arrayBuffer())
       page.drawImage(image,{x,y:ph-y-h,width:w,height:h})
     }
-    for(const [x,y,u,v] of lines) page.drawLine({start:{x,y:ph-y},end:{x:u,y:ph-v},thickness:.7})
+    for(const [x,y,u,v,thickness=.7] of lines) page.drawLine({start:{x,y:ph-y},end:{x:u,y:ph-v},thickness})
     for(const b of blocks) {
       const text=printText(b.text).replace(/[\r\n\t]/g,' ')
-      if(b.badge) page.drawRectangle({x:b.x,y:ph-b.y-b.size*.61,width:b.available,height:b.size*1.22,
-        color:PDFLib.grayscale(b.badge.dark ? .33 : .93),borderColor:PDFLib.grayscale(.4),borderWidth:.45})
       // Keep Latin unit numbers copyable while using CJK glyphs for brackets.
       const heading=latin && text.match(/^([【［\[（(]?)(Unit\s*\d+)([】］\]）)]?)$/i)
       const candidate=embedded[b.face]
@@ -830,6 +872,9 @@ const nativeExam=(()=>{
       const width=runs.reduce((sum,[s,f])=>sum+(s?f.widthOfTextAtSize(s,b.size):0),0)
       const x=b.x+Math.max(0,b.available-width)*(b.center ? .5 : b.right?1:0)
       page.pushOperators(PDFLib.pushGraphicsState(),PDFLib.concatTransformationMatrix(Math.min(1,b.available/(width||1)),0,0,1,x,0))
+      if(!heading) examEmphasis.draw(b,s=>body.widthOfTextAtSize(printText(s),b.size),(x,y,r)=>{
+        page.drawCircle({x,y:ph-y,size:r})
+      })
       if(b.bold) page.pushOperators(PDFLib.setLineWidth(b.size*.035),PDFLib.setTextRenderingMode(2))
       let offset=0
       for(const [part,face] of runs) {

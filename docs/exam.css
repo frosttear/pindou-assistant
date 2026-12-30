@@ -221,3 +221,10 @@ nav h1 small{font-size:12px;font-weight:600;color:#603bc6;background:#f0ebff;bor
 }
 #comparePdf:not([hidden]){width:100%;color:var(--accent);background:#f2eeff;margin-bottom:8px}
 #proof:has(#downloadPdf:disabled) #comparePdf{opacity:.5;pointer-events:none}
+.emphasisEditor summary{cursor:pointer;color:#6245ad;padding:5px 0;font-size:13px}
+.emphasisEditor div{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.emphasisEditor button{background:#f3f1fb;color:#29263f;padding:4px 7px 8px;font-size:17px}
+.emphasisEditor button[aria-pressed=true]{background:#e6ddff;color:#5425b4;text-emphasis:filled dot;text-emphasis-position:under right}
+.phoneticOptions{border:1px solid var(--border);border-radius:8px;margin:6px 0;min-width:0;padding:6px;font-size:13px}
+#parts .phoneticOptions div{display:flex;gap:6px;align-items:center;margin:4px}
+.phoneticOptions input[type=search]{min-width:0;width:55%;font-size:16px;border:1px solid var(--border);border-radius:6px;padding:4px}

@@ -334,6 +334,76 @@ function markerEditor(group,input,row,index) {
   group.append(panel)
   reset()
 }
+function emphasisEditor(group,input,item) {
+  if(!/[一-龥]/.test(item.text) && item.text) return
+  const panel=document.createElement('details'),summary=document.createElement('summary')
+  const list=document.createElement('div')
+  panel.className='emphasisEditor'
+  panel.append(summary,list)
+  function update() {
+    panel.hidden=!!examLanguage.useClip(item)
+    const selected=new Set(item.emphasis?.map(m=>m.index))
+    summary.textContent='字下加点'+(selected.size?' · '+Array.from(selected).sort((a,b)=>a-b).map(j=>item.text[j]).join(''):'')
+    if(!panel.open) return
+    list.replaceChildren()
+    for(let j=0;j<item.text.length;j++) {
+      const c=item.text[j]
+      if(!/[一-龥]/.test(c)) {list.append(c);continue}
+      const button=document.createElement('button')
+      button.type='button'
+      button.textContent=c
+      button.setAttribute('aria-pressed',selected.has(j))
+      button.onclick=()=>{
+        if(input.disabled) return
+        if(selected.has(j)) item.emphasis=item.emphasis.filter(m=>m.index!==j)
+        else (item.emphasis??=[]).push({index:j})
+        update()
+        refreshPaper()
+        recentExams.changed()
+      }
+      list.append(button)
+    }
+  }
+  panel.ontoggle=update
+  input.addEventListener('input',update)
+  group.append(panel)
+  update()
+  return update
+}
+function optionEditor(group,item,input) {
+  const clip=item.phonetic
+  if(!clip?.options) return
+  const field=document.createElement('fieldset')
+  field.className='phoneticOptions'
+  const legend=document.createElement('legend')
+  legend.textContent='勾选后用拼音文字替换对应原图'
+  field.append(legend)
+  for(const [i,o] of clip.options.entries()) {
+    const row=document.createElement('div'),check=document.createElement('input'),value=document.createElement('input')
+    check.type='checkbox'
+    check.checked=o.use
+    check.setAttribute('aria-label','替换第 '+(i+1)+' 个拼音')
+    value.type='search'
+    value.value=o.value
+    value.placeholder='原图，点此补录'
+    value.setAttribute('aria-label','第 '+(i+1)+' 个拼音')
+    check.disabled=!o.value
+    check.onchange=()=>{o.use=check.checked;refreshPaper()}
+    value.oninput=()=>{
+      o.value=value.value.normalize('NFC')
+      check.disabled=!o.value.trim()
+      check.checked=o.use=!check.disabled
+      refreshPaper()
+    }
+    row.append(check,'选项 '+(i+1),value)
+    field.append(row)
+  }
+  function update() {field.hidden=!examLanguage.useClip(item) || !!clip.keepTick;field.disabled=input.disabled}
+  input.addEventListener('input',update)
+  group.append(field)
+  update()
+  return update
+}
 function renderParts() {
   clearReview()
   tokenViews.clear()
@@ -375,6 +445,14 @@ function renderParts() {
       }
       input.oninput=()=>{
         equationBar(input,bar)
+        if(item.emphasis?.length && item.text.length!==input.value.length) {
+          const old=item.text,next=input.value
+          let start=0,end=0
+          while(start<old.length && old[start]===next[start]) start++
+          while(end<Math.min(old.length,next.length)-start && old.at(-1-end)===next.at(-1-end)) end++
+          item.emphasis=item.emphasis.filter(m=>m.index<start || m.index>=old.length-end)
+          for(const m of item.emphasis) if(m.index>=start) m.index+=next.length-old.length
+        }
         item.text=input.value
         modelReview.highlight(item,input)
         input.className=''
@@ -388,6 +466,7 @@ function renderParts() {
         toggle.onchange=()=>{
           if(item.badges) item.hideBadges=!toggle.checked
           else item.phonetic.keepTick=!toggle.checked
+          updateOptions?.()
           refreshPaper()
         }
         group.append(label)
@@ -396,9 +475,10 @@ function renderParts() {
         const caption=document.createElement('label'),box=document.createElement('input')
         box.type='checkbox'
         box.checked=!examLanguage.useClip(item)
-        caption.append(box,'用下方文字替换原图拼音（请核对声调和空格）')
+        caption.append(box,item.phonetic.options?'用下方整段文字替换全部选项和题面':'用下方文字替换原图拼音（请核对声调和空格）')
         box.onchange=()=>{
           item.asText=box.checked
+          updateDots?.();updateOptions?.()
           if(!box.checked) {
             input.value=item.phonetic.text
             input.dispatchEvent(new Event('input',{bubbles:true}))
@@ -419,7 +499,9 @@ function renderParts() {
           group.append(use)
         }
       }
+      const updateOptions=optionEditor(group,item,input)
       group.append(bar,input)
+      const updateDots=emphasisEditor(group,input,item)
       modelReview.highlight(item,input)
       if(item===row.items[0] && ['单元','标题','题干','补充','大题'].includes(row.type)) {
         markerEditor(group,input,row,index)
@@ -433,6 +515,7 @@ function renderParts() {
       const marker=group.querySelector('.marker')
       if(marker) marker.hidden=!row.keep
       if($('partition').checked) syncRegions()
+      group.querySelectorAll('fieldset').forEach(field=>field.disabled=!row.keep)
       group.querySelectorAll('input[type=text]').forEach(input=>{input.disabled=!row.keep;equationBar(input,input.previousElementSibling)})
       refreshPaper()
     }

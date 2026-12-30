@@ -89,6 +89,8 @@ const examLanguage=(()=>{
           }
           const word=clue(i,parts.map(p=>p.text).join(' '),l,Math.min(limit,Math.max(r,...parts.map(right))))
           word.phonetic.check=true
+          word.positions=i.positions
+          word.phonetic.open=i.positions?.[i.text.search(/[（(]/)]
           return {...word,col}
         })
         row.columns=heads.length
@@ -106,7 +108,9 @@ const examLanguage=(()=>{
         const at=j=>j<=0?left(i):j>=p.length?right(i):(p[j-1]+p[j])/2
         function part(end) {
           if(end<=cursor) return
-          result.push({text:s.slice(cursor,end),x:(at(cursor)+at(end))/2,w:at(end)-at(cursor),h:i.h,y:i.y,conf:i.conf})
+          const x=(at(cursor)+at(end))/2
+          result.push({text:s.slice(cursor,end),positions:p.slice(cursor,end),x,w:at(end)-at(cursor),h:i.h,
+            y:i.y+(x-i.x)*(i.slope||0),slope:i.slope,conf:i.conf})
         }
         for(const match of s.matchAll(latin)) {
           const j=match.index,k=j+match[0].length

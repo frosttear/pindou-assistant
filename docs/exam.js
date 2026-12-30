@@ -97,7 +97,7 @@ function processSheet() {
     ctx.save()
     ctx.scale(w/zone.w,h/zone.h)
     ctx.strokeStyle='#444'
-    ctx.lineWidth=1.4
+    ctx.lineWidth=Math.max(1.8,1.25*zone.w/w)
     ctx.fillStyle='#333'
     ctx.textBaseline='middle'
     for(const cell of zone.answerCells) {

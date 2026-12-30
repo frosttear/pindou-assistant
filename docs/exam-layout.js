@@ -223,7 +223,10 @@ function examLayout({lines,w,h,ctx,grids=[]},canvas) {
   examLanguage.detect(rows,w,h,dark)
   examStructure.detect(rows,w,shortRules)
   separateBlanks(rows,w,h,data)
-  for(const row of rows) for(const item of row.items) examTypography.remember(item)
+  for(const row of rows) for(const item of row.items) {
+    examEmphasis.detect(item,w,h,data)
+    examTypography.remember(item)
+  }
 
   // Faint or tilted rules may not survive thresholding. Two matching
   // rows with several aligned cell centers can still define the grid.
@@ -422,6 +425,9 @@ function buildRegionMask(doc,canvas) {
   }
   for(const row of rows) if(row.keep) {
     const items=row.bounds||row.items
+    for(const item of row.items) for(const mark of item.emphasis||[]) {
+      if(mark.x!=null) rect(mark.x,mark.y,mark.size+3,mark.size+3,1)
+    }
     if(row.type==='表格' || row.type==='示意图') {
       const left=Math.min(...items.map(i=>i.x-i.w/2))
       const right=Math.max(...items.map(i=>i.x+i.w/2))

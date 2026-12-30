@@ -1,28 +1,31 @@
 'use strict'
 // Track thin, nearly horizontal strokes at the foot of a printed text
 // line. Search short windows so curvature does not break a long blank.
-function answerRules(row,w,h,data) {
+function answerRules(row,w,h,data,weak=false) {
   const em=mathMedian(row.items.map(i=>i.h))
   const length=Math.max(36,Math.round(em*1.52))
   const step=Math.max(4,Math.floor(length/7)),segments=[]
-  const dark=(x,y)=>data[(y*w+x)*4]<221
-  const bottom=Math.min(h-9,Math.round(row.y+em*.82))
+  // The contrast-normalized image can retain a faint rule as light grey.
+  // Require sustained ink along its centre, not just a few dark crossings.
+  const threshold=weak?240:221
+  const dark=(x,y)=>y>=0 && y<h && data[(y*w+x)*4]<threshold
+  const bottom=Math.min(h-1,Math.round(row.y+em*(weak ? .9 : .82)))
   for(let l=Math.max(1,Math.floor(row.left));l+length<w;l+=step) {
     let best=0,hit
     for(let y=Math.max(5,Math.floor(row.y+em*.19));y<=bottom;y++) {
       for(const delta of [-3,0,3]) {
-        let count=0,solid=0,below=0,miss=0
+        let count=0,solid=0,below=0,miss=0,depth=0
         for(let i=0;i<length;i++) {
           const v=y+Math.round(delta*i/length),x=l+i
           const center=dark(x,v)
           if(center || dark(x,v-1) || dark(x,v+1)) {
             count++
-            if(center) solid++
+            if(center) {solid++;depth+=Math.min(80,255-data[(v*w+x)*4])}
             miss=0
-          } else if(++miss>3) break
+          } else if(++miss>(weak?Math.max(4,length*.12):3)) break
           if(dark(x,v+4)) below++
         }
-        if(count<length*.93 || solid<length*.55 || below>length*.32) continue
+        if(count<length*(weak ? .86 : .93) || solid<length*.55 || depth<length*17 || below>length*.32) continue
         const score=count+solid-below
         if(score>best) {best=score;hit={l,r:l+length,y,end:y+delta}}
       }
@@ -34,7 +37,7 @@ function answerRules(row,w,h,data) {
       prev.end=hit.end
     } else segments.push(hit)
   }
-  return segments.filter(s=>{
+  const rules=segments.filter(s=>{
     // A glyph baseline is dense both on the apparent line and just
     // above it. Require a thin peak separated from the text above.
     const n=s.r-s.l
@@ -44,7 +47,7 @@ function answerRules(row,w,h,data) {
       return k/n
     }
     const above=(coverage(-3)+coverage(-4)+coverage(-5))/3
-    if(above>.39 || Math.max(...[-1,0,1,2].map(coverage))<.8) return false
+    if(above>.39 || Math.max(...[-1,0,1,2].map(coverage))<(weak ? .75 : .8)) return false
     const xs=row.items.flatMap(i=>i.positions||[])
     const letters=xs.filter(x=>x>s.l && x<s.r)
     // Uniformly spaced underlined print is more likely emphasis. Only
@@ -54,6 +57,9 @@ function answerRules(row,w,h,data) {
       x-xs[j-1]>pitch*1.37) && s.r-letters.at(-1)<pitch*1.25) return false
     return letters.length<=Math.max(1,Math.floor(n/(em*.59))) && s.l>row.left+em*.6
   })
+  // Never let a weaker, longer candidate absorb two distinct blanks.
+  if(!weak && !rules.length) return answerRules(row,w,h,data,true)
+  return rules
 }
 
 // Use character positions from the OCR decoder. An answer can share an
@@ -81,7 +87,7 @@ function separateBlanks(rows,w,h,data) {
       const height=Math.min(y-(row.y-mathMedian(row.items.map(i=>i.h))*.78),h*.034,y-floor)
       if(height<10) continue
       const answer={isAnswer:true,...line,top:line.y,x:(line.l+line.r)/2,y:y-height/2,w:width,h:height,text:text.slice(start,end)}
-      parts.push({text:text.slice(cursor,start),x:(left+line.l)/2,y:row.y,w:line.l-left,
+      parts.push({text:text.slice(cursor,start),positions:xs.slice(cursor,start),x:(left+line.l)/2,y:row.y,w:line.l-left,
         h:height*.7,conf:row.conf,underline:width,ruleStart:line.l,answer})
       cursor=end
       left=line.r
@@ -89,7 +95,7 @@ function separateBlanks(rows,w,h,data) {
     if(!parts.length) continue
     if(cursor<text.length) {
       const width=Math.max(1,row.left+row.width-left)
-      parts.push({text:text.slice(cursor),x:left+width/2,w:width,y:row.y,h:parts[0].h,conf:row.conf})
+      parts.push({text:text.slice(cursor),positions:xs.slice(cursor),x:left+width/2,w:width,y:row.y,h:parts[0].h,conf:row.conf})
     }
     row.items=parts
     row.type='题干'
