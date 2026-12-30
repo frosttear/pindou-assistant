@@ -1,0 +1,276 @@
+'use strict'
+const $ = id => document.getElementById(id)
+document.querySelectorAll('[data-i]').forEach(el => el.insertAdjacentHTML('afterbegin',icons[el.dataset.i]))
+const source = $('source'), result = $('result')
+const original = source.getContext('2d',{willReadFrequently:true})
+const output = result.getContext('2d')
+const clean = document.createElement('canvas')
+const panes = [...document.querySelectorAll('.pane')]
+const scrolls = [...document.querySelectorAll('.scroll')]
+let strokes = [], tool = 0, view = 2, zoom = 1, drag, fileName = '示例试卷'
+let raw, paper, columns, tile, pending
+
+// Estimate paper tint and illumination from the brightest pixels in each tile.
+function measurePaper(w,h) {
+  tile = Math.max(24,Math.round(Math.max(w,h)/48))
+  columns = Math.ceil(w/tile)
+  paper = new Uint8ClampedArray(columns*Math.ceil(h/tile)*3)
+  const d = raw.data
+  for(let y=0;y<h;y+=tile) for(let x=0;x<w;x+=tile) {
+    let r=0,g=0,b=0,count=0,peak=0
+    for(let j=y;j<Math.min(h,y+tile);j+=2) for(let i=x;i<Math.min(w,x+tile);i+=2) {
+      const k=(j*w+i)*4, light=d[k]+d[k+1]+d[k+2]
+      if(light>peak+30) r=g=b=count=0
+      peak=Math.max(peak,light)
+      if(light>=peak-30) {
+        r+=d[k]; g+=d[k+1]; b+=d[k+2]; count++
+      }
+    }
+    paper.set([r/count,g/count,b/count],3*(y/tile*columns+x/tile))
+  }
+}
+
+function processSheet() {
+  clearTimeout(pending)
+  pending=null
+  const {width:w,height:h,data:d}=raw
+  const frame=new ImageData(new Uint8ClampedArray(d),w,h)
+  const out=frame.data, ink=$('ink').checked, pencil=$('pencil').checked
+  const pen=$('pen').checked, minBlue=Number($('sensitivity').value)/255
+  const cutoff=0.66-Number($('strength').value)*0.0044
+  // Keep the soft edges of dark print. Colored cores take precedence over
+  // the adjacent ink halo so a check mark can cross a printed rule.
+  const marks=new Uint8Array(w*h)
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++) {
+    const i=y*w+x,k=i*4,t=3*(Math.floor(y/tile)*columns+Math.floor(x/tile))
+    const r=d[k]/(paper[t]||1),g=d[k+1]/(paper[t+1]||1),b=d[k+2]/(paper[t+2]||1)
+    const color=Math.max(r,g,b)-Math.min(r,g,b)
+    const light=.3*r+.59*g+.11*b
+    // Compare blue excess to ink coverage, so antialiased edges of
+    // blue-black strokes still match as they fade into the local paper.
+    const coverage=1-light
+    const blueBlack=pen && coverage>.06 && color<.42*coverage &&
+      b-r>minBlue*coverage && b-g>.22*minBlue*coverage && g>=r-.025*coverage
+    if(blueBlack) marks[i]=2
+    else if(color>.095) marks[i]=ink?2:0
+    else if(light<cutoff) marks[i]=1
+    else if(pencil && light<.955) marks[i]=3
+  }
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++) {
+    const i=y*w+x,k=i*4
+    if(marks[i]<2) continue
+    if(marks[i]===3 && (marks[i-1]===1 || marks[i+1]===1 || marks[i-w]===1 || marks[i+w]===1)) continue
+    const t=3*(Math.floor(y/tile)*columns+Math.floor(x/tile))
+    out[k]=paper[t];out[k+1]=paper[t+1];out[k+2]=paper[t+2]
+  }
+  clean.getContext('2d').putImageData(frame,0,0)
+  redraw()
+}
+
+function paint(stroke,a,b) {
+  output.lineCap='round'
+  output.lineWidth=stroke.width
+  output.strokeStyle=stroke.restore?originalPattern:paperPattern
+  output.beginPath()
+  if(a===b) {
+    output.fillStyle=output.strokeStyle
+    output.arc(...a,stroke.width/2,0,Math.PI*2)
+    output.fill()
+  } else {
+    output.moveTo(...a)
+    output.lineTo(...b)
+    output.stroke()
+  }
+}
+let originalPattern, paperPattern
+const cleanPaper=document.createElement('canvas')
+function redraw() {
+  output.drawImage(clean,0,0)
+  for(const s of strokes) s.points.forEach((p,i)=>paint(s,s.points[i-1]||p,p))
+  $('undo').disabled=$('clear').disabled=!strokes.length
+}
+function loadSheet(w,h,draw) {
+  for(const canvas of [source,result,clean,cleanPaper]) {
+    canvas.width=w
+    canvas.height=h
+  }
+  original.fillStyle='white'
+  original.fillRect(0,0,w,h)
+  draw(original)
+  raw=original.getImageData(0,0,w,h)
+  measurePaper(w,h)
+  const background=cleanPaper.getContext('2d')
+  for(let i=0;i<paper.length;i+=3) {
+    background.fillStyle='rgb('+paper.slice(i,i+3).join(',')+')'
+    background.fillRect((i/3%columns)*tile,Math.floor(i/3/columns)*tile,tile,tile)
+  }
+  originalPattern=output.createPattern(source,'no-repeat')
+  paperPattern=output.createPattern(cleanPaper,'no-repeat')
+  strokes=[]
+  drag=null
+  processSheet()
+  setTool(0)
+  setView(innerWidth<1050?1:2)
+}
+
+let upload=0
+async function openFile(file) {
+  if(!file) return
+  const id=++upload
+  const url=URL.createObjectURL(file)
+  $('status').textContent='正在读取试卷…'
+  try {
+    const img=new Image()
+    img.src=url
+    await img.decode()
+    if(id!==upload) return
+    const scale=Math.min(1,4096/Math.max(img.width,img.height),Math.sqrt(12000000/(img.width*img.height)))
+    const w=Math.max(1,Math.round(img.width*scale)),h=Math.max(1,Math.round(img.height*scale))
+    loadSheet(w,h,c=>c.drawImage(img,0,0,w,h))
+    fileName=file.name.replace(/\.[^.]+$/,'')
+    $('name').textContent=file.name
+    $('status').textContent=(scale<1?'已缩小至 ':'')+w+' × '+h+' · 点击可换图'
+  } catch {
+    if(id===upload) $('status').textContent='无法读取图片，请换一张 JPG、PNG 或 WebP。'
+  } finally { URL.revokeObjectURL(url) }
+}
+$('drop').onclick=()=>$('file').click()
+$('file').onchange=e=>{openFile(e.target.files[0]);e.target.value=''}
+document.ondragover=e=>{e.preventDefault();document.body.classList.add('over')}
+document.ondragleave=()=>document.body.classList.remove('over')
+document.ondrop=e=>{
+  e.preventDefault()
+  document.body.classList.remove('over')
+  openFile(e.dataTransfer.files[0])
+}
+function settings() {
+  $('sensitivity').disabled=!$('pen').checked
+  $('value').textContent=$('strength').value+'%'
+  $('strength').disabled=!$('pencil').checked
+  clearTimeout(pending)
+  pending=setTimeout(processSheet,120)
+}
+for(const id of ['ink','pen','sensitivity','pencil','strength']) $(id).oninput=settings
+$('width').oninput=()=>$('pixels').textContent=$('width').value+' px'
+$('width').oninput()
+settings()
+
+function select(group,index) {
+  Array.from($(group).children).forEach((button,i)=>button.setAttribute('aria-pressed',i===index))
+}
+function setView(index) {
+  view=index
+  select('views',index)
+  panes.forEach((pane,i)=>pane.hidden=index!==2 && i!==index)
+  if(index===0) setTool(0)
+  resize(1)
+}
+function setTool(index) {
+  if(index && view===0) setView(1)
+  tool=index
+  select('tools',index)
+  result.style.touchAction=zoom===1 && !tool?'pan-y':'none'
+  result.classList.toggle('draw',!!index)
+}
+Array.from($('views').children).forEach((b,i)=>b.onclick=()=>setView(i))
+Array.from($('tools').children).forEach((b,i)=>b.onclick=()=>setTool(i))
+function resize(multiplier) {
+  zoom=Math.min(8,Math.max(1,multiplier))
+  const box=scrolls[view===0?0:1]
+  const scale=Math.min((box.offsetWidth-30)/source.width,(box.offsetHeight-28)/source.height)*zoom
+  for(const canvas of [source,result]) {
+    canvas.style.width=source.width*scale+'px'
+    canvas.style.height=source.height*scale+'px'
+  }
+  for(const s of scrolls) s.scrollTo((s.scrollWidth-s.clientWidth)/2,(s.scrollHeight-s.clientHeight)/2)
+  for(const canvas of [source,result]) canvas.style.touchAction=zoom===1 && !(canvas===result && tool)?'pan-y':'none'
+  $('fit').textContent=Math.round(zoom*100)+'%'
+  $('minus').disabled=zoom===1
+  $('plus').disabled=zoom===8
+}
+new ResizeObserver(()=>resize(zoom)).observe($('stage'))
+$('minus').onclick=()=>resize(zoom/1.5)
+$('plus').onclick=()=>resize(zoom*1.5)
+$('fit').onclick=()=>resize(1)
+scrolls.forEach((s,i)=>s.onscroll=()=>{
+  if(view===2) scrolls[1-i].scrollTo(s.scrollLeft,s.scrollTop)
+})
+function point(e) {
+  const r=result.getBoundingClientRect()
+  return [(e.clientX-r.left)*result.width/r.width,(e.clientY-r.top)*result.height/r.height]
+}
+for(const canvas of [source,result]) {
+  canvas.onpointerdown=e=>{
+    if(drag || e.button!==0) return
+    canvas.setPointerCapture(e.pointerId)
+    const box=canvas.parentElement
+    drag={id:e.pointerId,x:e.clientX+box.scrollLeft,y:e.clientY+box.scrollTop}
+    if(canvas===result && tool) {
+      const p=point(e)
+      drag.stroke={points:[p],restore:tool===2,width:Number($('width').value)*result.width/result.getBoundingClientRect().width}
+      strokes.push(drag.stroke)
+      paint(drag.stroke,p,p)
+      $('undo').disabled=$('clear').disabled=false
+    }
+  }
+  canvas.onpointermove=e=>{
+    if(drag?.id!==e.pointerId) return
+    const s=drag.stroke
+    if(!s) return canvas.parentElement.scrollTo(drag.x-e.clientX,drag.y-e.clientY)
+    const p=point(e)
+    paint(s,s.points.at(-1),p)
+    s.points.push(p)
+  }
+  canvas.onlostpointercapture=e=>{if(drag?.id===e.pointerId) drag=null}
+}
+$('undo').onclick=()=>{strokes.pop();redraw()}
+$('clear').onclick=()=>{strokes=[];redraw()}
+$('save').onclick=()=>{
+  if(pending) processSheet()
+  const link=document.createElement('a')
+  link.download=fileName+'-去手写.png'
+  result.toBlob(blob=>{
+    link.href=URL.createObjectURL(blob)
+    link.click()
+    setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+  })
+}
+
+// The example goes through the same pixel processing as an uploaded photo.
+loadSheet(1000,1380,c=>{
+  function print(text,x,y,size=34,bold=false) {
+    c.fillStyle='#222222'
+    c.font=(bold?'bold ':'')+size+'px "Noto Sans CJK SC",serif'
+    c.fillText(text,x,y)
+  }
+  function line(path,color='#252525',width=2) {
+    c.strokeStyle=color
+    c.lineWidth=width
+    c.lineJoin=c.lineCap='round'
+    c.stroke(new Path2D(path))
+  }
+  print('数 学 单 元 练 习 卷',245,121,55,true)
+  print('班级 __________       姓名 __________       得分 __________',101,208,31)
+  line('M80 248H920')
+  print('一、直接写出得数。',82,338,39,true)
+  print('36 + 48 =',112,440,42)
+  print('72 ÷ 8 =',554,440,42)
+  print('15 × 6 =',112,548,42)
+  print('93 − 27 =',554,548,42)
+  print('二、填空题。',82,679,39,true)
+  print('1.    3 千米 =（                           ）米',112,778,38)
+  print('2.    一个正方形的边长是 5 厘米，它的周长是',112,875,36)
+  print('（             ）厘米。',155,955,36)
+  print('三、解决问题。',82,1082,39,true)
+  print('一本故事书有 96 页，小明每天看 8 页，几天能看完？',112,1175,33)
+  const blue='#3054b7',blueBlack='#192131',red='#e34445'
+  line('M365 406 C419 356 307 382 368 416 S329 457 365 406 M426 380 L398 421 L445 415 M431 392 L425 446 M772 404 C789 358 736 387 742 408 Q751 422 772 398 L755 446',blue,6)
+  line('M362 511 C380 470 315 496 332 520 Q351 533 363 504 L344 553 M398 490 C361 514 384 573 407 534 Q423 493 398 490 M774 486 Q716 548 757 548 C789 534 758 496 741 530 M827 485 Q771 547 805 543 C836 534 812 495 790 530',blue,6)
+  c.save()
+  c.translate(-55,0)
+  line('M431 727 Q492 704 440 744 Q492 752 428 786 M497 723 C457 745 483 817 510 753 Q518 712 497 723 M548 721 C506 764 541 807 559 752 Q567 713 548 721 M602 719 C561 745 586 813 615 746 Q619 716 602 719',blueBlack,6)
+  c.restore()
+  line('M214 914 Q240 868 258 909 Q260 928 213 955 L260 949 M301 895 C262 912 272 982 309 936 Q322 893 301 895',blueBlack,6)
+  line('M445 455 l32 21 68 -102 M804 451 l24 21 63 -97 M431 559 l24 20 73 -92 M846 557 l20 19 64 -91 M680 758 l36 33 100 -108 M414 947 l29 29 94 -103',red,8)
+  line('M210 1240 Q205 1200 182 1233 Q173 1267 210 1240 L197 1288 M266 1216 Q203 1283 248 1284 C275 1266 250 1233 231 1260 M300 1252 l54 -3 M327 1228 l1 2 M324 1274 l1 2 M408 1247 C467 1185 344 1230 406 1253 S365 1310 408 1247 M475 1237 l43 -2 M475 1260 l43 -3 M559 1230 l18 -14 -9 68 M608 1227 Q639 1189 646 1230 L605 1283 L649 1276','#999999',6)
+})

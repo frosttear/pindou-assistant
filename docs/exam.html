@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>试卷去手写 · 豆格</title>
+<link rel="stylesheet" href="exam.css">
+</head>
+<body>
+<header><nav>
+<a href="index.html"><svg viewBox="0 0 13 11" width="34"><path fill="#794cff" d="M2 0h3v1h1v1h1V1h1V0h3v1h1v1h1v3h-1v1h-1v1h-1v1H9v1H8v1H7v1H6v-1H5V9H4V8H3V7H2V6H1V5H0V2h1V1h1"/><path fill="white" d="M2 2h2v1H3v1H2z"/></svg>豆格</a>
+<h1>试卷去手写</h1><a class="back" href="index.html">拼豆图纸</a>
+<button class="primary" id="save" data-i="download">下载 PNG</button>
+</nav></header>
+<main>
+<aside>
+<h2 data-i="sliders-horizontal">处理设置</h2>
+<input type="file" hidden accept="image/jpeg,image/png,image/webp" id="file">
+<button id="drop"><span data-i="image-plus"></span><b id="name">点击上传或拖入试卷</b><small>JPG、PNG、WebP</small></button>
+<p role="status" id="status">当前为示例 · 图片仅在本机处理</p>
+<section>
+<h3>自动擦除</h3>
+<label><input type="checkbox" id="ink" checked>彩色笔迹</label>
+<div class="pen-row">
+<label><input type="checkbox" id="pen" checked>蓝黑钢笔</label>
+<select id="sensitivity" aria-label="蓝黑钢笔识别灵敏度">
+<option value="10">标准</option>
+<option value="5">加强</option>
+</select>
+</div>
+<p>墨色接近黑色时可选「加强」。偏蓝的印刷字也可能被擦除。</p>
+<label><input type="checkbox" id="pencil" checked>浅色铅笔</label>
+<label for="strength">铅笔擦除强度<output id="value"></output></label>
+<input type="range" id="strength" min="0" max="100" value="45">
+<p>若题目变淡，请降低强度。彩印试卷建议关闭彩色笔迹。</p>
+</section>
+<section>
+<h3>手动修正</h3>
+<p>黑笔字可用橡皮擦清除。误擦题目时，切换到还原笔涂回原图。</p>
+<label for="width">笔刷大小<output id="pixels"></output></label>
+<input type="range" id="width" min="3" max="80" value="22">
+</section>
+</aside>
+<article>
+<div class="head"><h2 data-i="scan">试卷预览</h2>
+<div class="group" id="views"><button>原图</button><button>处理后</button><button>对比</button></div></div>
+<div id="stage">
+<div class="pane"><span>原图</span><div class="scroll"><canvas id="source" aria-label="原图"></canvas></div></div>
+<div class="pane"><span>处理后</span><div class="scroll"><canvas id="result" aria-label="处理后试卷"></canvas></div></div>
+</div>
+<div class="bar">
+<div class="group" id="tools"><button>移动</button><button>橡皮擦</button><button>还原笔</button></div>
+<button id="undo" data-i="rotate-ccw" disabled>撤销</button>
+<button id="clear" disabled>清空笔刷</button>
+<div class="zoom"><button id="minus" data-i="minus" aria-label="缩小"></button><button id="fit" title="适应页面">100%</button><button id="plus" data-i="plus" aria-label="放大"></button></div>
+</div>
+</article>
+</main>
+<script src="icons.js"></script>
+<script src="exam.js?v=2"></script>
+</body></html>

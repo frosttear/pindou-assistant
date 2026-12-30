@@ -1,0 +1,74 @@
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.55 system-ui,"Noto Sans CJK SC",sans-serif;color:#29263f;background:#f6f6fc;--accent:#7044e8;--border:#e6e5ef}
+header,aside,article{background:white;border:1px solid var(--border)}
+nav,main{width:min(1320px,94%);margin:auto}
+nav,a,button,h2,.head,.bar,.group,label,.zoom{display:flex;align-items:center;gap:9px}
+nav{height:74px;gap:20px}
+a{text-decoration:none;color:inherit;font-size:24px;font-weight:750}
+.back{margin-left:auto;font-size:14px;color:var(--accent);font-weight:600}
+h1{font-size:17px;padding-left:20px;border-left:1px solid var(--border);font-weight:500}
+button,input{font:inherit;color:inherit;cursor:pointer;accent-color:var(--accent)}
+button{background:none;border:none;border-radius:9px;padding:9px;justify-content:center;font-weight:500}
+button:hover{background:#f4f1ff;color:var(--accent)}
+button:disabled{opacity:.4;cursor:default}
+.primary{background:var(--accent);color:white;padding:11px 18px}
+.primary:hover{background:#5931cf;color:white}
+[data-i] svg{width:18px;height:18px}
+main{display:grid;grid-template-columns:286px minmax(0,1fr);gap:22px;margin:26px auto}
+aside,article{border-radius:18px;overflow:hidden}
+aside{padding:22px}
+h2,h3,p{margin:0}
+h2{font-size:18px}
+h2 svg{color:var(--accent)}
+h3{font-size:15px}
+#drop{width:100%;flex-direction:column;gap:4px;padding:18px 6px;margin:18px 0 8px;border:1.5px dashed #baa7fc;background:#faf8ff;border-radius:12px}
+#drop:hover,body.over #drop{background:#eee8ff;border-color:var(--accent)}
+#drop svg{width:29px;height:29px;color:var(--accent)}
+#name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+small,p{color:#77748b;font-size:13px}
+#status{text-align:center}
+section{border-top:1px solid var(--border);margin-top:18px;padding-top:18px}
+section p,label{margin-top:10px}
+input{margin:0}
+input[type=checkbox]{width:16px;height:16px}
+input[type=range]{width:100%;margin-top:8px}
+output{margin-left:auto;color:var(--accent);font-weight:600}
+article{display:flex;flex-direction:column}
+.head,.bar{padding:16px 20px;flex-wrap:wrap}
+.group,.zoom{gap:2px;background:#f3f3f9;border-radius:10px;padding:4px}
+.group button,.zoom button{padding:6px 13px;border-radius:7px}
+.head .group,.zoom{margin-left:auto}
+button[aria-pressed=true]{background:white;color:var(--accent);box-shadow:0 1px 4px #27204318}
+#stage{background:radial-gradient(#dbdbe8 .8px,transparent 1px) 0 0/15px 15px,#f1f1f8;display:flex;flex:1;min-height:clamp(520px,calc(100dvh - 280px),1050px)}
+.pane{flex:1;position:relative}
+.pane+.pane{border-left:1px solid #dad9e7}
+.pane span{position:absolute;left:50%;transform:translateX(-50%);top:12px;font-size:13px;color:#645e80;font-weight:600}
+.pane+.pane span{color:var(--accent)}
+.scroll{position:absolute;inset:40px 0 0;overflow:auto;display:flex;padding:6px 14px 20px;scrollbar-width:thin}
+canvas{flex:none;margin:auto;background:white;box-shadow:0 3px 12px #25233a20;cursor:grab;touch-action:none}
+#result.draw{cursor:crosshair}
+@media(max-width:1020px){
+main{grid-template-columns:242px minmax(0,1fr);gap:12px}
+aside{padding:16px}
+.bar,.head{padding:12px;gap:5px}
+button,.group button,.zoom button{padding:6px 8px}
+}
+@media(max-width:800px){
+nav{gap:8px;height:62px}a{font-size:18px;gap:4px}a svg{width:25px}
+h1{padding-left:8px;font-size:14px}.primary,.back{font-size:12px}.primary{padding:9px;gap:4px}
+main{display:flex;flex-direction:column;margin:12px auto}
+aside,article{width:100%}aside{display:contents}
+aside h2{display:none}
+#drop{margin:0;padding:12px;flex-direction:row;gap:9px;background:white}
+#drop svg{width:22px;height:22px}#drop small{white-space:nowrap}
+#status{margin:-6px 0}
+section{order:2;margin:0;padding:16px;border:1px solid var(--border);border-radius:14px;background:white}
+#stage{min-height:60dvh}
+h2{font-size:16px}.bar,.head{font-size:13px}
+.bar{justify-content:center}
+}
+@media(max-width:380px){.back{display:none}.primary{margin-left:auto}}
+.pen-row{display:flex;align-items:center;justify-content:space-between;margin-top:10px}
+.pen-row label{margin:0}
+.pen-row select{font:inherit;color:var(--accent);background:#f6f3ff;border:1px solid var(--border);border-radius:7px;padding:4px 8px}
+.pen-row select:disabled{opacity:.45}

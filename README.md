@@ -20,3 +20,9 @@
 运行测试用 node tests/palette.test.cjs。GitHub Pages 从 main 分支的 /docs 目录发布。
 
 安装 Playwright 及 Chromium 后，在仓库根目录运行 node tests/sizes.cjs 可验证尺寸和自动配色。可通过 CHROME_BIN 指定浏览器路径。
+
+## 试卷去手写
+
+打开 [试卷去手写](docs/exam.html)，上传 JPG、PNG 或 WebP 试卷。页面在本机按纸张底色、颜色和亮度清理彩笔、蓝黑钢笔与浅铅笔。「蓝黑钢笔」默认开启，墨色较深时可选择「加强」，偏蓝的印刷字可能被误擦。纯黑手写字可放大后用橡皮擦清除。彩印和浅灰印刷可能被误擦，还原笔会恢复该处的原始像素，包括叠加的笔迹。导出 PNG 前请对照原图检查。
+
+处理时等比限制长边为 4096 像素、总像素为 1200 万。可运行 `node tests/exam.cjs` 测试上传、清理、手动修正及下载。
