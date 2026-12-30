@@ -299,13 +299,17 @@ function equalLengthCorrection(before,after) {
 function compareReadings(line,other) {
   if(line.text===other.text || other.conf<.65 || !other.text.trim()) return
   line.alternative=other.text.trim()
-  if(!equalLengthCorrection(line.text,other.text)) return
-  const chars=Array.from(line.text),candidate=Array.from(other.text)
+  if(!equalLengthCorrection(line.text.trim(),line.alternative)) return
+  const chars=Array.from(line.text.trim()),candidate=Array.from(line.alternative)
+  const firstOffset=line.text.length-line.text.trimStart().length
+  const nextOffset=other.text.length-other.text.trimStart().length
+  const single=chars.filter((c,i)=>c!==candidate[i]).length===1
   for(let j=0;j<chars.length;j++) {
-    if(other.scores[j]>.96 && other.scores[j]-line.scores[j]>.18) chars[j]=candidate[j]
+    const first=line.scores[j+firstOffset],next=other.scores[j+nextOffset]
+    if((next>.96 && next-first>.18) || (single && first<.65 && next>.9)) chars[j]=candidate[j]
   }
   const corrected=chars.join('')
-  if(corrected!==line.text) {
+  if(corrected!==line.text.trim()) {
     line.before=line.text.trim()
     line.text=corrected
   }

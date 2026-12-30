@@ -26,6 +26,21 @@ const {pathToFileURL}=require('node:url')
     assert.equal(await page.locator('#suggestions button').count(),1)
     await page.click('#suggestions button')
     assert.equal(await page.evaluate(()=>draft.rows[0].items[0].text),after)
+    await page.evaluate(()=>{
+      const item=draft.rows[0].items[0]
+      item.text='湘合运算专项练习'
+      item.scores=[.4]
+      compareReadings(item,{text:'混合运算专项练习',scores:[.93],conf:.98})
+      renderParts()
+    })
+    const title=page.locator('#parts input[type=text]')
+    assert.equal(await title.inputValue(),'混合运算专项练习')
+    await page.click('.reading button')
+    assert.equal(await title.inputValue(),'湘合运算专项练习')
+    await page.click('.reading button')
+    assert.equal(await title.inputValue(),'混合运算专项练习')
+    await title.fill('混合运算专项练习2')
+    assert.ok(await page.isHidden('.reading button'))
     console.log('Equal-length Chinese correction and protected characters passed')
   } finally {await b.close()}
 })()

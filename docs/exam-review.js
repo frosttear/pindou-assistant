@@ -151,6 +151,31 @@ $('paperPreview').onclick=e=>{
   const target=c.symbols?.find(t=>Math.abs(t.x-x)<t.radius && Math.abs(t.y-y)<7)
   if(target) chooseOperator(tokenViews.get(target.item),target.index)
 }
+function addReading(group,input,item) {
+  const box=document.createElement('div'),note=document.createElement('small'),button=document.createElement('button')
+  box.className='reading'
+  const original=item.before || item.text
+  function update() {
+    const applied=input.value===item.alternative
+    const target=applied?original:item.alternative
+    const allowed=equalLengthCorrection(input.value,target) && input.value!==target
+    note.textContent=applied?'已采用复核结果 · 初次识别为「'+original+'」':'第二次识别为「'+item.alternative+'」'
+    if(!allowed && !applied) note.textContent+=' · 字数或受保护字符有差异，请手动核对'
+    button.textContent=applied?'恢复初次识别':'采用复核结果'
+    button.hidden=!allowed
+    button.disabled=input.disabled
+    button.onclick=()=>{
+      if(input.disabled || !equalLengthCorrection(input.value,target)) return
+      input.value=target
+      input.dispatchEvent(new Event('input',{bubbles:true}))
+    }
+  }
+  box.append(note,button)
+  group.append(box)
+  input.addEventListener('input',update)
+  group.querySelector('input[type=checkbox]').addEventListener('change',()=>queueMicrotask(update))
+  update()
+}
 function renderParts() {
   clearReview()
   tokenViews.clear()
@@ -185,11 +210,7 @@ function renderParts() {
         if(!compareOriginal) refreshPaper()
       }
       group.append(bar,input)
-      if(item.alternative) {
-        const info=document.createElement("small")
-        info.textContent=(item.before?"自动修正前："+item.before+" · ":"")+"复核读数："+item.alternative
-        group.append(info)
-      }
+      if(item.alternative) addReading(group,input,item)
     }
     toggle.onchange=()=>{
       row.keep=toggle.checked

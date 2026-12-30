@@ -136,3 +136,6 @@ h2{font-size:16px}.bar,.head{font-size:13px}
 #modelConfig p{margin-top:8px;color:#565269}
 #modelConfig #modelHost{overflow-wrap:anywhere;color:var(--accent);font-weight:600}
 #modelConfig>div{justify-content:flex-end}
+.reading{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:6px;overflow-wrap:anywhere}
+.reading button{background:#eee9ff;color:var(--accent);font-size:13px;padding:8px 10px}
+.reading button[hidden]{display:none}
