@@ -97,11 +97,15 @@ const pageEditor=(()=>{
     button('下移',()=>move(1),!next)
     const flexible=r=>r && !r.clip && !r.pair && !['表格','示意图'].includes(r.type)
     if(['题干','补充'].includes(active.type) && !active.grid && !active.columns) {
+      if(active.items.length>1) select('分段空格',[['','按原图'],[0,'紧凑'],[.5,'半字'],[1,'一字'],[2,'两字'],[4,'四字']],group.wordGap??'',v=>{
+        if(v==='') delete group.wordGap
+        else group.wordGap=Number(v)
+      })
       select('序号段落',[['','自动'],['main','一级题号'],['sub','二级小题'],['continue','接上段正文'],['plain','普通段落']],
         group.paragraph||'',v=>{group.paragraph=v;if(v) delete group.align})
     }
     if(['标题','题干','大题','单元','补充'].includes(active.type) && !active.grid) {
-      select('字体',[['',active.autoFace?'自动 · '+(active.autoFace==='serif'?'宋体':'黑体'):'自动'],['sans','黑体'],['serif','宋体']],group.face||'',v=>group.face=v)
+      select('字体',[['',active.autoFace?'自动 · '+({kai:'楷体',serif:'宋体',sans:'黑体'}[active.autoFace]):'自动'],['sans','黑体'],['serif','宋体'],['kai','楷体']],group.face||'',v=>group.face=v)
       select('字重',[['',active.autoBold?'自动 · 加粗':'自动'],['normal','常规'],['bold','加粗']],group.weight||'',v=>group.weight=v)
       select('左缩进',[['',active.autoIndent!=null?'自动 · '+active.autoIndent+' 字':'自动'],...[0,1,2,3,4,5].map(n=>[n,n+' 字'])],group.indent??'',v=>{if(v==='') delete group.indent;else group.indent=Number(v)})
     }
@@ -131,7 +135,7 @@ const pageEditor=(()=>{
       }
     }
     if(active.clip && !active.redraw) select('配图大小',[[.75,'75%'],[1,'100%'],[1.25,'125%'],[1.5,'150%']],group.pictureScale||1,v=>group.pictureScale=Number(v))
-    else select('字号',[['',active.autoSize?'自动 · '+active.autoSize+' pt':'自动'],[9,'9 pt'],[11,'11 pt'],[12,'12 pt'],[14,'14 pt'],[16,'16 pt'],[18,'18 pt']],group.size||'',v=>group.size=Number(v))
+    else select('字号',[['',active.autoSize?'自动 · '+active.autoSize+' pt':'自动'],[9,'9 pt'],[11,'11 pt'],[12,'12 pt'],[14,'14 pt'],[16,'16 pt'],[18,'18 pt'],[22,'22 pt'],[26,'26 pt'],[30,'30 pt']],group.size||'',v=>group.size=Number(v))
     select('下方留白',[['','自动'],[0,'无'],[24,'小'],[48,'中'],[96,'大'],[144,'特大']],group.space??'',v=>{
       if(v==='') delete group.space
       else group.space=Number(v)

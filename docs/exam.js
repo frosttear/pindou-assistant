@@ -62,6 +62,7 @@ function processSheet() {
       continue
     }
     if(region===2) {marks[i]=2;continue}
+    if(region===1 && zone.pronunciation) {marks[i]=1;continue}
     if(structured) {
       if(shapes.fields[position]) {
         if(identity) marks[i]=shapes.fields[position]
@@ -91,6 +92,24 @@ function processSheet() {
     out[k]=paper[t];out[k+1]=paper[t+1];out[k+2]=paper[t+2]
   }
   clean.getContext('2d').putImageData(frame,0,0)
+  if(zone?.answerLines?.length || zone?.answerCells?.length) {
+    const ctx=clean.getContext('2d')
+    ctx.save()
+    ctx.scale(w/zone.w,h/zone.h)
+    ctx.strokeStyle='#444'
+    ctx.lineWidth=1.4
+    ctx.fillStyle='#333'
+    ctx.textBaseline='middle'
+    for(const cell of zone.answerCells) {
+      ctx.font=cell.h*.66+'px serif'
+      ctx.fillText('(',cell.x-cell.w*.4,cell.y)
+      ctx.fillText(')',cell.x+cell.w*.32,cell.y)
+    }
+    for(const [l,y,r,end] of zone.answerLines) {
+      ctx.beginPath();ctx.moveTo(l,y);ctx.lineTo(r,end);ctx.stroke()
+    }
+    ctx.restore()
+  }
   if(zone?.rules) {
     const pen=clean.getContext('2d')
     pen.save()

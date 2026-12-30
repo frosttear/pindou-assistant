@@ -220,7 +220,10 @@ function examLayout({lines,w,h,ctx,grids=[]},canvas) {
     }
   }
 
+  examLanguage.detect(rows,w,h,dark)
   examStructure.detect(rows,w,shortRules)
+  separateBlanks(rows,w,h,data)
+  for(const row of rows) for(const item of row.items) delete item.positions
 
   // Faint or tilted rules may not survive thresholding. Two matching
   // rows with several aligned cell centers can still define the grid.
@@ -349,7 +352,7 @@ function examLayout({lines,w,h,ctx,grids=[]},canvas) {
       else if(row.items.length>=2 && row.items.filter(i=>/\d.+\d/.test(i.text) && i.conf>.85).length>=2) row.type='算式'
       else row.type='答题区'
     }
-    if(row.type==='题干' && row.items.length>1) row.items=row.items.filter(i=>i.conf>.54 || i.text.length>1 || blankFragment(i.text))
+    if(row.type==='题干' && row.items.length>1) row.items=row.items.filter(i=>i.phonetic || i.conf>.54 || i.text.length>1 || blankFragment(i.text))
     row.keep=row.type!=='答题区'
     for(const i of row.items) {
       if(!row.columns) i.y=row.y
@@ -438,7 +441,14 @@ function buildRegionMask(doc,canvas) {
     ctx.drawImage(canvas,0,0,w,h)
     for(const cell of cells) clearCell(ctx,cell,rect)
   }
-  return {w,h,mask}
+  const answerCells=rows.filter(row=>!row.keep && row.answerCells).flatMap(row=>row.answerCells)
+  for(const cell of answerCells) rect(cell.x,cell.y,cell.w,cell.h,2)
+  const answerLines=[]
+  for(const row of rows) if(row.keep) for(const {answer:a} of row.items) if(a && !a.restore) {
+    rect(a.x,a.y+3,a.w,a.h+6,2)
+    answerLines.push([a.l,a.top,a.r,a.end])
+  }
+  return {w,h,mask,answerLines,answerCells,pronunciation:rows.some(row=>row.items.some(i=>i.phonetic))}
 }
 
 // Only clear the gap between two narrow, tall parentheses. If the pair

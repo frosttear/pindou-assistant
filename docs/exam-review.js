@@ -113,13 +113,15 @@ function refreshPaper() {
   }
 }
 function regionBoxes(row) {
-  return row.clip && !row.redraw?[row.clip]:row.items
+  if(row.answerCells) return row.answerCells
+  return row.clip && !row.redraw?[row.clip]:row.items.flatMap(i=>i.answer?[i,i.answer]:[i])
 }
 function drawRegions(pen,c) {
   pen.scale(c.width/draft.w,c.height/draft.h)
   for(const row of draft.rows) for(const item of regionBoxes(row)) {
-    pen.fillStyle=row.keep?'#0faa6733':'#ea345844'
-    pen.strokeStyle=row.keep?'#078b48':'#c71f43'
+    const keep=row.keep && (!item.isAnswer || item.restore)
+    pen.fillStyle=keep?'#0faa6733':'#ea345844'
+    pen.strokeStyle=keep?'#078b48':'#c71f43'
     pen.fillRect(item.x-item.w/2,item.y-item.h/2,item.w,item.h)
     pen.strokeRect(item.x-item.w/2,item.y-item.h/2,item.w,item.h)
   }
@@ -179,6 +181,15 @@ $('paperPreview').onclick=e=>{
       if(gap>8) continue
       const score=gap+Math.hypot(dx,dy)*.0001
       if(score<best) {best=score;hit=index}
+    }
+    if(hit>=0 && draft.rows[hit].keep) {
+      const x=px/sx,y=py/sy
+      const item=draft.rows[hit].items.find(({answer:a})=>a && Math.abs(a.x-x)<=a.w/2 && Math.abs(a.y-y)<=a.h/2)
+      if(item) {
+        item.answer.restore=!item.answer.restore
+        syncRegions();refreshPaper();recentExams.changed()
+        return
+      }
     }
     if(hit>=0) $('parts').children[hit].querySelector('input[type=checkbox]').click()
     return
@@ -368,6 +379,22 @@ function renderParts() {
         modelReview.highlight(item,input)
         input.className=''
         if(['print','compare'].includes(paperView)) refreshPaper()
+      }
+      if(item.phonetic) {
+        const caption=document.createElement('label'),box=document.createElement('input')
+        box.type='checkbox'
+        box.checked=!examLanguage.useClip(item)
+        caption.append(box,'用下方文字替换原图拼音（请核对声调和空格）')
+        box.onchange=()=>{
+          item.asText=box.checked
+          if(!box.checked) {
+            input.value=item.phonetic.text
+            input.dispatchEvent(new Event('input',{bubbles:true}))
+          }
+          refreshPaper()
+        }
+        input.addEventListener('input',()=>{box.checked=!examLanguage.useClip(item)})
+        group.append(caption)
       }
       group.append(bar,input)
       modelReview.highlight(item,input)

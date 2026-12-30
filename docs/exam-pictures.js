@@ -12,6 +12,19 @@ function pictureCanvas(doc,box,max=2200) {
   c.width=Math.max(1,Math.round(w*scale))
   c.height=Math.max(1,Math.round(h*scale))
   c.getContext('2d').drawImage(source,box.x*sx-w/2,box.y*sy-h/2,w,h,0,0,c.width,c.height)
+  if(box.printInk) {
+    if(box.check) clearPronunciationTick(c,source,box.x*sx-w/2,box.y*sy-h/2,w,h)
+    const ctx=c.getContext('2d'),frame=ctx.getImageData(0,0,c.width,c.height),d=frame.data
+    const levels=[]
+    for(let k=1;k<d.length;k+=4) levels.push(d[k])
+    levels.sort((a,b)=>a-b)
+    const paper=levels[Math.floor(levels.length*.8)]
+    for(let k=0;k<d.length;k+=4) {
+      const ink=paper-d[k+1]
+      d[k]=d[k+1]=d[k+2]=255-(ink-13)*2.4
+    }
+    ctx.putImageData(frame,0,0)
+  }
   return c
 }
 function pictureRow(clip) {
