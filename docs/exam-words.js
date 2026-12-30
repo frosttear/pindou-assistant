@@ -108,7 +108,8 @@ function wordGrid(lines,w,h,ctx) {
           if(n>=3 && i-endInk<6) endInk=i
         }
         const l=Math.max(0,x-6),r=Math.min(right-10,endInk+4)
-        prompts.push({col,row,x:(l+r)/2,y,w:r-l,h:Math.round(pitch*.86),slope:0,end:right-16,ruled:best>=pitch*1.3})
+        prompts.push({col,row,x:(l+r)/2,y,w:r-l,h:Math.round(pitch*.86),slope:0,end:right-16,ruled:best>=pitch*1.3,
+          ruleRatio:best>=pitch*1.3?best/(right-x):undefined})
         expected=Math.round(y+pitch)
       }
     }

@@ -393,7 +393,7 @@ const nativeExam=(()=>{
       })
       return bands.filter(b=>b.items.length)
     })
-    const margin=layout?.margin||42,width=pw-2*margin,blocks=[],lines=[],pictures=[]
+    const margin=layout?.margin||42,width=pw-2*margin,blocks=[],lines=[],pictures=[],rules=[]
     examStructure.guides(groups,doc,width)
     examFormat.apply(groups,doc)
     const metrics=surface(1,1)
@@ -458,6 +458,7 @@ const nativeExam=(()=>{
       return result
     }
     const moves=offsets(layout?.itemMoves),answerMoves=offsets(layout?.answerMoves)
+    const widths=offsets(layout?.ruleWidths)
     const rightMoves=layout?.rightAnswerMoves?offsets(layout.rightAnswerMoves):answerMoves
     function dx(item,side) {
       const offsets=side===1?rightMoves:side===0?answerMoves:moves
@@ -568,13 +569,20 @@ const nativeExam=(()=>{
           const [from,end]=row.blankStops[j].map(x=>x-shift)
           block(item,left+start,from-start-2,size)
           Object.assign(blocks.at(-1),{text,offset})
-          underline(item,left+from,left+end,size)
-          start=end+8
+          const next=row.blankStops[j+1]
+          const limit=next?next[0]-shift-10-Math.max(12,metrics.measureText(parts[j+1].text).width):span
+          // Smooth small detection jitter across rows but retain visibly
+          // different lengths even when prompts share the same column.
+          const measured=item.underline*row.sourceScale
+          const stop=Math.abs(measured-(end-from))>(end-from)*.08
+            ?Math.min(from+measured,Math.max(end,limit)):end
+          const extra=underline(item,left+from,left+stop,size,limit-stop)
+          start=Math.max(end,stop+extra)+8
         })
         return
       }
       const gaps=parts.map(({item,text},j)=>{
-        if(item.underline) return item.underline*(row.sourceScale||.65)
+        if(item.underline) return item.underline*(row.sourceScale||width/doc.w)+6
         const end=text.match(/[（(](\s*)$/),start=parts[j+1]?.text.match(/^(\s*)[）)]/)
         if(!end || !start) {
           const next=parts[j+1]?.item
@@ -600,6 +608,7 @@ const nativeExam=(()=>{
       const slack=Math.max(0,span-indent-totalWidth)
       const align=row.align||row.autoAlign
       let x=left+indent+slack*(align==='center' ? .5 : align==='right'?1:0)
+      let spare=slack*(align==='center' ? .5 : align==='right'?0:1)
       parts.forEach(({item,text,offset},j)=>{
         const available=lengths[j]*factor
         const blank=gaps[j]*factor
@@ -609,19 +618,27 @@ const nativeExam=(()=>{
           Object.assign(blocks.at(-1),{text,offset})
         }
         if(item.underline) {
-          underline(item,x+available-blank+2,x+available-4,size)
+          const extra=underline(item,x+available-blank+2,x+available-4,size,spare)
           if(item.answer?.restore && item.answer.text) {
-            block(item,x+available-blank+2,Math.max(1,blank-6),size,true)
+            block(item,x+available-blank+2,Math.max(1,blank-6+extra),size,true)
             blocks.at(-1).text=item.answer.text
           }
+          x+=extra
+          spare-=extra
         }
         x+=available
       })
     }
-    function underline(item,from,to,em) {
-      const offset=dx(item)
-      const base=y+Math.max(6.5,em*.59)*unit
-      if(to>from) lines.push([from+offset,base,to+offset,base,1.15])
+    // Keep the measured span as the default. Store only explicit overrides,
+    // in PDF points, and reserve space for the remainder of the line.
+    function underline(item,from,to,em,spare) {
+      if(to<=from) return 0
+      const x=from+dx(item),base=y+Math.max(6.5,em*.59)*unit
+      const auto=to-from,max=Math.max(auto,Math.min(pw-4-x,auto+spare))
+      const length=Math.min(max,widths.get(item)||auto)
+      rules.push({id:current.id,line:current.line??0,item,x,y:base,width:length,auto,max,size:8})
+      lines.push([x,base,x+length,base,1.15])
+      return length-auto
     }
     function inset(row,span) {
       const em=(row.size||row.autoSize||12)*unit
@@ -675,7 +692,9 @@ const nativeExam=(()=>{
           const [offset,cell]=cellAt(j,width)
           const x=margin+offset,space=Math.min(cell*.54,Math.max(19,item.text.length*12*unit))
           block(item,x,space,12)
-          underline(item,x+space+4,x+cell-12,row.size||13)
+          const start=x+space+4,room=x+cell-5-start
+          const length=item.ruleRatio?Math.min(room,cell*item.ruleRatio):room-7
+          underline(item,start,start+length,row.size||13,room-length)
         }
       } else if(row.clip || row.figure || row.pair) {
         const caption=row.figure || row.clip?row.caption:row
@@ -844,10 +863,10 @@ const nativeExam=(()=>{
       if(decorated.some(other=>other!==b && overlaps(other.x,other.y-other.size*.55,other.available,other.size*1.1)) ||
         pictures.some(pic=>overlaps(pic.x,pic.y,pic.w,pic.h))) delete b.badge
     }
-    return {pw,ph,blocks:decorated,lines,pictures,groups,checkSymbols}
+    return {pw,ph,blocks:decorated,lines,pictures,rules,groups,checkSymbols}
   }
   function preview(doc,canvas) {
-    const {pw,ph,blocks,lines,pictures,groups,checkSymbols}=typeset(doc)
+    const {pw,ph,blocks,lines,pictures,rules,groups,checkSymbols}=typeset(doc)
     canvas.formats=new Map(groups.map(r=>[r.id,{autoSize:r.autoSize,autoIndent:r.regionIndent??(r.numbering && !r.numbering.letter?null:r.autoIndent),autoRight:r.autoRight,numbered:!!r.numbering,autoAlign:r.autoAlign,autoBold:r.autoBold,autoFace:r.autoFace}]))
     if(!canvas.loadingFace) {
       const pending=pendingFaces(blocks)
@@ -862,6 +881,7 @@ const nativeExam=(()=>{
     canvas.width=Math.round(pw*2);canvas.height=Math.round(ph*2)
     const c=canvas.getContext('2d')
     canvas.symbols=checkSymbols
+    canvas.rules=rules
     canvas.regions=[]
     c.scale(2,2)
     c.fillStyle='white';c.fillRect(0,0,pw,ph)

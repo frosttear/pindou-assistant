@@ -189,7 +189,8 @@ function equationBar(input,bar) {
 function paperTarget(canvas,x,y) {
   let hit,score=Infinity
   const slop=Math.min(12,6*canvas.width/(2*canvas.getBoundingClientRect().width))
-  for(const r of canvas.regions||[]) {
+  const targets=pageEditor.active?[...canvas.regions,...canvas.rules]:canvas.regions
+  for(const r of targets||[]) {
     const dx=Math.max(0,r.x-x,x-r.x-r.width)
     const dy=Math.max(0,Math.abs(y-r.y)-r.size*.5)
     const gap=Math.hypot(dx,dy)

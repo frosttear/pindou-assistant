@@ -55,12 +55,14 @@ const {chromium}=require('playwright')
       nativeExam.preview(draft,canvas)
       const pdf=await nativeExam.pdf(draft)
       return {titles:draft.rows.filter(r=>r.type==="单元").map(r=>r.items[0].text),rows:rows.map(r=>[r.columns,r.items.length]),positions,
-        lines:regionsMask.rules.length,pdf:pdf.type}
+        lines:regionsMask.rules.length,pdf:pdf.type,ratios:canvas.rules.map(r=>[r.item.ruleRatio,r.width])}
     })
     const expected=counts.flatMap(n=>[[n,n],[n,n],[n,n],[n,Math.max(1,n-1)]])
     assert.deepEqual(result.titles,counts.map((_,i)=>"Unit "+(i+1)))
     assert.deepEqual(result.rows,expected)
     assert.equal(result.lines,56)
+    assert.equal(result.ratios.length,56)
+    assert.ok(result.ratios.every(([ratio,width])=>ratio>0 && ratio<=1 && width>0))
     assert.equal(result.pdf,'application/pdf')
     const xs=counts.flatMap(n=>[n,Math.max(1,n-1)].flatMap(length=>
       Array.from({length},(_,i)=>42+i*(595.28-84)/n)))

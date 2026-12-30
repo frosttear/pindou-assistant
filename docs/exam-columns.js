@@ -86,12 +86,97 @@ const pageEditor=(()=>{
     $('moveLine').setAttribute('aria-pressed',!browse && whole)
     $('panSheet').setAttribute('aria-pressed',browse)
     paper.classList.toggle('browseSheet',browse)
-    $('moveAmount').textContent=offset()+' pt'
+    $('moveAmount').textContent=+offset().toFixed(1)+' pt'
     $('resetMove').disabled=browse || !offset()
     $('moveLeft').disabled=$('moveRight').disabled=browse || !selection
   }
+  function geometry() {
+    return [...paper.regions,...paper.rules]
+  }
+  $('snapMove').onclick=()=>{
+    const b=$('snapMove')
+    b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true')
+  }
+  document.addEventListener('keydown',e=>{
+    if(panel.hidden || $('proof').hidden || $('proofBody').hidden || browse || drag || !selection ||
+       e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
+       e.target.isContentEditable || e.target.closest('input,textarea,select,dialog') ||
+       !['ArrowLeft','ArrowRight'].includes(e.key)) return
+    e.preventDefault()
+    nudge(e.key==='ArrowLeft'?-1:1)
+  })
+  function selectedRule() {
+    return selection && paper.rules.find(r=>r.id===current && selectedUnit(r))
+  }
+  function setWidth(value) {
+    const widths=draft.layout.ruleWidths??={}
+    if(value==null) delete widths[selection.key]
+    else widths[selection.key]=value
+  }
+  function ruleControls(rule) {
+    const label=document.createElement('label'),input=document.createElement('input')
+    label.append('横线长度（pt）',input)
+    input.type='number'
+    input.min=Math.min(4,rule.auto)
+    input.max=rule.max
+    input.id='ruleWidth'
+    input.step='any'
+    input.value=+rule.width.toFixed(1)
+    input.style.width='90px'
+    input.onchange=()=>{
+      const value=input.valueAsNumber
+      if(!Number.isFinite(value)) {input.value=+rule.width.toFixed(1);return}
+      edit(()=>setWidth(Math.max(+input.min,Math.min(rule.max,value))),()=>draw(false))
+    }
+    const reset=document.createElement('button')
+    reset.textContent='恢复自动长度'
+    reset.disabled=!draft.layout.ruleWidths?.[selection.key]
+    reset.onclick=()=>edit(()=>setWidth(null),()=>draw(false))
+    tools.prepend(label,reset)
+  }
+  // Compare like anchors in page coordinates, with a zoom-independent
+  // capture radius. Freeze the reference geometry for the whole gesture.
+  function beginMove() {
+    const rule=drag.resize && selectedRule()
+    const movingParts=geometry().filter(moving)
+    const left=Math.min(...movingParts.map(r=>r.x))
+    const right=Math.max(...movingParts.map(r=>r.x+r.width))
+    const anchors=rule?[rule.x+rule.width]:[left,(left+right)/2,right]
+    const guides=anchors.map(()=>[])
+    for(const r of geometry()) {
+      if(moving(r) || (r.id===current && r.line===selectedLine)) continue
+      if(rule) guides[0].push(r.x+r.width)
+      else {
+        guides[0].push(r.x)
+        guides[1].push(r.x+r.width/2)
+        guides[2].push(r.x+r.width)
+      }
+    }
+    const range=rule?{min:Math.min(4,rule.auto),max:rule.max}:limits()
+    Object.assign(drag,range,{started:true,anchors,guides,start:rule?rule.width:offset(),
+      original:rule?draft.layout.ruleWidths?.[selection.key]:offset(),apply:rule?setWidth:setOffset})
+  }
+  function position(dx,alt) {
+    const d=drag
+    const raw=Math.max(d.min,Math.min(d.max,d.start+Math.round(dx*d.scale)))
+    d.next=raw
+    d.guide=d.anchors[0]+raw-d.start
+    d.snapped=false
+    if(alt || $('snapMove').getAttribute('aria-pressed')!=='true') return
+    let best=Math.min(6,4*d.scale)
+    d.anchors.forEach((anchor,i)=>{
+      for(const x of d.guides[i]) {
+        const next=d.start+x-anchor
+        if(next<d.min || next>d.max || Math.abs(next-raw)>=best) continue
+        best=Math.abs(next-raw)
+        d.next=next
+        d.guide=x
+        d.snapped=true
+      }
+    })
+  }
   function limits() {
-    const regions=paper.regions.filter(moving),start=offset()
+    const regions=geometry().filter(moving),start=offset()
     if(!regions.length) return {min:start,max:start}
     return {min:Math.min(start,Math.ceil(start+4-Math.min(...regions.map(r=>r.x)))),
       max:Math.max(start,Math.floor(start+paper.width/2-4-Math.max(...regions.map(r=>r.x+r.width))))}
@@ -117,10 +202,12 @@ const pageEditor=(()=>{
     suppressClick=false
     if(panel.hidden || browse || !e.isPrimary || e.button!==0 || drag) return
     const box=paper.getBoundingClientRect(),scale=paper.width/(2*box.width)
-    const target=paperTarget(paper,(e.clientX-box.left)*scale,(e.clientY-box.top)*paper.height/(2*box.height))
+    const x=(e.clientX-box.left)*scale,y=(e.clientY-box.top)*paper.height/(2*box.height)
+    const handle=!whole && paper.rules.find(r=>Math.hypot(r.x+r.width-x,r.y-y)<Math.min(12,7*scale))
+    const target=handle || paperTarget(paper,x,y)
     if(!target?.item) return
     paper.setPointerCapture(e.pointerId)
-    drag={pointer:e.pointerId,x:e.clientX,y:e.clientY,scale,target}
+    drag={resize:!!handle,pointer:e.pointerId,x:e.clientX,y:e.clientY,scale,target}
   })
   paper.addEventListener('pointermove',e=>{
     if(!drag || drag.pointer!==e.pointerId) return
@@ -129,14 +216,15 @@ const pageEditor=(()=>{
       if(Math.abs(dx)<4 || Math.abs(dx)<Math.abs(e.clientY-drag.y)) return
       pageEditor.pick(drag.target)
       if(!selection) {drag=null;return}
-      Object.assign(drag,limits(),{started:true,start:offset()})
+      beginMove()
       paper.classList.add('dragging')
     }
-    drag.next=Math.max(drag.min,Math.min(drag.max,drag.start+Math.round(dx*drag.scale)))
+    position(dx,e.altKey)
     if(!frame) frame=requestAnimationFrame(()=>{
       frame=null
       if(!drag?.started) return
-      setOffset(drag.next)
+      drag.apply(drag.next)
+      if(drag.resize && $('ruleWidth')) $('ruleWidth').value=+drag.next.toFixed(1)
       updateMoveTools()
       refreshPaper()
     })
@@ -150,9 +238,9 @@ const pageEditor=(()=>{
     frame=null
     paper.classList.remove('dragging')
     suppressClick=true
-    setOffset(move.start)
-    if(e.type==='pointerup' && move.next!==move.start) edit(()=>setOffset(move.next),()=>draw(false))
-    else {updateMoveTools();refreshPaper()}
+    move.apply(move.original)
+    if(e.type==='pointerup' && move.next!==move.start) edit(()=>move.apply(move.next),()=>draw(false))
+    else draw(false)
   }
   for(const event of ['pointerup','pointercancel','lostpointercapture']) paper.addEventListener(event,endMove)
   paper.addEventListener('click',e=>{
@@ -375,6 +463,8 @@ const pageEditor=(()=>{
       tools.append(b)
     }
     tools.prepend(...positions)
+    const rule=selectedRule()
+    if(rule) ruleControls(rule)
     if(center) reveal()
   }
   $('paperMargin').onchange=e=>edit(()=>draft.layout.margin=Number(e.target.value))
@@ -460,6 +550,24 @@ const pageEditor=(()=>{
         pen.strokeStyle=focus || !selection?'#794cff':'#794cff44'
         const rect=[r.x-2,r.y-r.size*.65,r.width+4,r.size*1.3]
         pen.fillRect(...rect);pen.strokeRect(...rect)
+      }
+      const scale=canvas.width/(2*(canvas.getBoundingClientRect().width||canvas.width))
+      const rule=selectedRule()
+      if(rule && !whole && !browse) {
+        pen.fillStyle='#7044e8'
+        pen.fillRect(rule.x,rule.y-scale,rule.width,2*scale)
+        pen.beginPath()
+        pen.arc(rule.x+rule.width,rule.y,4*scale,0,Math.PI*2)
+        pen.fill()
+      }
+      if(drag?.started && Number.isFinite(drag.guide)) {
+        pen.strokeStyle=drag.snapped?'#008575':'#7044e8'
+        pen.lineWidth=scale*(drag.snapped?1.6:1)
+        if(!drag.snapped) pen.setLineDash([4*scale,3*scale])
+        pen.beginPath()
+        pen.moveTo(drag.guide,0)
+        pen.lineTo(drag.guide,canvas.height/2)
+        pen.stroke()
       }
       pen.restore()
     }

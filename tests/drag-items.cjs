@@ -17,6 +17,7 @@ const assert=require('node:assert/strict')
       renderParts()
     })
     await p.tap('#showLayout')
+    await p.tap('#snapMove') // Measure raw drag distances without magnetic alignment.
     const coords=()=>p.evaluate(()=>$('paperPreview').regions.map(r=>r.x))
     const point=async i=>p.evaluate(i=>{
       const c=$('paperPreview'),r=c.regions[i],pane=c.parentElement
