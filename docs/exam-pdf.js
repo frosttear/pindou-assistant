@@ -363,18 +363,22 @@ const nativeExam=(()=>{
       active.push(row)
     }
     const margin=layout?.margin||42,width=pw-2*margin,blocks=[],lines=[],pictures=[]
+    examStructure.guides(groups,doc,width)
     const metrics=surface(1,1)
     const heights={单元:32,填空:29,标题:33,信息栏:32,题干:20,表格:25,示意图:24,算式:24}
+    const rowHeights=active.map(rowHeight)
+    const measured=examStructure.spacing(active,doc,rowHeights,ph-margin*2)
     const starts=active.map((row,i)=>{
       const prev=active[i-1]
+      if(measured) return i>0 && measured[i-1]>0
       if(!prev || prev.space!=null || prev.workSpace || prev.type==='大题') return false
       const end=prev.grids?Math.max(...prev.grids.map(g=>g.ys.at(-1))):prev.figure?.bottom??prev.y
       return (row.type==='单元' || row.y-end>h*.052 ||
         row.numbering?.prefixes[0]?.level===0 && prev.type==='题干')
     })
-    const work=row=>row.space??(row.workSpace?96:0)
+    const work=(row,i)=>measured?.[i]??row.space??(row.workSpace?96:0)
     function rowHeight(row) {
-      const size=row.size||0
+      const size=row.size||row.bodySize||0
       if(row.clip && !row.redraw) {
         const factor=Math.min(width*(row.caption?0.36:1)/row.clip.w,210/row.clip.h,
           Math.max(width/doc.w,Math.min(85/row.clip.h,120/row.clip.w))*(row.pictureScale||1))
@@ -388,13 +392,13 @@ const nativeExam=(()=>{
     }
     const spacing=active.map((row,i)=>{
       const prev=active[i-1],plan=(row.caption||row).numbering
-      if(!prev || starts[i] || prev.space!=null || prev.workSpace || !plan?.prefixes.length) return 0
+      if(measured || !prev || starts[i] || prev.space!=null || prev.workSpace || !plan?.prefixes.length) return 0
       return plan.prefixes[0].level>0?6:0
     })
-    const total=active.reduce((sum,row,i)=>sum+rowHeight(row)+work(row)+spacing[i],0)
-    const breaks=starts.filter(Boolean).length
+    const total=active.reduce((sum,row,i)=>sum+rowHeights[i]+work(row,i)+spacing[i],0)
+    const breaks=measured?0:starts.filter(Boolean).length
     const unit=Math.min(1,(ph-margin*2)/(total+breaks*10||1))
-    const gap=Math.max(0,Math.min(87,(ph-margin*2-total*unit)/(breaks+1)))
+    const gap=measured?0:Math.max(0,Math.min(87,(ph-margin*2-total*unit)/(breaks+1)))
     let y=margin,current
     function block(item,x,available,size,center=false) {
       const align=current.align || (center?'center':'left')
@@ -403,7 +407,7 @@ const nativeExam=(()=>{
     // Each level has a shared number column. Continuations start at the
     // same body position, including the lines beside a cropped diagram.
     function textLine(row,items,left,span,baseline=0,indent=0) {
-      const size=row.size||11.8
+      const size=row.size||row.bodySize||11.8
       const slots=[0,25,62,82].map(v=>v*unit)
       const plan=row.numbering
       let skip=0
@@ -426,12 +430,26 @@ const nativeExam=(()=>{
         if(offset<item.text.length) parts.push({item,offset,text:item.text.slice(offset)})
       }
       metrics.font=(size*unit)+'px ExamPrint, sans-serif'
+      if(row.blankStops && parts.length===row.blankStops.length && row.blankStops[0][0]>indent+16) {
+        let start=plan?indent:0
+        parts.forEach(({item,text,offset},j)=>{
+          const [from,end]=row.blankStops[j]
+          block(item,left+start,from-start-2,size)
+          Object.assign(blocks.at(-1),{text,offset})
+          lines.push([left+from,y+5*unit,left+end,y+5*unit])
+          start=end+8
+        })
+        return
+      }
       const gaps=parts.map(({item,text},j)=>{
         if(item.underline) return item.underline*.65
         const end=text.match(/[（(](\s*)$/),start=parts[j+1]?.text.match(/^(\s*)[）)]/)
         if(!end || !start) return 0
         const padding=metrics.measureText(end[1]+start[1]).width
-        return Math.max(0,size*unit*2.2-padding)
+        const next=parts[j+1].item
+        const distance=next.x-item.x-(next.w+item.w)/2
+        const measured=distance*(row.sourceScale||0)
+        return Math.max(0,Math.max(size*2.2,Math.min(size*7,measured+size*.5))*unit-padding)
       })
       const lengths=parts.map(({text},j)=>metrics.measureText(printText(text)).width+gaps[j])
       const totalWidth=lengths.reduce((a,b)=>a+b,0)
@@ -450,7 +468,7 @@ const nativeExam=(()=>{
     for(const [i,row] of active.entries()) {
       const prev=active[i-1],kind=row.type,items=row.items
       current=row
-      const height=rowHeight(row)*unit
+      const height=rowHeights[i]*unit
       y+=starts[i]?gap:spacing[i]*unit
       y+=height/2
       if(kind==='填空') {
@@ -467,7 +485,16 @@ const nativeExam=(()=>{
         if(row.clip && !row.redraw) {
           const h=row.imageHeight*unit,span=h*row.clip.w/row.clip.h
           const left=row.figure?.onLeft
-          const x=caption?(left?margin:pw-margin-span):(pw-span)/2
+          let x=caption?(left?margin:pw-margin-span):(pw-span)/2
+          if(caption && row.pictureX!=null) {
+            // Respect the side occupied by the figure and keep at least
+            // 60% of the printable area for the accompanying paragraph.
+            const offset=Math.max(0,Math.min(width*.4-span,
+              (left?row.pictureX:width-row.pictureX)-span/2))
+            x+=left?offset:-offset
+            textWidth-=offset
+            if(left) textX+=offset
+          }
           pictures.push({id:row.id,clip:row.clip,x,y:mid-h/2,w:span,h})
           textWidth-=span+18
           if(left) textX+=span+18
@@ -513,8 +540,9 @@ const nativeExam=(()=>{
         }
         y=mid
       } else if(row.grids) {
-        const mid=y,scale=Math.min(width/row.width,.94)
-        const X=x=>(pw-row.width*scale)/2+(x-row.left)*scale
+        const mid=y,scale=row.tableScale??Math.min(width/row.width,.94)
+        const origin=row.tableX==null?(pw-row.width*scale)/2:margin+row.tableX
+        const X=x=>origin+(x-row.left)*scale
         for(const {xs,ys,offset,count,top} of row.grids) {
           const depth=ys.length-1+Number(top<ys[0])
           const Y=v=>mid-height/2+6*unit+(v-top)/(ys.at(-1)-top)*(height-16*unit)*depth/row.depth
@@ -537,11 +565,13 @@ const nativeExam=(()=>{
           lines.push([x,top,x,bottom])
           if(j<items.length) block(items[j],x+4,cell-8,10.5,true)
         }
-      } else if(kind==='算式' || row.grid) {
-        const cell=width/(row.columns || items.length)
+      } else if(kind==='算式' || kind==='并列题' || kind==='选项' || row.grid) {
+        const pitch=width/(row.columns || items.length)
         items.forEach((item,j)=>{
-          const x=margin+(row.slots?.[j]??j)*cell
-          if(row.columns) block(item,x+4,cell*(row.choiceBoxes ? .68 : 1)-10,kind==='标题'?17:12)
+          const slot=row.slots?.[j]??j
+          const x=margin+(row.stops?.[slot]??slot*pitch)
+          const cell=row.stops?row.stops[slot+1]-row.stops[slot]:pitch
+          if(row.columns || row.stops) block(item,x+4,Math.max(1,cell*(row.choiceBoxes ? .68 : 1)-10),kind==='标题'?17:12)
           else block(item,x+cell*.12,cell*.68,12)
           if(row.choiceBoxes) {
             const cx=x+cell*.84,r=5.3*unit
@@ -565,7 +595,7 @@ const nativeExam=(()=>{
         const indent=!row.align && !row.paragraph && prev?.type==='题干' && !starts[i]?16:0
         textLine(row,items,margin,width,0,indent)
       }
-      y+=height/2+work(row)*unit
+      y+=height/2+work(row,i)*unit
     }
     return {pw,ph,blocks,lines,pictures}
   }

@@ -74,7 +74,8 @@ function calculationRows(lines,w) {
           if(dy<best) {best=dy;band=candidate}
         }
         if(!band) {
-          band={type:'算式',columns:xs.length,workSpace:!oral,items:[],y:item.y}
+          const pattern=oral?'口算':/竖式|笔算/.test(head.text)?'竖式计算':'分步计算'
+          band={type:'算式',pattern,columns:xs.length,workSpace:!oral,items:[],y:item.y}
           bands.push(band)
         }
         band.items.push({...item,col})
@@ -219,6 +220,8 @@ function examLayout({lines,w,h,ctx,grids=[]},canvas) {
     }
   }
 
+  examStructure.detect(rows,w,shortRules)
+
   // Faint or tilted rules may not survive thresholding. Two matching
   // rows with several aligned cell centers can still define the grid.
   for(let j=1;j<rows.length;j++) {
@@ -277,6 +280,9 @@ function examLayout({lines,w,h,ctx,grids=[]},canvas) {
     const x=(box.left+box.right)*w/(2*cw),y=(box.top+box.bottom)*h/(2*ch)
     const row=rows.find(r=>Math.abs(r.y-y)<15)
     if(!row || row.type || !row.items.some(i=>i.x<x && i.w>40)) continue
+    // Enclosed strokes in the middle of Chinese text can look like a
+    // checkbox. A real answer box should be outside the printed prompt.
+    if(row.items.some(i=>/[一-龥]{2}/.test(i.text) && x>mathLeft(i) && x<i.x+i.w/2-i.h*.6)) continue
     choices.push({row,x})
   }
   for(const row of rows) {
@@ -355,15 +361,6 @@ function examLayout({lines,w,h,ctx,grids=[]},canvas) {
   for(const row of rows) if(row.type==='标题' && row.items.length===1) {
     row.items[0].x=w/2
     row.items[0].w=Math.max(row.items[0].w,w*.52)
-  }
-  for(const row of rows) {
-    if(row.type!=='题干') continue
-    for(const item of row.items) {
-      if(!/[：:]$/.test(item.text)) continue
-      const end=item.x+item.w/2
-      const rule=shortRules.find(r=>Math.abs(r.y-item.y)<item.h && r.from>=end-6 && r.from<end+24)
-      if(rule) item.underline=rule.end-rule.from
-    }
   }
   rows.push(...figures)
   for(const grid of grids) {

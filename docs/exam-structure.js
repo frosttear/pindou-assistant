@@ -1,0 +1,218 @@
+'use strict'
+// Classify small, contiguous parts of the page. All measurements refer to
+// the scan, so adjacent sections can use different column counts and widths.
+const examStructure=(()=>{
+  const left=i=>i.x-i.w/2
+  const right=i=>i.x+i.w/2
+  const clamp=(n,lo,hi)=>Math.max(lo,Math.min(n,hi))
+  const median=values=>{
+    const a=values.slice().sort((a,b)=>a-b),k=Math.floor(a.length/2)
+    return (a[k]+a[a.length-1-k])/2
+  }
+  function options(row) {
+    // Require consecutive markers and content after every marker. A single
+    // OCR box sometimes contains all four choices. Keep its review pair
+    // intact if the two OCR passes disagree.
+    const items=[]
+    let last
+    for(const box of row.items) {
+      const matches=[...box.text.matchAll(/(?:[（(]\s*([A-FＡ-Ｆ])\s*[)）]|([A-FＡ-Ｆ])[.．、:：)）])/gu)]
+      if(!matches.length || box.text.slice(0,matches[0].index).trim() ||
+        matches.length>1 && (box.before || box.alternative)) return
+      for(const [j,m] of matches.entries()) {
+        const letter=(m[1]||m[2]).normalize('NFKC').charCodeAt(0)
+        if(last && letter!==last+1) return
+        last=letter
+        const end=matches[j+1]?.index??box.text.length
+        if(!box.text.slice(m.index+m[0].length,end).trim()) return
+        if(matches.length===1) items.push(box)
+        else {
+          const pitch=box.w/box.text.length
+          items.push({...box,text:box.text.slice(m.index,end),x:left(box)+(m.index+end)*pitch/2,
+            w:(end-m.index)*pitch,estimated:true})
+        }
+      }
+    }
+    if(items.length<2) return
+    row.items=items
+    row.type='选项'
+    row.columns=items.length
+  }
+
+  // A printed prompt ending just above a long horizontal stroke is a
+  // fill-in field. Without a colon, require multiple fields on a baseline.
+  function fields(row,rules) {
+    if(/姓名|学号|班级/.test(row.text)) return
+    const found=row.items.map((item,j)=>{
+      const end=right(item),next=row.items[j+1]
+      if(!/[：:]$/.test(item.text) && !(item.conf>.84 && /[一-龥]/.test(item.text))) return
+      return rules.find(r=>r.y>=item.y && r.y-item.y<item.h &&
+        r.from>=end-item.h*.35 && r.from<=end+item.h*1.2 &&
+        (!next || r.end<left(next)+item.h*.25))
+    })
+    const parallel=found.length>=2 && found.every(Boolean)
+    if(parallel) row.type='题干'
+    for(const [j,rule] of found.entries()) {
+      const item=row.items[j]
+      if(rule && (parallel || /[：:]$/.test(item.text))) {
+        item.underline=rule.end-rule.from
+        item.ruleStart=rule.from
+      }
+    }
+  }
+  function detect(rows,w,rules) {
+    const candidates=rows.map(row=>{
+      if(row.type) return
+      fields(row,rules)
+      if(row.type || row.conf<.78) return
+      options(row)
+      if(row.type || row.items.some(i=>i.conf<.76)) return
+      const height=median(row.items.map(i=>i.h))
+      if(row.items.some((i,j)=>j && left(i)-right(row.items[j-1])<height*.4)) return
+      const math=row.items.every(i=>/^\s*\d+(?:\s*[+＋×÷−-]\s*\d+)+\s*[=＝]\s*$/.test(i.text))
+      const numbered=row.items.every(i=>/^\s*(?:\d{1,3}(?:[.．](?!\d)|、)|[（(]\d{1,3}[）)])\s*\S/.test(i.text))
+      if(!math && (!numbered || row.items.length<2)) return
+      return {row,height,type:math?'算式':'并列题'}
+    })
+    // A full row supplies anchors. A second row must confirm the alignment
+    // before an incomplete row may inherit the missing columns.
+    for(const [index,c] of candidates.entries()) {
+      if(!c || c.row.type) continue
+      const group=[c]
+      let anchor=c
+      const tolerance=Math.min(w*.03,c.height*.95)
+      const matches=(items,refs)=>{
+        let previous=-1
+        for(const item of items) {
+          const slot=refs.findIndex(p=>Math.abs(left(item)-left(p))<tolerance)
+          if(slot<=previous) return false
+          previous=slot
+        }
+        return true
+      }
+      for(let j=index+1;j<candidates.length;j++) {
+        const next=candidates[j],prev=group.at(-1)
+        if(!next || next.type!==c.type || next.row.y-prev.row.y>c.height*3.6) break
+        if(next.row.items.length>anchor.row.items.length) {
+          if(!group.every(g=>matches(g.row.items,next.row.items))) break
+          anchor=next
+        } else if(!matches(next.row.items,anchor.row.items)) break
+        group.push(next)
+      }
+      if(group.filter(a=>a.row.items.length>=2).length<2) continue
+      const xs=anchor.row.items.map(left)
+      if(xs.at(-1)-xs[0]<w*.22 || xs.some((x,j)=>j && x-xs[j-1]<c.height*3)) continue
+      for(const {row} of group) {
+        row.type=c.type
+        row.columns=xs.length
+        for(const item of row.items) item.col=xs.findIndex(x=>Math.abs(left(item)-x)<tolerance)
+      }
+    }
+  }
+  function label(row) {
+    if(row.grid) return '手动分栏'
+    if(row.choiceBoxes) return '勾选题'
+    if(row.type==='算式') return row.pattern || (row.workSpace?'分栏演算':'并列算式')
+    if(row.grids?.length>1) return '并排表格'
+    if(row.pair) return '图文混排'
+    if(row.items.some(i=>i.underline)) return '横线填空'
+    if(row.type==='题干' && /^[（(]\d+[）)]/.test(row.items[0].text)) return '小题段落'
+    return row.type
+  }
+  // Attach guides to temporary print groups only. Never move the original
+  // boxes used by the correction, region selection or handwriting tools.
+  function guides(rows,doc,width) {
+    if(doc.layout?.style==='uniform' || doc.vocabulary) return
+    const {w,h}=doc
+    const body=rows.filter(r=>!r.grid && !r.clip && !r.grids && !r.pair &&
+      !['标题','信息栏','表格','补充'].includes(r.type))
+    const boxes=body.flatMap(r=>r.items).filter(i=>i.w>0 && i.h>0)
+    if(!boxes.length) return
+    const x0=Math.min(w*.16,...boxes.map(left)),x1=Math.max(w*.84,...boxes.map(right))
+    const scale=width/(x1-x0)
+    const X=x=>clamp((x-x0)*scale,0,width)
+    const bodySize=body.length>=5?clamp(median(boxes.map(i=>i.h))*scale*.82,11.8,14.5):11.8
+    for(const r of rows) {
+      if(r.grids && !r.align) {
+        r.tableScale=Math.min(width/r.width,Math.max(scale,Math.min(.94,width*.5/r.width)))
+        r.tableX=Math.min(X(r.left),width-r.width*r.tableScale)
+      }
+      if(r.grid || r.align || r.paragraph) continue
+      if(r.type==='题干') {
+        r.bodySize=bodySize
+        r.sourceScale=scale
+      }
+      if(r.figure && r.clip && !r.pictureScale) r.pictureX=X(r.clip.x)
+      const n=r.columns||r.items.length
+      if(['选项','并列题','算式'].includes(r.type) && n>1 && !r.items.some(i=>i.estimated)) {
+        r.anchors=Array(n).fill(null)
+        r.items.forEach((item,j)=>r.anchors[r.slots?.[j]??j]=left(item))
+      } else if(r.type==='题干' && !r.pair && r.items.length>=2 && r.items.every(i=>i.underline)) {
+        r.rules=r.items.map(i=>{
+          const start=i.ruleStart??right(i)
+          return [start,start+i.underline]
+        })
+      }
+    }
+    // Pool each column across neighbours to suppress camera jitter. Only
+    // pool rows of the same kind with compatible gutters.
+    for(let i=0;i<rows.length;i++) {
+      const first=rows[i],a=first.anchors||first.rules
+      if(!a) continue
+      const key=first.rules?'rules':'anchors'
+      const group=[first]
+      while(i+1<rows.length) {
+        const next=rows[i+1],b=next[key]
+        if(next.type!==first.type || !b || b.length!==a.length || next.y-rows[i].y>h*.08 ||
+          a.some((v,j)=>v!=null && b[j]!=null && Math.abs((v[0]??v)-(b[j][0]??b[j]))>w*.055)) break
+        group.push(next)
+        i++
+      }
+      if(first.rules) {
+        const rules=a.map((_,k)=>[0,1].map(side=>X(median(group.map(r=>r.rules[k][side])))))
+        if(rules.every(([l,r],j)=>r-l>20 && l-(rules[j-1]?.[1]||0)>30))
+          for(const row of group) row.blankStops=rules
+      } else {
+        const xs=a.map((_,k)=>median(group.map(r=>r.anchors[k]).filter(v=>v!=null)))
+        if(!xs.every(Number.isFinite)) continue
+        const stops=xs.map(X).concat(width)
+        if(stops.some((x,j)=>j && x-stops[j-1]<width/a.length*.45)) continue
+        for(const row of group) row.stops=stops
+      }
+    }
+  }
+  // Fit measured vertical distances into the space left after text, tables
+  // and explicit user spacing. Large blank answer areas retain their ratios.
+  function spacing(rows,doc,heights,available) {
+    if(doc.layout?.style==='uniform' || rows.length<5) return
+    const bounds=rows.map(r=>{
+      if(r.grids) return [Math.min(...r.grids.map(g=>g.top)),Math.max(...r.grids.map(g=>g.ys.at(-1)))]
+      const items=[...(r.clip?[r.clip]:r.items),...(r.caption?.items||[])]
+      return [Math.min(...items.map(i=>i.y-i.h/2)),Math.max(...items.map(i=>i.y+i.h/2))]
+    })
+    const span=bounds.at(-1)[1]-bounds[0][0]
+    if(!(span>doc.h*.43) || !bounds.flat().every(Number.isFinite)) return
+    const scale=Math.min(available/span,available/doc.h*1.25)
+    const centers=bounds.map(([a,b])=>(a+b)/2)
+    const spaces=rows.map((row,i)=>{
+      if(row.space!=null) return row.space
+      const next=rows[i+1]
+      if(!next) {
+        const tail=doc.h-bounds[i][1]
+        return row.workSpace?96:row.type==='题干' && tail>doc.h*.16?Math.min(110,tail*scale*.65):0
+      }
+      if(row.grid || next.grid || row.type==='补充' || next.type==='补充' || next.y<=row.y)
+        return row.workSpace?96:0
+      if(row.type==='表格' && next.type==='表格' && !row.grids && !next.grids) return 0
+      const extra=(centers[i+1]-centers[i])*scale-(heights[i]+heights[i+1])/2
+      return clamp(extra,row.workSpace?36:0,available*.27)
+    })
+    const fixed=rows.reduce((n,r,j)=>n+heights[j]+(r.space||0),0)
+    const flexible=spaces.reduce((n,s,j)=>n+(rows[j].space==null?s:0),0)
+    // On packed sheets let the whole page shrink slightly before
+    // sacrificing the last of the working space below calculations.
+    const ratio=clamp((available-fixed)/(flexible||1),.25,1)
+    return spaces.map((v,j)=>rows[j].space==null?v*ratio:v)
+  }
+  return {detect,label,guides,spacing}
+})()

@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>试卷去手写 v23 · 豆格</title>
+<title>试卷去手写 v24 · 豆格</title>
 <link rel="stylesheet" href="exam.css?v=21">
 </head>
 <body>
 <header><nav>
 <a href="index.html"><svg viewBox="0 0 13 11" width="34"><path fill="#794cff" d="M2 0h3v1h1v1h1V1h1V0h3v1h1v1h1v3h-1v1h-1v1h-1v1H9v1H8v1H7v1H6v-1H5V9H4V8H3V7H2V6H1V5H0V2h1V1h1"/><path fill="white" d="M2 2h2v1H3v1H2z"/></svg>豆格</a>
-<h1>试卷去手写 <small>v23</small></h1><a class="back" href="index.html">拼豆图纸</a>
+<h1>试卷去手写 <small>v24</small></h1><a class="back" href="index.html">拼豆图纸</a>
 <button class="primary" id="save" data-i="download">排版 PDF</button>
 </nav></header>
 <main>
@@ -88,11 +88,12 @@
 <div class="paper-scroll"><canvas id="paperPreview"></canvas></div></div>
 <div id="pageEditor" hidden>
 <div class="page-actions"><h3>调整版面</h3><button id="undoPage">撤销</button><button id="resetPage">恢复自动排版</button></div>
+<div class="page-fields"><label>排版方式 <select id="paperStyle"><option value="">自动还原版式</option><option value="uniform">统一排版</option></select></label></div>
 <div class="page-fields">
 <label>纸张方向<select id="paperDirection"><option value="">自动</option><option value="portrait">纵向</option><option value="landscape">横向</option></select></label>
 <label>页边距<select id="paperMargin"><option value="24">窄</option><option value="42">标准</option><option value="60">宽</option></select></label>
 </div>
-<p>点预览中的文字或在下方选择内容。修改会同步到 PDF。</p>
+<p><span id="detectedLayout"></span>点预览可单独调整，修改会同步到 PDF。</p>
 <select id="pageBlock" aria-label="选择排版区域"></select>
 <div id="blockTools"></div>
 <button id="finishLayout">返回文字校对</button>
@@ -170,11 +171,12 @@
 <script src="exam-fields.js?v=6"></script>
 <script src="handwriting.js?v=6"></script>
 <script src="exam-tables.js?v=20"></script>
-<script src="exam-layout.js?v=22"></script>
+<script src="exam-structure.js?v=24"></script>
+<script src="exam-layout.js?v=24"></script>
 <script src="exam-words.js?v=14"></script>
-<script src="exam-pdf.js?v=23"></script>
+<script src="exam-pdf.js?v=24"></script>
 <script src="exam.js?v=20"></script>
-<script src="exam-columns.js?v=23"></script>
+<script src="exam-columns.js?v=24"></script>
 <script src="exam-pictures.js?v=21"></script>
 <script src="exam-review.js?v=22"></script>
 <script src="exam-corrections.js?v=7"></script>

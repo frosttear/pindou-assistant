@@ -72,9 +72,15 @@ const pageEditor=(()=>{
     current=active?.id??0
     $('paperMargin').value=margin
     $('paperDirection').value=direction
+    $('paperStyle').value=draft.layout.style||''
+    const kinds=new Set(rows.map(r=>{
+      const n=r.grid || r.columns || (r.choiceBoxes?r.items.length:0)
+      return (n>1?n+' 栏':'')+examStructure.label(r)
+    }))
+    $('detectedLayout').textContent=kinds.size?'当前版式有'+[...kinds].join('、')+'。':''
     $('undoPage').disabled=!history.length
     $('pageBlock').replaceChildren(...rows.map((r,i)=>new Option(
-      (i+1)+' · '+r.type+'　'+r.items.map(v=>v.text).join('  ').slice(0,42),r.id)))
+      (i+1)+' · '+examStructure.label(r)+'　'+r.items.map(v=>v.text).join('  ').slice(0,42),r.id)))
     $('pageBlock').value=current
     tools.replaceChildren()
     if(!active) {tools.textContent='请先在文字校对中勾选要排版的内容。';refreshPaper();return}
@@ -152,6 +158,7 @@ const pageEditor=(()=>{
   }
   $('paperMargin').onchange=e=>edit(()=>draft.layout.margin=Number(e.target.value))
   $('paperDirection').onchange=e=>edit(()=>draft.layout.direction=e.target.value)
+  $('paperStyle').onchange=e=>edit(()=>draft.layout.style=e.target.value)
   $('pageBlock').onchange=e=>{current=Number(e.target.value);draw()}
   $('undoPage').onclick=()=>{
     const prev=history.pop()
