@@ -102,6 +102,17 @@ function clearEquationAnswer(item) {
   }
 }
 
+// OCR often separates the two ends of a blank. Preserve whitespace facing
+// the inside of a parenthesis, including a closing fragment on a new line.
+function trimReading(text) {
+  if(!/^\s*[）)]/.test(text)) text=text.trimStart()
+  if(!/[（(]\s*$/.test(text)) text=text.trimEnd()
+  return text
+}
+function blankFragment(text) {
+  return /[（(）)]/.test(text) && /^[\s（(）)。，、,.！？!?；;：:]+$/.test(text)
+}
+
 // Group by physical row before deciding which small fragments are answers.
 // Coordinates are always relative to the current scan, never to a template.
 function examLayout({lines,w,h,ctx,grids=[]},canvas) {
@@ -321,17 +332,18 @@ function examLayout({lines,w,h,ctx,grids=[]},canvas) {
       row.type='信息栏'
       row.items=[{x:w/2,y,w:w*.62,h:24,text:['班级','姓名','学号'].filter(label=>text.includes(label)).map(s=>s+' __________').join('     '),conf:1}]
     } else if(!row.type) {
-      if(y<(header?.y||first?.y||0) && y>h*.025 && chinese>=2 && conf>.68) row.type='标题'
+      if(blankFragment(text)) row.type='题干'
+      else if(y<(header?.y||first?.y||0) && y>h*.025 && chinese>=2 && conf>.68) row.type='标题'
       else if(/^\d{1,2}[.．、]/.test(text) && left<w*.22 && chinese>=4) row.type='题干'
       else if(previous?.type==='题干' && !probableAnswer && !/^答[：:]/.test(text) && y-previous.y<52 && left<w*.3 &&
-        (conf>.9 && chinese>=3 && /[，。？（）、]/.test(text) || conf>.75 && /^[（(][）)]。$/.test(text))) row.type='题干'
+        conf>.9 && chinese>=3 && /[，。？（）、]/.test(text)) row.type='题干'
       else if(probableAnswer || /^答[：:]/.test(text) || y<h*.02) row.type='答题区'
       else if(!structured && conf>.63) row.type='题干'
       else if(left<w*.24 && chinese>=3 && (width>w*.45 || continuation || conf>.88 && width>w*.19)) row.type='题干'
       else if(row.items.length>=2 && row.items.filter(i=>/\d.+\d/.test(i.text) && i.conf>.85).length>=2) row.type='算式'
       else row.type='答题区'
     }
-    if(row.type==='题干' && row.items.length>1) row.items=row.items.filter(i=>i.conf>.54 || i.text.length>1)
+    if(row.type==='题干' && row.items.length>1) row.items=row.items.filter(i=>i.conf>.54 || i.text.length>1 || blankFragment(i.text))
     row.keep=row.type!=='答题区'
     for(const i of row.items) {
       if(!row.columns) i.y=row.y
@@ -466,19 +478,21 @@ function equalLengthCorrection(before,after) {
 }
 function compareReadings(line,other) {
   if(line.text===other.text || other.conf<.65 || !other.text.trim()) return
-  line.alternative=other.text.trim()
-  line.before=line.text.trim()
-  if(!equalLengthCorrection(line.text.trim(),line.alternative)) return
-  const chars=Array.from(line.text.trim()),candidate=Array.from(line.alternative)
-  const firstOffset=line.text.length-line.text.trimStart().length
-  const nextOffset=other.text.length-other.text.trimStart().length
+  const before=trimReading(line.text),after=trimReading(other.text)
+  if(before===after) return
+  line.alternative=after
+  line.before=before
+  if(!equalLengthCorrection(before,after)) return
+  const chars=Array.from(before),candidate=Array.from(after)
+  const firstOffset=line.text.indexOf(before)
+  const nextOffset=other.text.indexOf(after)
   const single=chars.filter((c,i)=>c!==candidate[i]).length===1
   for(let j=0;j<chars.length;j++) {
     const first=line.scores[j+firstOffset],next=other.scores[j+nextOffset]
     if((next>.96 && next-first>.18) || (single && first<.65 && next>.9)) chars[j]=candidate[j]
   }
   const corrected=chars.join('')
-  if(corrected!==line.text.trim()) {
+  if(corrected!==before) {
     line.text=corrected
   }
 }

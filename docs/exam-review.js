@@ -104,14 +104,18 @@ function refreshPaper() {
     pen.drawImage(source,0,0)
     if(paperView==='regions') drawRegions(pen,c)
   }
+  c.style.cursor=paperView==='regions'?'pointer':''
   pageEditor.highlight(c)
   for(const [id,view] of [['showPrint','print'],['showOriginal','original'],['showSource','regions']]) {
     $(id).setAttribute('aria-pressed',!pageEditor.active && paperView===view)
   }
 }
+function regionBoxes(row) {
+  return row.clip && !row.redraw?[row.clip]:row.items
+}
 function drawRegions(pen,c) {
   pen.scale(c.width/draft.w,c.height/draft.h)
-  for(const row of draft.rows) for(const item of row.clip && !row.redraw?[row.clip]:row.items) {
+  for(const row of draft.rows) for(const item of regionBoxes(row)) {
     pen.fillStyle=row.keep?'#0faa6733':'#ea345844'
     pen.strokeStyle=row.keep?'#078b48':'#c71f43'
     pen.fillRect(item.x-item.w/2,item.y-item.h/2,item.w,item.h)
@@ -161,8 +165,23 @@ function equationBar(input,bar) {
   if(start) bar.append(text.slice(start))
 }
 $('paperPreview').onclick=e=>{
-  if(paperView!=='print') return
   const c=e.currentTarget,r=c.getBoundingClientRect()
+  if(paperView==='regions') {
+    // Distances in CSS pixels keep small punctuation tappable at any zoom.
+    const sx=r.width/draft.w,sy=r.height/draft.h
+    const px=e.clientX-r.left,py=e.clientY-r.top
+    let best=Infinity,hit=-1
+    for(const [index,row] of draft.rows.entries()) for(const box of regionBoxes(row)) {
+      const dx=Math.abs(px-box.x*sx),dy=Math.abs(py-box.y*sy)
+      const gap=Math.hypot(Math.max(0,dx-box.w*sx/2),Math.max(0,dy-box.h*sy/2))
+      if(gap>8) continue
+      const score=gap+Math.hypot(dx,dy)*.0001
+      if(score<best) {best=score;hit=index}
+    }
+    if(hit>=0) $('parts').children[hit].querySelector('input[type=checkbox]').click()
+    return
+  }
+  if(paperView!=='print') return
   const x=(e.clientX-r.left)*c.width/r.width/2,y=(e.clientY-r.top)*c.height/r.height/2
   if(pageEditor.active) return pageEditor.pick(x,y)
   const target=c.symbols?.find(t=>Math.abs(t.x-x)<t.radius && Math.abs(t.y-y)<7)
@@ -355,6 +374,8 @@ function renderParts() {
     }
     toggle.onchange=()=>{
       row.keep=toggle.checked
+      const hidden=draft.rows.filter(r=>!r.keep).length
+      layoutMessage('第 '+(index+1)+' 行已'+(row.keep?'恢复':'忽略')+'，共隐藏 '+hidden+' 行。点红框恢复，点绿框忽略。')
       const marker=group.querySelector('.marker')
       if(marker) marker.hidden=!row.keep
       if($('partition').checked) syncRegions()

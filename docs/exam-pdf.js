@@ -237,7 +237,7 @@ const nativeExam=(()=>{
       for(const [i,box] of boxes.entries()) {
         progress('识别文字 '+(i+1)+' / '+boxes.length)
         const first=samples.get(box)?.[0] || await read(box,false)
-        if(first.text.trim() && first.conf>.36) lines.push({...box,...first})
+        if(first.text.trim() && (first.conf>.36 || blankFragment(first.text) && first.conf>.2)) lines.push({...box,...first})
       }
       const tables=ruledGrids(ctx,w,h)
       const grid=!tables.length && wordGrid(lines,w,h,ctx)
@@ -251,7 +251,7 @@ const nativeExam=(()=>{
         compareReadings(line,other)
       }
       for(const line of lines) {
-        line.text=line.text.trim()
+        line.text=trimReading(line.text)
         delete line.scores
       }
       return {w,h,ctx,...await readGrids(tables,lines,ctx,read,progress)}
@@ -268,8 +268,12 @@ const nativeExam=(()=>{
     document.fonts.add(await face.load())
     fontBytes=bytes
   }
-  // Align by role, not by the photographed left edge. Allocate remaining
-  // space between questions only after reserving every printed row.
+  // Leave OCR and operator indices intact. Only widen empty answer slots
+  // for printing, using the same text metrics in preview and export.
+  function printText(text) {
+    return text.replace(/([（(])[ 　]{0,2}(?=[）)])/g,'$1　　')
+  }
+  // Allocate space between questions after reserving every printed row.
   function typeset(doc) {
     const {w,h,layout}=doc
     const landscape=layout?.direction?layout.direction==='landscape':w>h
@@ -443,9 +447,14 @@ const nativeExam=(()=>{
         const indent=!row.align && prev?.type==='题干' && !starts[i]?16:0
         const size=row.size||11.8
         metrics.font=(size*unit)+'px ExamPrint, sans-serif'
-        const gaps=items.map((item,j)=>item.underline?item.underline*.65:
-          /[（(]$/.test(item.text) && /^[）)]/.test(items[j+1]?.text)?26:0)
-        const lengths=items.map((item,j)=>metrics.measureText(item.text).width+gaps[j])
+        const gaps=items.map((item,j)=>{
+          if(item.underline) return item.underline*.65
+          const end=item.text.match(/[（(](\s*)$/),start=items[j+1]?.text.match(/^(\s*)[）)]/)
+          if(!end || !start) return 0
+          const padding=metrics.measureText(end[1]+start[1]).width
+          return Math.max(0,size*unit*2.2-padding)
+        })
+        const lengths=items.map((item,j)=>metrics.measureText(printText(item.text)).width+gaps[j])
         const factor=Math.min(1,(width-indent)/(lengths.reduce((a,b)=>a+b,0)||1))
         const slack=Math.max(0,width-indent-lengths.reduce((a,b)=>a+b,0))
         let x=margin+indent+slack*(row.align==='center' ? .5 : row.align==='right'?1:0)
@@ -480,15 +489,15 @@ const nativeExam=(()=>{
     for(const b of blocks) {
       c.font=b.size+'px ExamPrint, sans-serif'
       c.textAlign='left'
-      const width=c.measureText(b.text).width
+      const width=c.measureText(printText(b.text)).width
       const scale=Math.min(1,b.available/(width||1))
       const left=b.x+Math.max(0,b.available-width)*(b.center ? .5 : b.right?1:0)
       canvas.regions.push({id:b.id,x:left,y:b.y,width:width*scale,size:b.size})
       for(let index=0;index<b.text.length;index++) if(operators.includes(b.text[index])) {
         const radius=c.measureText(b.text[index]).width*scale/2
-        canvas.symbols.push({item:b.item,index:index+(b.offset||0),x:left+c.measureText(b.text.slice(0,index)).width*scale+radius,y:b.y,radius:Math.max(4,radius)})
+        canvas.symbols.push({item:b.item,index:index+(b.offset||0),x:left+c.measureText(printText(b.text.slice(0,index))).width*scale+radius,y:b.y,radius:Math.max(4,radius)})
       }
-      c.fillText(b.text,left,b.y+b.size*.36,b.available)
+      c.fillText(printText(b.text),left,b.y+b.size*.36,b.available)
     }
   }
   async function pdf(doc) {
@@ -510,7 +519,7 @@ const nativeExam=(()=>{
     }
     for(const [x,y,u,v] of lines) page.drawLine({start:{x,y:ph-y},end:{x:u,y:ph-v},thickness:.7})
     for(const b of blocks) {
-      const text=b.text.replace(/[\r\n\t]/g,' ')
+      const text=printText(b.text).replace(/[\r\n\t]/g,' ')
       // Keep Latin unit numbers copyable while using CJK glyphs for brackets.
       const heading=latin && text.match(/^([【［\[（(]?)(Unit\s*\d+)([】］\]）)]?)$/i)
       const runs=heading?[[heading[1],font],[heading[2],latin],[heading[3],font]]:[[text,font]]
