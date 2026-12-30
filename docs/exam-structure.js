@@ -71,7 +71,7 @@ const examStructure=(()=>{
   }
   function letterLists(rows) {
     const eligible=r=>r && (!r.type || r.type==='题干' || r.type==='补充') &&
-      !r.grid && !r.columns && !r.pair && !r.align && !r.clip &&
+      !r.grid && !r.columns && !r.pair && (!r.align || r.align==='left') && !r.clip &&
       (!r.paragraph || r.paragraph==='letter' || r.paragraph==='continue') &&
       !r.items.slice(1).some(i=>letterPrefix({items:[i]}))
     const groups=[]
@@ -112,7 +112,9 @@ const examStructure=(()=>{
       const face=faces.sort((a,b)=>count(b)-count(a))[0]
       const bold=heads.filter(({row:r})=>r.autoBold).length>heads.length/2
       const inset=median(heads.map(({row:r})=>r.sourceLeft??size*1.5))
-      const gutter=size*(heads.some(g=>g.prefix.text.length>2)?2.6:1.55)
+      const starts=heads.map(({row:r})=>r.labelWidth*(r.sourceScale||0)-size*.5).filter(n=>n>0)
+      const minimum=size*(heads.some(g=>g.prefix.text.length>2)?2.6:1.55)
+      const gutter=starts.length>=2?clamp(median(starts),minimum,minimum+size*2):minimum
       const bands=[]
       for(const {row,prefix} of heads) {
         let skip=prefix.offset
@@ -149,7 +151,7 @@ const examStructure=(()=>{
         row.autoFace=face
         row.autoBold=bold
         row.autoIndent=pad/sharedSize
-        delete row.autoAlign
+        row.autoAlign='left'
         row.numbering={letter:true,depth:1,gutter,offset:prefix?.offset||0,
           prefixes:prefix?[{level:0,text:prefix.text}]:[]}
       }

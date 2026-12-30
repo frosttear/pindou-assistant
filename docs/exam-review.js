@@ -106,7 +106,7 @@ function refreshPaper() {
     if(paperView==='regions') drawRegions(pen,c)
   }
   compareSheets.update()
-  c.style.cursor=paperView==='regions'?'pointer':''
+  c.style.cursor=paperView==='original'?'':'pointer'
   pageEditor.highlight(c)
   for(const [id,view] of [['showPrint','print'],['showCompare','compare'],['showOriginal','original'],['showSource','regions']]) {
     $(id).setAttribute('aria-pressed',!pageEditor.active && paperView===view)
@@ -168,6 +168,35 @@ function equationBar(input,bar) {
   }
   if(start) bar.append(text.slice(start))
 }
+// Use the same typeset rectangles at every zoom level. Rank actual hits
+// before the touch allowance, then prefer the closest text baseline.
+function paperTarget(canvas,x,y) {
+  let hit,score=Infinity
+  const slop=Math.min(12,6*canvas.width/(2*canvas.getBoundingClientRect().width))
+  for(const r of canvas.regions||[]) {
+    const dx=Math.max(0,r.x-x,x-r.x-r.width)
+    const dy=Math.max(0,Math.abs(y-r.y)-r.size*.5)
+    const gap=Math.hypot(dx,dy)
+    if(gap>slop) continue
+    const distance=gap+Math.abs(r.y-y)*.06
+    if(distance<score) {hit=r;score=distance}
+  }
+  return hit
+}
+function locateField(target) {
+  if(!target) return
+  const list=$('proofList')
+  const group=draft.layout?.groups?.[target.id]
+  const row=$('parts').children[group?.source??target.id]
+  const field=tokenViews.get(target.item)||row
+  if(!field) return
+  list.querySelectorAll('.locatedField').forEach(el=>el.classList.remove('locatedField'))
+  field.classList.add('locatedField')
+  const position=field.getBoundingClientRect(),pane=list.getBoundingClientRect()
+  list.scrollTop+=position.top-pane.top-Math.max(12,(pane.height-position.height)*.4)
+  // Leave touch keyboards closed until the user taps the highlighted field.
+  if(field.matches('input') && matchMedia('(pointer:fine)').matches) field.focus({preventScroll:true})
+}
 $('paperPreview').onclick=e=>{
   const c=e.currentTarget,r=c.getBoundingClientRect()
   if(paperView==='regions') {
@@ -196,9 +225,14 @@ $('paperPreview').onclick=e=>{
   }
   if(!['print','compare'].includes(paperView)) return
   const x=(e.clientX-r.left)*c.width/r.width/2,y=(e.clientY-r.top)*c.height/r.height/2
-  if(pageEditor.active) return pageEditor.pick(x,y)
+  const region=paperTarget(c,x,y)
+  if(pageEditor.active) return pageEditor.pick(region)
   const target=c.symbols?.find(t=>Math.abs(t.x-x)<t.radius && Math.abs(t.y-y)<7)
-  if(target) chooseOperator(tokenViews.get(target.item),target.index)
+  if(target && tokenViews.has(target.item)) return chooseOperator(tokenViews.get(target.item),target.index)
+  if(region) {
+    pageEditor.pick(region)
+    locateField(region)
+  }
 }
 // Align insertions and omissions so one missing character does not mark the rest of the line.
 function readingDiff(first,second) {
@@ -444,27 +478,55 @@ function optionEditor(group,item,input) {
   const legend=document.createElement('legend')
   legend.textContent='勾选后用拼音文字替换对应原图'
   field.append(legend)
+  const suggestions=[]
   for(const [i,o] of clip.options.entries()) {
     const row=document.createElement('div'),check=document.createElement('input'),value=document.createElement('input')
     check.type='checkbox'
     check.checked=o.use
     check.setAttribute('aria-label','替换第 '+(i+1)+' 个拼音')
     value.type='search'
+    tokenViews.set(o,value)
     value.value=o.value
     value.placeholder='原图，点此补录'
     value.setAttribute('aria-label','第 '+(i+1)+' 个拼音')
     check.disabled=!o.value
-    check.onchange=()=>{o.use=check.checked;refreshPaper()}
+    check.onchange=()=>{o.use=check.checked;refreshPaper();recentExams.changed()}
     value.oninput=()=>{
       o.value=value.value.normalize('NFC')
       check.disabled=!o.value.trim()
       check.checked=o.use=!check.disabled
+      for(const update of suggestions) update()
       refreshPaper()
     }
     row.append(check,'选项 '+(i+1),value)
     field.append(row)
     toneEditor(field,value)
+    const alternatives=document.createElement('div')
+    alternatives.className='toneEditor toneTokens'
+    field.append(alternatives)
+    suggestions.push(()=>{
+      alternatives.replaceChildren()
+      if(o.value.trim()) return
+      const bases=new Set()
+      for(const sibling of clip.options) {
+        const [reading]=examTypography.toneChoices(sibling.value)
+        if(!reading || bases.has(reading.variants[4])) continue
+        bases.add(reading.variants[4])
+        if(!alternatives.childElementCount) alternatives.append('参考同组选项补录')
+        for(const text of reading.variants) {
+          const button=document.createElement('button')
+          button.type='button'
+          button.textContent=text
+          button.onclick=()=>{
+            value.value=text
+            value.dispatchEvent(new Event('input',{bubbles:true}))
+          }
+          alternatives.append(button)
+        }
+      }
+    })
   }
+  for(const update of suggestions) update()
   function update() {field.hidden=!examLanguage.useClip(item) || !!clip.keepTick;field.disabled=input.disabled}
   input.addEventListener('input',update)
   group.append(field)

@@ -222,7 +222,14 @@ function examLayout({lines,w,h,ctx,grids=[]},canvas) {
 
   examLanguage.detect(rows,w,h,dark)
   examStructure.detect(rows,w,shortRules)
-  for(const list of examStructure.letterLists(rows)) for(const {row} of list) row.letterList=true
+  for(const list of examStructure.letterLists(rows)) for(const {row,prefix} of list) {
+    row.letterList=true
+    if(!prefix) continue
+    const first=row.items[0],start=first.x-first.w/2
+    const positions=row.items.flatMap(i=>i.positions||[])
+    const center=positions[prefix.offset]
+    if(center!=null && positions.length===row.text.length) row.labelWidth=center-start
+  }
   separateBlanks(rows,w,h,data)
   for(const row of rows) if(row.letterList) row.type='题干'
   for(const row of rows) for(const item of row.items) {

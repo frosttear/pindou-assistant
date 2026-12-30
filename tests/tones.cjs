@@ -39,6 +39,30 @@ const {chromium,webkit}=require('playwright')
       return [item.text,o.use,o.value,!!examLanguage.useClip(item)]
     }),['绿（lv）',true,'lǘ',true])
     assert.ok(await p.evaluate(()=>document.querySelector('#parts').scrollWidth<=document.querySelector('#parts').clientWidth+1))
+    // A tick may leave just one of a pair of readings as unrecognized ink.
+    await p.evaluate(()=>{
+      const item=draft.rows[1].items[0]
+      item.phonetic.options.push({from:160,to:180,value:'',use:false,y:215})
+      renderParts()
+      const c=$('paperPreview'),r=c.getBoundingClientRect(),o=item.phonetic.options[1]
+      const hit=c.regions.find(region=>region.item===o)
+      c.dispatchEvent(new MouseEvent('click',{clientX:r.left+(hit.x+hit.width/2)*2*r.width/c.width,
+        clientY:r.top+hit.y*2*r.height/c.height}))
+    })
+    assert.equal(await p.locator('.locatedField').getAttribute('aria-label'),'第 2 个拼音')
+    await options.getByRole('button',{name:'lǚ',exact:true}).tap()
+    const readings=()=>p.evaluate(()=>{
+      const item=draft.rows[1].items[0]
+      const values=[]
+      const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d')
+      const draw=ctx.fillText.bind(ctx)
+      ctx.fillText=(text,...args)=>{values.push(text);draw(text,...args)}
+      nativeExam.preview(draft,canvas)
+      return item.phonetic.options.map(o=>values.includes(o.value))
+    })
+    assert.deepEqual(await readings(),[true,true])
+    await options.getByLabel('替换第 2 个拼音').uncheck()
+    assert.deepEqual(await readings(),[true,false])
     const bands=await p.evaluate(()=>{
       const box=(l,y,w,text,h=30)=>({x:l+w/2,y,w,h,text,conf:.96})
       const lines=[box(40,62,320,'一、选择正确的读音。'),

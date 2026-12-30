@@ -17,7 +17,7 @@ function printableGroups(doc) {
 }
 const pageEditor=(()=>{
   const history=[]
-  let current=0
+  let current=0,selectedItem
   const panel=$('pageEditor'),tools=$('blockTools')
   function mode(active) {
     panel.hidden=!active
@@ -51,10 +51,15 @@ const pageEditor=(()=>{
     el.value=value
     el.onchange=()=>edit(()=>change(el.value))
     tools.append(label)
+    return label
+  }
+  function showBlock() {
+    const block=$('pageBlock')
+    panel.scrollTop+=block.getBoundingClientRect().top-panel.getBoundingClientRect().top-10
   }
   function reveal() {
     const c=$('paperPreview'),scroll=c.parentElement
-    const region=c.regions?.find(r=>r.id===current)
+    const region=c.regions?.find(r=>r.id===current && r.item===selectedItem) || c.regions?.find(r=>r.id===current)
     if(!region) return
     const ratio=c.clientWidth*2/c.width
     scroll.scrollTop=c.offsetTop+region.y*ratio-scroll.clientHeight/2
@@ -65,7 +70,7 @@ const pageEditor=(()=>{
     if(paperView==='compare') compareSheets.zoom()
     if(!panel.hidden) reveal()
   }
-  function draw() {
+  function draw(center=true) {
     init()
     const {groups,margin,direction}=draft.layout
     const rows=printableGroups(draft)
@@ -83,6 +88,7 @@ const pageEditor=(()=>{
     $('pageBlock').replaceChildren(...rows.map((r,i)=>new Option(
       (i+1)+' · '+examStructure.label(r)+'　'+r.items.map(v=>v.text).join('  ').slice(0,42),r.id)))
     $('pageBlock').value=current
+    const positions=[]
     tools.replaceChildren()
     if(!active) {tools.textContent='请先在文字校对中勾选要排版的内容。';refreshPaper();return}
     refreshPaper()
@@ -107,14 +113,24 @@ const pageEditor=(()=>{
     if(['标题','题干','大题','单元','补充'].includes(active.type) && !active.grid) {
       select('字体',[['',active.autoFace?'自动 · '+({kai:'楷体',serif:'宋体',sans:'黑体'}[active.autoFace]):'自动'],['sans','黑体'],['serif','宋体'],['kai','楷体']],group.face||'',v=>group.face=v)
       select('字重',[['',active.autoBold?'自动 · 加粗':'自动'],['normal','常规'],['bold','加粗']],group.weight||'',v=>group.weight=v)
-      select('左缩进',[['',active.autoIndent!=null?'自动 · '+active.autoIndent+' 字':'自动'],...[0,1,2,3,4,5].map(n=>[n,n+' 字'])],group.indent??'',v=>{if(v==='') delete group.indent;else group.indent=Number(v)})
+      function spacing(title,key,auto,min=0) {
+        const choices=Array.from({length:17-min*2},(_,i)=>min+i/2)
+        const hint=auto!=null?'自动 · '+Math.round(auto*10)/10+' 字':'自动'
+        positions.push(select(title,[['',hint],...choices.map(n=>[n,n+' 字'])],group[key]??'',v=>{
+          if(v==='') delete group[key]
+          else group[key]=Number(v)
+        }))
+      }
+      spacing('左缩进','indent',active.autoIndent)
+      spacing('右缩进','rightIndent',active.autoRight)
+      if(active.numbered) spacing('编号到正文','hanging',null,1)
     }
     if(flexible(active)) {
       const count=active.grid || active.columns || (['算式','信息栏'].includes(active.type)?active.items.length:1)
       const choices=Array.from({length:Math.max(8,count)},(_,i)=>[i+1,(i+1)+' 栏'])
       select('每行栏数',[['','自动 · '+count+' 栏'],...choices],group.grid||'',v=>group.grid=Number(v))
       const align={left:'左对齐',right:'右对齐',center:'居中'}[active.autoAlign]
-      select('对齐方式',[['',align?'自动 · '+align:'自动'],['left','左对齐'],['center','居中'],['right','右对齐']],group.align||'',v=>group.align=v)
+      positions.unshift(select('对齐方式',[['',align?'自动 · '+align:'自动'],['left','左对齐'],['center','居中'],['right','右对齐']],group.align||'',v=>group.align=v))
       const compatible=flexible(next) && !!next.choiceBoxes===!!active.choiceBoxes &&
         (next.type==='填空')===(active.type==='填空')
       button('合并下一行',()=>{
@@ -166,7 +182,8 @@ const pageEditor=(()=>{
       b.onclick=()=>add(inline)
       tools.append(b)
     }
-    reveal()
+    tools.prepend(...positions)
+    if(center) reveal()
   }
   $('paperMargin').onchange=e=>edit(()=>draft.layout.margin=Number(e.target.value))
   $('paperDirection').onchange=e=>edit(()=>draft.layout.direction=e.target.value)
@@ -190,23 +207,35 @@ const pageEditor=(()=>{
     clear(){
       paperView='print'
       history.length=0
-      current=0
+      current=0;selectedItem=null
       mode(false)
       $('paperScale').value='100'
       $('paperPreview').style.width='100%'
     },
-    open(){paperView='print';mode(true);draw()},
+    open(){
+      paperView='print';mode(true);draw()
+      if(selectedItem) showBlock()
+    },
     close(view){
+      const editing=!panel.hidden
       const scroll=$('paperPreview').parentElement
       const fraction=scroll.scrollTop/(scroll.scrollHeight-scroll.clientHeight||1)
       mode(false)
       paperView=view
       refreshPaper()
       scroll.scrollTop=fraction*(scroll.scrollHeight-scroll.clientHeight)
+      if(editing && ['print','compare'].includes(view)) {
+        const regions=$('paperPreview').regions.filter(r=>r.id===current)
+        locateField(regions.find(r=>r.item===selectedItem)||regions[0])
+      }
     },
-    pick(x,y){
-      const target=$('paperPreview').regions.find(r=>x>=r.x-3 && x<=r.x+r.width+3 && Math.abs(y-r.y)<Math.max(9,r.size*.7))
-      if(target) {current=target.id;draw();panel.scrollTop=0}
+    pick(target){
+      if(!target) return
+      current=target.id
+      selectedItem=target.item
+      if(panel.hidden) return
+      draw(false)
+      showBlock()
     },
     highlight(canvas){
       if(panel.hidden) return

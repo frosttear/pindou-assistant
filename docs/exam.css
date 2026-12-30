@@ -236,3 +236,6 @@ nav h1 small{font-size:12px;font-weight:600;color:#603bc6;background:#f0ebff;bor
 .toneChoices button{flex:1;flex-direction:column;gap:0;padding:4px 6px;font-size:18px}
 .toneChoices small{font-size:12px}
 .phoneticOptions:disabled .toneEditor,input:disabled+.toneEditor{display:none}
+#parts .locatedField{outline:2px solid var(--accent);outline-offset:2px;background:#f6f3ff}
+
+#parts .phoneticOptions>.toneTokens:empty{display:none}

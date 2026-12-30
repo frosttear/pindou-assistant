@@ -36,6 +36,36 @@ const examFormat=(()=>{
     }
     doc.formatMeasured=true
   }
+  // Fit the page's left, centre and right guides from repeated OCR edges.
+  // Use local character heights for distances, so camera scale and crop
+  // margins don't become part of a paragraph's indentation.
+  function alignment(samples,w,height,left,right) {
+    function cluster(values) {
+      const groups=[]
+      for(const x of values.sort((a,b)=>a-b)) {
+        const last=groups.at(-1)
+        if(!last || x-last[0]>height*.48) groups.push([x])
+        else last.push(x)
+      }
+      return groups.filter(g=>g.length>1).map(median)
+    }
+    const starts=samples.map(left),ends=samples.map(right)
+    const L=cluster(starts),R=cluster(ends)
+    const first=Math.min(...starts),last=Math.max(...ends)
+    const l=L.length && L[0]<w*.27 && L[0]-first<height*1.5?L[0]:Math.min(first,w*.18)
+    const r=R.length && R.at(-1)>w*.73 && last-R.at(-1)<height*1.5?R.at(-1):Math.max(last,w*.82)
+    function snap(x,guides) {
+      return guides.find(v=>Math.abs(v-x)<height*.32)??x
+    }
+    return row=>{
+      const x=snap(left(row),L),end=snap(right(row),R)
+      const em=Math.max(height*.84,Math.min(height*1.16,row.ink.height))
+      const gap=x-l,tail=r-end,span=r-l
+      if(gap>span*.12 && (Math.abs(gap-tail)<Math.max(em*1.5,span*.05) || Math.abs(x+end-w)<em)) return {autoAlign:'center'}
+      if(gap>span*.42 && tail<em*1.8) return {autoAlign:'right',autoRight:Math.max(0,Math.round(tail/em*2)/2)}
+      return {autoAlign:'left',autoIndent:gap>em*.42?Math.min(8,Math.round(gap/em*2)/2):0}
+    }
+  }
   function apply(rows,doc) {
     if(doc.layout?.style==='uniform') return
     const text=rows.filter(r=>eligible(r) && r.ink)
@@ -46,7 +76,7 @@ const examFormat=(()=>{
     const contrast=median(samples.map(r=>r.ink.contrast))
     const left=r=>Math.min(...(r.bounds||r.items).map(i=>i.x-i.w/2))
     const right=r=>Math.max(...(r.bounds||r.items).map(i=>i.x+i.w/2))
-    const l=Math.min(doc.w*.18,...samples.map(left)),r=Math.max(doc.w*.82,...samples.map(right))
+    const infer=alignment(samples,doc.w,height,left,right)
     // Thin and curved strokes rarely form long, straight runs. Require
     // neighbours with similar strokes before switching a passage to Kai.
     const script=new Set()
@@ -78,16 +108,10 @@ const examFormat=(()=>{
         if(Math.abs(left(row)+right(row)-doc.w)<doc.w*.12) {row.autoAlign='center';continue}
       }
       if(row.pair || row.paragraph || row.align || row.items.some(i=>i.underline)) continue
-      const x=left(row),end=right(row),gap=x-l
+      const guide=infer(row)
       const prefix=/^\s*(?:\d+[.．、）)]|[（(]\d+|[①-⑳]|第\d+题)/.test(row.items[0].text)
-      if(prefix) continue
-      if(gap>(r-l)*.12 && Math.abs(x+end-l-r)<Math.max(height*2,doc.w*.065)) row.autoAlign='center'
-      else if(gap>(r-l)*.42 && end>r-height*1.8) row.autoAlign='right'
-      else if(row.type==='标题' || heading || body.length>=3) {
-        row.autoAlign='left'
-        const em=gap/height
-        row.autoIndent=em>.65 && em<=5?Math.round(em):0
-      }
+      if(prefix || row.letterList) continue
+      if(guide.autoAlign!=='left' || heading || body.length>=3) Object.assign(row,guide)
     }
   }
   return {measure,apply}

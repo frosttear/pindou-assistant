@@ -327,7 +327,7 @@ const nativeExam=(()=>{
     for(const [index,row] of rows.entries()) {
       if(row.numbering?.letter) {depth=0;continue}
       if(row.figure && row.pair) continue
-      if(!['题干','补充'].includes(row.type) || row.grid || row.columns || row.align || row.paragraph==='plain') {
+      if(!['题干','补充'].includes(row.type) || row.grid || row.columns || row.align && row.align!=='left' || row.paragraph==='plain') {
         depth=0
         continue
       }
@@ -457,13 +457,27 @@ const nativeExam=(()=>{
         if(to<=from) return
         const part=from===0 && to===pixels?clip:{...clip,w:(to-from)*clip.w/pixels,
           x:clip.x-clip.w/2+(from+to)*clip.w/(2*pixels)}
-        pictures.push({id:current.id,clip:part,x:at(from),y:y-height/2,w:at(to)-at(from),h:height})
+        // Keep one continuous image for tick cleanup, but make every
+        // unreplaced option independently selectable in the preview.
+        const hits=[]
+        let start=from
+        function hit(end,editor) {
+          if(end>start) hits.push({item:editor,x:at(start),width:at(end)-at(start)})
+          start=end
+        }
+        if(!clip.keepTick) for(const o of clip.options||[]) {
+          if(o.from<from || o.to>to) continue
+          hit(o.from,item)
+          hit(o.to,o)
+        }
+        hit(to,item)
+        pictures.push({id:current.id,item,hits,clip:part,x:at(from),y:y-height/2,w:at(to)-at(from),h:height})
       }
       let from=0
       for(const o of options) {
         crop(from,o.from)
         const room=at(o.to)-at(o.from)
-        blocks.push({id:current.id,item:{text:o.value,y:o.y},text:o.value,x:at(o.from)+room*.05,available:room*.90,
+        blocks.push({id:current.id,item:{text:o.value,y:o.y},editor:o,text:o.value,x:at(o.from)+room*.05,available:room*.90,
           y,face:'sans',center:true,size:Math.min(size*unit,height*.79)})
         from=o.to
       }
@@ -473,6 +487,8 @@ const nativeExam=(()=>{
     // same body position, including the lines beside a cropped diagram.
     function textLine(row,items,left,span,baseline=0,indent=0) {
       const size=row.size||row.autoSize||row.bodySize||11.8
+      const rightPad=Math.min(span*.3,(row.rightIndent??row.autoRight??0)*size*unit)
+      span-=rightPad
       if(row.indent!=null || ((!row.numbering || row.numbering.letter) && row.autoIndent!=null)) {
         const pad=Math.min(span*.35,(row.indent??row.autoIndent)*size*unit)
         left+=pad
@@ -483,6 +499,7 @@ const nativeExam=(()=>{
       const slots=(plan?.letter?[0,plan.gutter]:[0,25,62,82]).map(v=>v*unit)
       let skip=0
       if(plan) {
+        if(row.hanging!=null) slots[plan.depth]=slots[plan.depth-1]+row.hanging*size*unit
         indent=slots[plan.depth]
         if(!baseline) {
           skip=plan.offset
@@ -687,7 +704,8 @@ const nativeExam=(()=>{
           const slot=row.slots?.[j]??j
           const x=margin+(row.stops?.[slot]??slot*pitch)
           const cell=row.stops?row.stops[slot+1]-row.stops[slot]:pitch
-          if(row.columns || row.stops) block(item,x+4,Math.max(1,cell*(row.choiceBoxes ? .68 : 1)-10),kind==='标题'?17:12)
+          if(examLanguage.useClip(item)) pronunciation(item,x+4,Math.max(1,cell-10),row.size||12,false)
+          else if(row.columns || row.stops) block(item,x+4,Math.max(1,cell*(row.choiceBoxes ? .68 : 1)-10),kind==='标题'?17:12)
           else block(item,x+cell*.12,cell*.68,12)
           if(row.choiceBoxes) {
             const cx=x+cell*.84,r=5.3*unit
@@ -706,8 +724,10 @@ const nativeExam=(()=>{
         })
       } else if(kind==='标题' || kind==='信息栏') {
         const cell=width/items.length
-        const pad=kind==='标题'?Math.min(cell*.35,(row.indent??row.autoIndent??0)*(row.size||row.autoSize||17)*unit):0
-        items.forEach((item,j)=>block(item,margin+j*cell+pad,cell-pad,kind==='标题'?17:11,true))
+        const em=(row.size||row.autoSize||17)*unit
+        const pad=kind==='标题'?Math.min(cell*.35,(row.indent??row.autoIndent??0)*em):0
+        const rightPad=kind==='标题'?Math.min(cell*.3,(row.rightIndent??row.autoRight??0)*em):0
+        items.forEach((item,j)=>block(item,margin+j*cell+pad,cell-pad-rightPad,kind==='标题'?17:11,true))
       } else {
         const indent=!row.align && !row.autoAlign && !row.paragraph && prev?.type==='题干' && !starts[i]?16:0
         textLine(row,items,margin,width,0,indent)
@@ -760,7 +780,7 @@ const nativeExam=(()=>{
   }
   function preview(doc,canvas) {
     const {pw,ph,blocks,lines,pictures,groups,checkSymbols}=typeset(doc)
-    canvas.formats=new Map(groups.map(r=>[r.id,{autoSize:r.autoSize,autoIndent:r.numbering?null:r.autoIndent,autoAlign:r.autoAlign,autoBold:r.autoBold,autoFace:r.autoFace}]))
+    canvas.formats=new Map(groups.map(r=>[r.id,{autoSize:r.autoSize,autoIndent:r.numbering && !r.numbering.letter?null:r.autoIndent,autoRight:r.autoRight,numbered:!!r.numbering,autoAlign:r.autoAlign,autoBold:r.autoBold,autoFace:r.autoFace}]))
     if(!canvas.loadingFace) {
       const pending=pendingFaces(blocks)
       if(pending.length) {
@@ -789,9 +809,9 @@ const nativeExam=(()=>{
       }
     }
     c.restore()
-    for(const {id,clip,x,y,w,h} of pictures) {
+    for(const {id,item,hits,clip,x,y,w,h} of pictures) {
       c.drawImage(pictureCanvas(doc,clip,Math.ceil(Math.max(w,h)*3)),x,y,w,h)
-      canvas.regions.push({id,x,y:y+h/2,width:w,size:h,sourceY:clip.y})
+      for(const hit of hits||[{item,x,width:w}]) canvas.regions.push({id,...hit,y:y+h/2,size:h,sourceY:clip.y})
     }
     c.fillStyle='#111';c.lineWidth=.7
     for(const [x,y,u,v,thickness=.7] of lines) {
@@ -805,7 +825,7 @@ const nativeExam=(()=>{
       const width=c.measureText(printText(b.text)).width
       const scale=Math.min(1,b.available/(width||1))
       const left=b.x+Math.max(0,b.available-width)*(b.center ? .5 : b.right?1:0)
-      canvas.regions.push({id:b.id,x:left,y:b.y,width:width*scale,size:b.size,sourceY:b.item.y})
+      canvas.regions.push({id:b.id,item:b.editor||b.item,x:left,y:b.y,width:width*scale,size:b.size,sourceY:b.item.y})
       for(let index=0;index<b.text.length;index++) if(operators.includes(b.text[index])) {
         const radius=c.measureText(b.text[index]).width*scale/2
         canvas.symbols.push({item:b.item,index:index+(b.offset||0),x:left+c.measureText(printText(b.text.slice(0,index))).width*scale+radius,y:b.y,radius:Math.max(4,radius)})
