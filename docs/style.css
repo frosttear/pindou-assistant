@@ -9,3 +9,24 @@ section{margin-top:23px}section+section{border-top:1px solid var(--line);padding
 @media(max-width:760px){aside>.row{display:flex;order:2;width:100%;padding:3px 6px 0}aside>.row h2{font-size:15px}#reset{padding:4px}dialog{max-height:90dvh;overflow:auto}}
 #brand{font:500 14px system-ui;color:var(--v);background:#faf9ff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14'%3E%3Cpath d='M2 5l5 5 5-5' fill='none' stroke='%237146ed' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 10px center;appearance:none;border:1px solid #dedbea;padding:8px 32px 8px 12px;border-radius:8px;cursor:pointer}
 #list i{width:37px;font-style:normal}
+#tabs button{width:auto;padding:0 14px}
+#ironing{padding:14px 24px 12px;border-bottom:1px solid var(--line)}
+.heatRow{display:flex;gap:16px;align-items:center}
+.heatRow label{flex:none;border:none;padding:0;height:auto;color:#444058;font-weight:600}
+#heat{flex:1;min-width:0;accent-color:var(--v);cursor:pointer;margin:0;height:24px}
+#heatValue{min-width:64px;text-align:center}
+#ironing small{display:block;margin-top:5px}
+.panel.full{display:flex;flex-direction:column}
+.full #stage{flex:1;min-height:0;height:auto}
+@media(max-width:1060px){
+ .top{flex-direction:column;align-items:start;gap:10px;height:auto;padding:14px}
+ #tabs{width:100%}
+ #tabs button{flex:1 0 auto;padding:0 4px}
+ #tabs svg{display:none}
+}
+@media(max-width:760px){
+ #ironing{padding:12px 14px}
+ .heatRow{gap:9px}
+ #ironing small{font-size:12px}
+ #tabs button{font-size:14px}
+}

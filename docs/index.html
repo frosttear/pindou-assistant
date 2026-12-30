@@ -13,8 +13,9 @@
 <section><h3>拼豆规格</h3><div class="choices" id="spec"><button>2.6 mm</button><button class="active">5 mm</button></div><div class="row" id="actual">预计成品尺寸 <b id="cm"></b></div></section>
 </aside>
 <article><div class="panel">
-<div class="row top"><h2 data-i="scan">图纸预览</h2><div id="tabs" class="choices"><button data-i="circle-dot" class="active">拼豆</button><button data-i="grid-3x3">图纸</button><button data-i="image">原图</button></div></div>
+<div class="row top"><h2 data-i="scan">图纸预览</h2><div id="tabs" class="choices"><button class="active">未熨烫</button><button>轻熨烫</button><button>重熨烫</button><button data-i="grid-3x3">图纸</button><button data-i="image">原图</button></div></div>
 <div id="stage"><canvas id="canvas" aria-label="拼豆预览"></canvas><span id="badge">示例图片</span><button id="expand" title="全屏预览" data-i="maximize"></button></div>
+<div id="ironing"><div class="heatRow"><label for="heat">熨烫程度</label><input id="heat" type="range" min="0" max="100" value="0"><output id="heatValue" for="heat">0%</output></div><small>仅模拟成品外观，实际效果取决于豆子材质和熨烫方式。</small></div>
 <div class="row bar"><span data-i="grid-2x2" id="size"></span><span data-i="shapes" id="total"></span><div class="zoom"><button id="minus" title="缩小" data-i="minus"></button><button id="percent" title="恢复居中">100%</button><button id="plus" title="放大" data-i="plus"></button></div></div>
 </div>
 <div class="palette"><div class="row"><h2 data-i="palette">用色清单</h2><small id="count"></small></div><div id="list"></div></div></article></main>
@@ -22,5 +23,5 @@
 <p>1. 点击上传或拖入图片。图片仅在本机处理，透明处留空，白色会计入用豆量。</p>
 <p>2. 选择长边颗数，或输入 1–160 颗的宽高。点击锁可解除比例限制，此时图片会拉伸至指定尺寸。</p>
 <p>3. 调低颜色上限可以减少配色。选择豆子规格可估算整张图纸的尺寸，包含空白边缘。</p>
-<p>4. 切换到图纸查看编号，放大后可拖动。导出的 PNG 包含坐标和用色清单。MARD 模式显示色卡编号，原图提色模式使用临时编号。</p><p>色卡来自 <a href="https://github.com/HansBug/pindou-color-data/tree/178dafbc9e77d3de556550dbd058270200129186/mard-221-github" target="_blank" rel="noopener">HansBug 社区整理版</a>，颜色以实物为准。</p></dialog>
+<p>4. 拖动熨烫滑块查看孔洞和间隙的变化。百分比仅表示模拟程度，不对应温度或时间，也不改变导出的图纸。</p><p>5. 切换到图纸查看编号，放大后可拖动。导出的 PNG 包含坐标和用色清单。MARD 模式显示色卡编号，原图提色模式使用临时编号。</p><p>色卡来自 <a href="https://github.com/HansBug/pindou-color-data/tree/178dafbc9e77d3de556550dbd058270200129186/mard-221-github" target="_blank" rel="noopener">HansBug 社区整理版</a>，颜色以实物为准。</p></dialog>
 <script src="icons.js"></script><script src="mard.js"></script><script src="app.js"></script></html>

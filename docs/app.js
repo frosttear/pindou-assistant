@@ -80,7 +80,24 @@ choices('presets',i=>{
  if(i===presetSizes.length){$('w').focus();$('w').select();return}
  setLock(true);fit(presetSizes[i]);changeSize()
 })
-choices('tabs',i=>{mode=i;home()})
+const heatPresets=[0,45,100]
+function updateHeat(value){
+ $('heat').value=value
+ $('heatValue').textContent=value+'%'
+ select('tabs',value===0?0:value<70?1:2)
+}
+choices('tabs',i=>{
+ const previous=mode
+ mode=i<3?0:i-2
+ $('ironing').hidden=mode!==0
+ if(!mode)updateHeat(heatPresets[i])
+ if(mode===previous)draw()
+ else home()
+})
+$('heat').oninput=()=>{
+ updateHeat(+$('heat').value)
+ draw()
+}
 choices('spec',i=>{mm=i?5:2.6;physical()})
 function physical(){$('cm').textContent=+(W*mm/10).toFixed(2)+' × ' + +(H*mm/10).toFixed(2)+' cm'}
 $('range').oninput=convert
@@ -102,11 +119,11 @@ async function upload(file){
  if(id!==ticket)return
  src=img;$('badge').hidden=true;$('filename').textContent=file.name
  if(locked)fit(Math.max(W,H))
- mode=0;select('tabs',0);changeSize()
+ mode=0;$('ironing').hidden=false;updateHeat(0);changeSize()
  }catch{alert('图片读取失败，请尝试其他图片')}finally{URL.revokeObjectURL(url)}
 }
 $('reset').onclick=()=>{
- setLock(true);fit(32);$('brand').value='mard';$('range').value=12;mm=5;select('spec',1);mode=0;select('tabs',0);changeSize()
+ setLock(true);fit(32);$('brand').value='mard';$('range').value=12;mm=5;select('spec',1);mode=0;$('ironing').hidden=false;updateHeat(0);changeSize()
 }
 // Weighted farthest-point seeds followed by RGB centroid refinement.
 function quantize(points,max){
@@ -196,17 +213,40 @@ function chart(a,s,axis=false){
  }
 }
 function beads(a,s){
+ const heat=+$('heat').value/100
+ const hole=16*Math.max(0,1-heat**1.4*1.15)
+ const corner=49-46*heat
+ const inset=Math.max(0,1-heat*5)
  const tiles=new Map()
  palette.forEach(c=>{
- const tile=makeCanvas(100,100),b=tile.getContext('2d')
- b.beginPath();b.arc(50,50,49,0,Math.PI*2);b.arc(50,50,16,0,Math.PI*2,true)
- b.fillStyle=c.hex;b.fill();b.clip()
- const g=b.createRadialGradient(50,50,16,50,50,49)
- for(const [k,col] of [[0,'#10002040'],[.16,'#00000000'],[.8,'#ffffff00'],[.91,'#ffffff22'],[1,'#18082938']])g.addColorStop(k,col)
- b.fillStyle=g;b.fillRect(0,0,100,100)
- tiles.set(c,tile)
+  const tile=makeCanvas(100,100),b=tile.getContext('2d')
+  b.beginPath()
+  b.roundRect(inset,inset,100-inset*2,100-inset*2,corner)
+  if(hole>0){
+   b.moveTo(50+hole,50)
+   b.arc(50,50,hole,0,Math.PI*2)
+  }
+  b.fillStyle=c.hex;b.fill('evenodd');b.clip('evenodd')
+  b.globalAlpha=1-heat*.92
+  const g=b.createRadialGradient(50,50,hole,50,50,50)
+  g.addColorStop(0,hole?'#10002040':'#00000000')
+  g.addColorStop(.16,'#00000000')
+  g.addColorStop(.8,'#ffffff00')
+  g.addColorStop(.91,'#ffffff22')
+  g.addColorStop(1,'#18082938')
+  b.fillStyle=g;b.fillRect(0,0,100,100)
+  tiles.set(c,tile)
  })
- grid.forEach((c,i)=>{if(c)a.drawImage(tiles.get(c),i%W*s,Math.floor(i/W)*s,s,s)})
+ // Meeting edges share a device pixel boundary to avoid visible seams at high heat.
+ const {a:ratio,e,f}=a.getTransform()
+ const edge=(v,offset)=>(Math.round(v*ratio+offset)-offset)/ratio
+ const xs=Array.from({length:W+1},(_,i)=>edge(i*s,e))
+ const ys=Array.from({length:H+1},(_,i)=>edge(i*s,f))
+ grid.forEach((c,i)=>{
+  if(!c)return
+  const x=i%W,y=Math.floor(i/W)
+  a.drawImage(tiles.get(c),xs[x],ys[y],xs[x+1]-xs[x],ys[y+1]-ys[y])
+ })
 }
 function draw(){
  const width=canvas.clientWidth,height=canvas.clientHeight,d=Math.max(2,devicePixelRatio)
