@@ -161,6 +161,7 @@ async function openFile(file) {
     loadSheet(w,h,c=>c.drawImage(img,0,0,w,h))
     fileName=file.name.replace(/\.[^.]+$/,'')
     $('name').textContent=file.name
+    startLayout()
     $('status').textContent=(scale<1?'已缩小至 ':'')+w+' × '+h+' · 点击可换图'
   } catch {
     if(id===upload) $('status').textContent='无法读取图片，请换一张 JPG、PNG 或 WebP。'
@@ -271,17 +272,6 @@ for(const canvas of [source,result]) {
 }
 $('undo').onclick=()=>{strokes.pop();redraw()}
 $('clear').onclick=()=>{strokes=[];redraw()}
-$('save').onclick=()=>{
-  if(pending) processSheet()
-  const link=document.createElement('a')
-  link.download=fileName+'-去手写.png'
-  result.toBlob(blob=>{
-    link.href=URL.createObjectURL(blob)
-    link.click()
-    setTimeout(()=>URL.revokeObjectURL(link.href),30000)
-  })
-}
-
 // The example goes through the same pixel processing as an uploaded photo.
 loadSheet(1000,1380,c=>{
   function print(text,x,y,size=34,bold=false) {

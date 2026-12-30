@@ -77,3 +77,38 @@ h2{font-size:16px}.bar,.head{font-size:13px}
 .shape-option p{margin-top:5px;color:#625a76}
 @media(max-width:800px){.shape-option{margin:0;background:white;border:1px solid #e0d9fa}}
 #extraOptions label{font-size:13px;color:#453b61;margin-top:8px}#tools{flex-wrap:wrap}
+#autoLayout{width:100%;color:var(--accent);border:1px solid #ccc1fc;margin-top:12px;background:white}
+#layoutStatus{margin:6px 0;font-size:12px}
+#proof{width:min(1160px,97vw);max-width:100%;max-height:95dvh;padding:18px;border:none;border-radius:14px;color:inherit}
+#proof::backdrop{background:#19153088}
+.proof-head{display:flex;gap:10px;align-items:center}
+#closeProof{margin-left:auto}
+#proofStatus{margin:8px 0}
+#proofBody:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:16px;height:72dvh}
+.proof-paper,#proofList{min-width:0;overflow:auto;padding:10px;border-radius:10px}
+.proof-paper{background:#eeedf6}
+.proof-paper .group{position:sticky;top:0;width:fit-content;margin:0 auto 10px}
+#paperPreview{display:block;width:100%;cursor:auto;touch-action:auto}
+#proofList{border:1px solid var(--border)}
+#parts>div{padding:9px 0;border-bottom:1px solid var(--border)}
+#parts label{margin:0;font-size:13px;color:#534683}
+#parts input[type=text]{display:block;width:100%;padding:6px;border-radius:5px;border:1px solid #dedce8;margin-top:4px;cursor:text}
+#parts .check{border-color:#d88930!important;background:#fff9ef}
+#parts input:disabled{color:#777;background:#f7f7f7}
+#insertLine{color:var(--accent)}
+@media(max-width:800px){
+#autoLayout,#layoutStatus{margin:0}#proof{padding:10px}
+#proofBody:not([hidden]){display:flex;flex-direction:column;gap:6px;height:76dvh}
+.proof-paper{flex:1}#proofList{flex:1.3}
+.proof-head{gap:4px}#parts input[type=text]{font-size:16px}
+}
+.formula:not(:empty){display:flex;align-items:center;flex-wrap:wrap;gap:5px;padding:6px 0;font-size:17px}
+.formula button,#operatorChoices button{background:#ede7ff;color:#572fc6;font-size:21px;line-height:1;padding:0;min-width:34px;height:36px}
+.formula button:hover,#operatorChoices button:hover{color:white;background:var(--accent)}
+#operatorPicker{border:0;padding:20px;border-radius:16px;width:min(350px,92vw);color:inherit}
+#operatorPicker::backdrop{background:#15103177}
+#symbolContext{text-align:center;margin:16px 0;font-size:20px;word-break:break-all}
+#symbolContext mark{color:#5830c8;background:#eee8ff;padding:3px 7px;margin:0 5px;border-radius:6px}
+#operatorChoices{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+#operatorChoices button{height:44px}
+#cancelSymbol{width:100%;margin-top:10px}
