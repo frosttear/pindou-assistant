@@ -53,8 +53,10 @@ async function startLayout(input=source) {
     renderParts()
     const count=next.rows.filter(r=>!r.keep).length
     if(next.vocabulary) {
-      const prompts=next.rows.filter(r=>r.type==='填空').flatMap(r=>r.items)
-      layoutMessage('已按三栏单词卷识别 '+prompts.length+' 项，重绘填空线。请核对橙色提示及遗漏，关闭自动分区可查看原处理效果。')
+      const blanks=next.rows.filter(r=>r.type==='填空')
+      const columns=[...new Set(blanks.map(r=>r.columns))].sort((a,b)=>a-b)
+      const prompts=blanks.flatMap(r=>r.items)
+      layoutMessage('单词卷 · '+columns.join('、')+' 栏，已识别 '+prompts.length+' 项，重绘填空线。请核对橙色提示及遗漏，关闭自动分区可查看原处理效果。')
     } else layoutMessage(next.rows.length?'已识别 '+next.rows.length+' 行，隐藏 '+count+' 行疑似作答。点击校对查看分区。':'未识别到文字，请更换清晰正向照片或手动补充。')
   } catch(error) {
     if(controller!==scanController) return

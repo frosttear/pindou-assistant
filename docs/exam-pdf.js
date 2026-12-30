@@ -269,7 +269,7 @@ const nativeExam=(()=>{
       if(starts[i]) y+=gap
       y+=height/2
       if(kind==='填空') {
-        const cell=width/3
+        const cell=width/row.columns
         for(const item of items) {
           const x=margin+cell*item.col,space=Math.min(cell*.54,Math.max(19,item.text.length*12*unit))
           block(item,x,space,12)

@@ -1,9 +1,9 @@
 'use strict'
-// Repeated Unit headings and aligned Chinese prompts distinguish vocabulary
+// Unit headings and aligned Chinese prompts distinguish vocabulary
 // sheets from prose and ruled arithmetic tables. Work in normalized OCR pixels.
 function wordGrid(lines,w,h,ctx) {
   const units=lines.filter(l=>/^[【\[（(]?\s*unit\s*\d+/i.test(l.text) && l.x<w*.3)
-  if(units.length<2 || !lines.some(l=>/单词|词汇|默写/.test(l.text) && l.y<units[0].y)) return
+  if(!units.length || !lines.some(l=>/单词|词汇|默写/.test(l.text) && l.y<units[0].y)) return
   const pixels=ctx.getImageData(0,0,w,h).data
   const dark=(x,y,t=178)=>pixels[(y*w+x)*4]<t
   const median=a=>a.sort((a,b)=>a-b)[Math.floor(a.length/2)]
@@ -12,20 +12,37 @@ function wordGrid(lines,w,h,ctx) {
   for(const [index,unit] of units.entries()) {
     const end=units[index+1]?.y || h
     const body=lines.filter(l=>l.y>unit.y+12 && l.y<end-15 && /[一-龥]/.test(l.text))
-    const first=body.filter(l=>left(l)<w*.13)
-    if(first.length<2) continue
-    const intervals=first.slice(1).map((l,i)=>l.y-first[i].y).filter(d=>d>w*.027 && d<w*.054)
-    const pitch=median(intervals)||w*.038
-    const start=median(first.map(left))
-    const cols=[start]
-    for(const fraction of [.34,.64]) {
-      const xs=body.map(left).filter(x=>Math.abs(x-w*fraction)<w*.055)
-      if(xs.length) cols.push(Math.max(Math.round(w*fraction-pitch*.55),median(xs)))
+    if(body.length<2) continue
+    // Each printed column starts at almost the same x on successive lines.
+    // Cluster by glyph scale, so margins and gaps need not be uniform.
+    const scale=Math.max(12,Math.min(w*.07,median(body.map(l=>l.h))))
+    const clusters=[]
+    for(const line of body.slice().sort((a,b)=>left(a)-left(b))) {
+      const last=clusters.at(-1)
+      if(!last || left(line)-last[0].x>scale*1.45) clusters.push([])
+      clusters.at(-1).push({x:Math.max(0,left(line)),y:line.y})
     }
-    if(cols.length!==3) continue
+    const aligned=clusters.filter(c=>c.length>=2 &&
+      Math.min(...c.map(p=>p.y))<unit.y+scale*2.6 &&
+      Math.max(...c.map(p=>p.y))-Math.min(...c.map(p=>p.y))>scale*.52)
+    if(!aligned.length) continue
+    const intervals=aligned.map(c=>{
+      const ys=c.map(p=>p.y).sort((a,b)=>a-b)
+      return median(ys.slice(1).map((y,i)=>y-ys[i]).filter(d=>d>scale*.56 && d<scale*1.65))
+    })
+    const pitch=intervals[0] || median(intervals.filter(Boolean)) || scale
+    const candidates=clusters.filter(c=>aligned.includes(c) ||
+      (c.length===1 && c[0].y<unit.y+pitch*1.65))
+    const cols=candidates.map(c=>median(c.map(p=>p.x)))
+    // A short column with only one detected prompt is ambiguous. Avoid
+    // blanking unaccounted printed regions by falling back to general OCR.
+    if(body.some(l=>l.y<unit.y+pitch*1.65 && cols.every(x=>Math.abs(left(l)-x)>pitch*1.6))) continue
+    const widths=cols.slice(1).map((x,i)=>x-cols[i])
+    if(widths.some(width=>width<pitch*2.4)) continue
+    const lastWidth=median(widths.slice()) || w-cols[0]-Math.min(cols[0],w*.08)
     const prompts=[]
     for(const [col,x] of cols.entries()) {
-      const right=cols[col+1] || Math.min(w-1,x+cols[2]-cols[1])
+      const right=cols[col+1] || Math.min(w-1,x+lastWidth)
       const spans=[]
       for(let y=Math.round(unit.y+pitch*.18);y<Math.min(h,end-pitch*.42);y++) {
         let count=0
@@ -37,7 +54,7 @@ function wordGrid(lines,w,h,ctx) {
       const top=spans.find(s=>s.b-s.a>pitch*.37 && s.a>=unit.y+pitch*.18 && s.a<unit.y+pitch*1.6)
       if(!top) continue
       let expected=Math.round(top.a+Math.min(top.b-top.a,pitch*.66)/2)
-      for(let row=0;expected<Math.min(end-pitch*.45,h-1) && row<24;row++) {
+      for(let row=0;expected<Math.min(end-pitch*.45,h-1);row++) {
         const span=spans.find(s=>s.a<=expected+pitch*.19 && s.b>=expected-pitch*.19 && s.b-s.a>pitch*.35)
         const y=span && span.b-span.a<pitch*.87?Math.round((span.a+span.b)/2):expected
         const near=body.find(l=>Math.abs(l.y-y)<pitch*.48 && Math.abs(left(l)-x)<pitch*1.25)
@@ -70,7 +87,12 @@ function wordGrid(lines,w,h,ctx) {
         expected=Math.round(y+pitch)
       }
     }
-    if(cols.every((_,i)=>prompts.some(p=>p.col===i)) && prompts.filter(p=>p.ruled).length>=5) groups.push({unit,prompts})
+    // Require a visible rule before accepting an isolated column start.
+    const supported=candidates.every((c,i)=>prompts.some(p=>p.col===i && (c.length>1 || p.ruled)))
+    const ruled=prompts.filter(p=>p.ruled).length
+    if(supported && ruled>=Math.min(5,cols.length+1)) {
+      groups.push({unit,prompts,columns:cols.length})
+    }
   }
   if(groups.length===units.length) return groups
 }
@@ -84,7 +106,7 @@ async function wordLayout(groups,lines,w,h,read,progress) {
     const y=fields[0].y
     rows.push({type:'信息栏',keep:true,y,items:fields.map(f=>({...f,text:f.text.match(/班级|姓名|学号/)[0]+' __________',alternative:null})).sort((a,b)=>a.x-b.x)})
   }
-  for(const {unit,prompts} of groups) {
+  for(const {unit,prompts,columns} of groups) {
     const text=unit.text.match(/unit\s*\d+/i)[0].replace(/unit\s*/i,'Unit ')
     progress('分栏识别 '+text+' 的中文提示…')
     rows.push({type:'单元',keep:true,y:unit.y,items:[{...unit,text,alternative:null,w:Math.min(unit.w,w*.129),x:unit.x-unit.w/2+Math.min(unit.w,w*.129)/2}]})
@@ -116,7 +138,7 @@ async function wordLayout(groups,lines,w,h,read,progress) {
     }
     for(let i=0;i<=Math.max(...items.map(p=>p.row));i++) {
       const line=items.filter(p=>p.row===i)
-      rows.push({type:'填空',keep:true,y:line[0].y,items:line})
+      rows.push({type:'填空',columns,keep:true,y:line[0].y,items:line})
     }
   }
   return {w,h,rows,graphics:[],vocabulary:true}
