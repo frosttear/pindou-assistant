@@ -25,20 +25,20 @@ const {chromium}=require('playwright');
  await p.waitForFunction(name=>$('filename').textContent===name,w+'x'+h+'.png')
  if(h===200)assert.equal(await p.inputValue('#w'),'104')
  await p.getByText('104',{exact:true}).click()
- assert.deepEqual(await p.evaluate(()=>[$('w').value,$('h').value,total,palette.length,$('limit').textContent]),['104','104',w===h?10816:5408,48,'48 色'])
+ assert.deepEqual(await p.evaluate(()=>[$('w').value,$('h').value,total,palette.length<=90&&palette.length>64,$('limit').textContent]),['104','104',w===h?10816:5408,true,'90 色'])
  }
- for(const [n,limit] of [[24,8],[32,12],[48,20],[104,48]]){
+ for(const [n,limit] of [[24,8],[32,12],[48,20],[104,90]]){
   await p.getByText(String(n),{exact:true}).click()
   assert.equal(await p.inputValue('#range'),String(limit))
  }
  await p.press('#range','ArrowLeft')
  await p.getByText('32',{exact:true}).click()
- assert.equal(await p.inputValue('#range'),'47')
+ assert.equal(await p.inputValue('#range'),'89')
  await p.click('#autoColors')
  assert.equal(await p.inputValue('#range'),'12')
  await p.fill('#w','160')
  await p.press('#w','Enter')
- assert.equal(await p.inputValue('#range'),'64')
+ assert.equal(await p.inputValue('#range'),'160')
  await p.click('#smart')
  assert.equal(await p.getAttribute('#smart','aria-pressed'),'true')
  assert.ok(Number(await p.inputValue('#w'))<=100)

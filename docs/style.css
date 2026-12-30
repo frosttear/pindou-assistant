@@ -54,3 +54,8 @@ section{margin-top:23px}section+section{border-top:1px solid var(--line);padding
 @media(max-width:1160px){#tabs button{padding:0 7px}#tabs svg{display:none}}
 @media(max-width:760px){#tabs button{padding:0 2px;font-size:13px}#boardControls{padding:8px}#boardControls button,#progress{font-size:13px}#boardControls button{padding:6px}}
 .bar #expand{position:static;margin-left:auto}
+
+#matched{display:block;margin-top:5px}
+#cleanup{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#cleanup label{border:0;flex:none;padding:0;height:auto;gap:5px;color:inherit;cursor:pointer}
+#cleanup label:has(:disabled){opacity:.5}

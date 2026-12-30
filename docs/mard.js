@@ -253,6 +253,7 @@ function matchMard(points,max){
  for(const p of points){
   p.lab=oklab(p.rgb)
   const c=nearest(p.lab,swatches)
+  p.initial=c.id
   if(!bins.has(c))bins.set(c,{...c,n:0})
   p.color=bins.get(c)
   p.color.n+=p.n

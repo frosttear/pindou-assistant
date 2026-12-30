@@ -78,7 +78,7 @@ function syncColors(){
  const automatic=$('autoColors').getAttribute('aria-pressed')==='true'
  if(automatic){
   const size=Math.sqrt(W*H)
-  $('range').value=Math.min(64,Math.max(2,Math.round(size/2-4)))
+  $('range').value=Math.max(2,Math.round(size<=48?size/2-4:20+(size-48)*1.25))
  }
 }
 function changeSize(){
@@ -165,7 +165,7 @@ async function upload(file){
  }catch{alert('图片读取失败，请尝试其他图片')}finally{URL.revokeObjectURL(url)}
 }
 $('reset').onclick=()=>{
- $('clean').checked=false;autoSize();$('brand').value='mard';$('autoColors').setAttribute('aria-pressed','true');mm=5;select('spec',1);mode=3;$('ironing').hidden=true;select('tabs',0);changeSize()
+ $('clean').checked=true;$('strong').checked=false;autoSize();$('brand').value='mard';$('autoColors').setAttribute('aria-pressed','true');mm=5;select('spec',1);mode=3;$('ironing').hidden=true;select('tabs',0);changeSize()
 }
 // Weighted farthest-point seeds followed by RGB centroid refinement.
 function quantize(points,max){
@@ -224,8 +224,10 @@ function convert(){
  }
  const branded=$('brand').value==='mard'
  palette=(branded?matchMard:quantize)([...map.values()].sort((a,b)=>b.n-a.n),max)
+ const matched=branded?new Set([...map.values()].map(p=>p.initial)).size:0
  grid=grid.map(p=>p?.color)
  preparePreview()
+ $('matched').textContent=branded?'初配 '+matched+' 色 · 限色及去噪后 '+palette.length+' 色':'实际使用 '+palette.length+' 色'
  $('list').replaceChildren()
  palette.forEach((c,i)=>{
  c.id??=i+1
@@ -299,16 +301,45 @@ function beads(a,s){
 // -2 shows the whole pattern, -1 the overview, 0..3 an individual board.
 let view=-2,flat
 const regions=['左上','右上','左下','右下'],completed=new Set()
-function cleanWhites(){
+// Read only the original grid so a replacement cannot propagate to another cell.
+function cleanWhites(strong){
+ const source=grid.slice(),info=new Map()
+ for(const c of palette){
+  const rgb=c.hex.slice(1).match(/../g).map(x=>parseInt(x,16))
+  const [r,g,b]=rgb
+  info.set(c,{rgb,light:.213*r+.715*g+.072*b,chroma:Math.max(...rgb)-Math.min(...rgb)})
+ }
  let changed=0
- const source=grid.slice()
- const white=c=>c&&Math.min(...c.hex.slice(1).match(/../g).map(x=>parseInt(x,16)))>=232
- for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){
-  const i=y*W+x,c=source[i]
-  if(!white(c))continue
-  const around=[-W-1,-W,-W+1,-1,1,W-1,W,W+1].map(k=>source[i+k])
-  if(around.some(n=>!n||white(n)))continue
-  const replacement=around.find(n=>around.filter(other=>other===n).length>=6)
+ const radius=strong?2:1
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+  const i=y*W+x,c=source[i],v=info.get(c)
+  if(!v||v.light<(strong?165:190)||v.chroma>(strong?85:55))continue
+  const near=[]
+  let close=0,support=0,available=0
+  for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){
+   if((!dx&&!dy)||x+dx<0||x+dx>=W||y+dy<0||y+dy>=H)continue
+   const other=source[i+dy*W+dx],u=info.get(other)
+   if(!u)continue
+   const adjacent=Math.max(Math.abs(dx),Math.abs(dy))===1
+   if(adjacent)available++
+   if(u.light>=v.light-(strong?16:26)){
+    support++
+    if(adjacent)close++
+   }
+   near.push(other)
+  }
+  if(available<3||close>(strong?3:0)||support>near.length*(strong ? .27 : .2))continue
+  const sorted=near.map(n=>info.get(n).light).sort((a,b)=>a-b)
+  if(v.light-sorted[Math.floor(sorted.length/2)]<(strong?24:42))continue
+  // Pick the existing neighbor closest to the local median, preserving palette IDs.
+  const median=[0,1,2].map(k=>near.map(n=>info.get(n).rgb[k]).sort((a,b)=>a-b)[Math.floor(near.length/2)])
+  let replacement,best=Infinity
+  for(const n of near){
+   const u=info.get(n)
+   if(u.light>=v.light-16)continue
+   const d=distance2(u.rgb,median)
+   if(d<best){best=d;replacement=n}
+  }
   if(!replacement)continue
   grid[i]=replacement
   c.n--;replacement.n++;changed++
@@ -317,7 +348,8 @@ function cleanWhites(){
  return changed
 }
 function preparePreview(){
- $('removed').textContent=$('clean').checked?'已替换 '+cleanWhites()+' 颗':''
+ $('strong').disabled=!$('clean').checked
+ $('removed').textContent=$('clean').checked?'已替换 '+cleanWhites($('strong').checked)+' 颗':''
  flat=makeCanvas(W,H)
  const a=flat.getContext('2d')
  grid.forEach((c,i)=>{
@@ -354,7 +386,7 @@ function updateBoard(width,height){
  $('done').textContent=completed.has(view)?'取消完成':'标记完成'
  $('progress').textContent=view>=0?regions[view]+' 52 × 52':'52 × 52 · 总进度 '+completed.size*25+'%'
 }
-$('clean').onchange=convert
+$('clean').onchange=$('strong').onchange=convert
 $('whole').onclick=()=>{view=-2;home()}
 $('split').onclick=()=>{view=-1;home()}
 $('done').onclick=()=>{

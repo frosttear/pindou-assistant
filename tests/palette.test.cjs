@@ -8,7 +8,7 @@ for(const {id,hex} of swatches){
  assert.equal(matchMard([{rgb,n:1}],12)[0].id,id)
 }
 const points=Array.from({length:256},(_,i)=>({rgb:[i,255-i,i%31],n:i+1}))
-for(const limit of [2,12,32,48,64]){
+for(const limit of [2,12,32,48,64,90,160,221]){
  const colors=matchMard(points,limit)
  assert.ok(colors.length<=limit)
  assert.equal(colors.length,new Set(colors.map(c=>c.id)).size)
