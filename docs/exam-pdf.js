@@ -325,6 +325,7 @@ const nativeExam=(()=>{
       if(match) return {n:Number(match[1]),left:item.x-item.w/2}
     }
     for(const [index,row] of rows.entries()) {
+      if(row.numbering?.letter) {depth=0;continue}
       if(row.figure && row.pair) continue
       if(!['题干','补充'].includes(row.type) || row.grid || row.columns || row.align || row.paragraph==='plain') {
         depth=0
@@ -389,6 +390,11 @@ const nativeExam=(()=>{
     const margin=layout?.margin||42,width=pw-2*margin,blocks=[],lines=[],pictures=[]
     examStructure.guides(groups,doc,width)
     examFormat.apply(groups,doc)
+    const metrics=surface(1,1)
+    examStructure.guideLetters(groups,width,(text,face,size)=>{
+      metrics.font=size+'px '+faceName(face)+', sans-serif'
+      return metrics.measureText(printText(text)).width
+    })
     numberPlan(groups,h)
     // Pair only neighbouring groups. Moving or hiding either part leaves
     // the remaining text or diagram independently printable.
@@ -400,7 +406,6 @@ const nativeExam=(()=>{
       }
       active.push(row)
     }
-    const metrics=surface(1,1)
     const heights={拼音填空:41,拼音选择:26,单元:32,填空:29,标题:33,信息栏:32,题干:20,表格:25,示意图:24,算式:24}
     const rowHeights=active.map(rowHeight)
     const measured=examStructure.spacing(active,doc,rowHeights,ph-margin*2)
@@ -410,7 +415,7 @@ const nativeExam=(()=>{
       if(!prev || prev.space!=null || prev.workSpace || prev.type==='大题') return false
       const end=prev.grids?Math.max(...prev.grids.map(g=>g.ys.at(-1))):prev.figure?.bottom??prev.y
       return (row.type==='单元' || row.y-end>h*.052 ||
-        row.numbering?.prefixes[0]?.level===0 && prev.type==='题干')
+        !row.numbering?.letter && row.numbering?.prefixes[0]?.level===0 && prev.type==='题干')
     })
     const work=(row,i)=>measured?.[i]??row.space??(row.workSpace?96:0)
     function rowHeight(row) {
@@ -468,14 +473,14 @@ const nativeExam=(()=>{
     // same body position, including the lines beside a cropped diagram.
     function textLine(row,items,left,span,baseline=0,indent=0) {
       const size=row.size||row.autoSize||row.bodySize||11.8
-      if(row.indent!=null || (!row.numbering && row.autoIndent!=null)) {
+      if(row.indent!=null || ((!row.numbering || row.numbering.letter) && row.autoIndent!=null)) {
         const pad=Math.min(span*.35,(row.indent??row.autoIndent)*size*unit)
         left+=pad
         span-=pad
         indent=0
       }
-      const slots=[0,25,62,82].map(v=>v*unit)
       const plan=row.numbering
+      const slots=(plan?.letter?[0,plan.gutter]:[0,25,62,82]).map(v=>v*unit)
       let skip=0
       if(plan) {
         indent=slots[plan.depth]
@@ -496,6 +501,14 @@ const nativeExam=(()=>{
         if(offset<item.text.length) parts.push({item,offset,text:item.text.slice(offset)})
       }
       metrics.font=(size*unit)+'px '+faceName(row.face||row.autoFace)+', sans-serif'
+      if(row.letterStops && parts.length===row.letterStops.length+1 && row.letterStops.at(-1)<span-4) {
+        const starts=[indent,...row.letterStops,span]
+        parts.forEach(({item,text,offset},j)=>{
+          block(item,left+starts[j],Math.max(1,starts[j+1]-starts[j]-4),size)
+          Object.assign(blocks.at(-1),{text,offset})
+        })
+        return
+      }
       if(row.blankStops && parts.length===row.blankStops.length && row.blankStops[0][0]>indent+16) {
         let start=plan?indent:0
         parts.forEach(({item,text,offset},j)=>{

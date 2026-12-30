@@ -273,18 +273,19 @@ function questionPrefix(text) {
 }
 function markerEditor(group,input,row,index) {
   const heading=row.type==='单元' || row.type==='标题' || (row.type==='大题' && !questionPrefix(input.value).number)
+  const letter=row.letterList && examStructure.letterPrefix(row)?.letter
   const panel=document.createElement('details'),summary=document.createElement('summary')
   panel.className='marker'
   panel.hidden=input.disabled
-  summary.textContent=heading?'标题括号':'题号格式'
+  summary.textContent=heading?'标题括号':letter?'选项编号格式':'题号格式'
   const controls=document.createElement('div')
   const style=document.createElement('select'),number=document.createElement('input')
   const apply=document.createElement('button'),note=document.createElement('small')
   const formats=heading?['【#】','[#]','［#］','（#）','(#)']:
-    ['#.','#．','#、','（#）','(#)','#)','#）','[#]','【#】','第#题','①']
+    ['#.','#．','#、','（#）','(#)','#)','#）','[#]','【#】',...(letter?[]:['第#题','①'])]
   style.setAttribute('aria-label',summary.textContent+' '+(index+1))
   style.add(new Option('保留当前格式',''))
-  for(const pattern of formats) style.add(new Option(pattern.replace('#',heading?'标题':'1'),pattern))
+  for(const pattern of formats) style.add(new Option(pattern.replace('#',heading?'标题':letter||'1'),pattern))
   style.add(new Option(heading?'无括号':'无题号','none'))
   number.type='number'
   number.min=1
@@ -294,11 +295,15 @@ function markerEditor(group,input,row,index) {
   number.setAttribute('aria-label','编号 '+(index+1))
   function update() {
     const pattern=style.value
-    number.hidden=heading || !pattern || pattern==='none'
+    number.hidden=heading || !!letter || !pattern || pattern==='none'
     let result=input.value
     if(pattern && heading) {
       const body=input.value.replace(/^[【［\[（(]/,'').replace(/[】］\]）)]$/,'')
       result=pattern==='none'?body:pattern.replace('#',()=>body)
+    } else if(pattern && letter) {
+      const prefix=examStructure.letterPrefix(row)
+      const body=input.value.slice(prefix?.offset||0)
+      result=pattern==='none'?body:pattern.replace('#',prefix?.letter||letter)+(body?' '+body:'')
     } else if(pattern) {
       const {body}=questionPrefix(input.value)
       const n=number.valueAsNumber
@@ -477,7 +482,7 @@ function renderParts() {
     toggle.type='checkbox'
     toggle.checked=row.keep
     const detail=row.pair?(row.figure?'（竖式）':'（配图题）'):''
-    label.append(toggle,(index+1)+' · '+row.type+detail)
+    label.append(toggle,(index+1)+' · '+(row.letterList?'字母选项':row.type)+detail)
     group.append(label)
     if(row.clip) pictureControls(group,row)
     for(const item of row.clip && !row.redraw?[]:row.items) {
@@ -485,7 +490,7 @@ function renderParts() {
       input.type='text'
       input.value=item.text
       input.disabled=!row.keep
-      let title=row.type+' '+(index+1)
+      let title=(row.letterList?'字母选项':row.type)+' '+(index+1)
       if(row.grids) {
         const position=row.items.indexOf(item)
         const table=row.grids.findIndex(g=>position<g.offset+g.count)+1

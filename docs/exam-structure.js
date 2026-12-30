@@ -60,6 +60,101 @@ const examStructure=(()=>{
       }
     }
   }
+  // Vertical lists are independent of the subject. Require consecutive
+  // letters at the same left edge, not just a lone initial or a Latin word.
+  function letterPrefix(row) {
+    const text=row.items.map(i=>i.text).join('')
+    const m=text.match(/^\s*(?:[（(【［\[]\s*([A-Za-zＡ-Ｚａ-ｚ])\s*[）)】］\]]|([A-Za-zＡ-Ｚａ-ｚ])\s*[.．、)）])\s*(?=\S)/u)
+    if(!m) return
+    const n=(m[1]||m[2]).normalize('NFKC').toUpperCase().charCodeAt(0)
+    return {n,letter:m[1]||m[2],text:m[0].trim(),offset:m[0].length}
+  }
+  function letterLists(rows) {
+    const eligible=r=>r && (!r.type || r.type==='题干' || r.type==='补充') &&
+      !r.grid && !r.columns && !r.pair && !r.align && !r.clip &&
+      (!r.paragraph || r.paragraph==='letter' || r.paragraph==='continue') &&
+      !r.items.slice(1).some(i=>letterPrefix({items:[i]}))
+    const groups=[]
+    for(let j=0;j<rows.length;j++) {
+      const row=rows[j]
+      if(!eligible(row)) continue
+      const prefix=letterPrefix(row)
+      if(!prefix) continue
+      const x=left(row.items[0]),height=median(row.items.map(i=>i.h))
+      const group=[{row,prefix}]
+      let last=prefix.n
+      for(let k=j+1;k<rows.length;k++) {
+        const next=rows[k],prev=rows[k-1]
+        if(!eligible(next) || next.y-prev.y>height*2.8) break
+        const delta=left(next.items[0])-x
+        const marker=letterPrefix(next)
+        if(marker) {
+          if(marker.n!==last+1 || Math.abs(delta)>height*.85) break
+          last=marker.n
+        } else if(next.paragraph!=='continue' && (next.y-prev.y>height*1.95 ||
+          delta<height*.38 || delta>height*2.6 || /^\s*(?:\d+[.．、]|[（(]\d|[①-⑳])/.test(next.items[0].text))) break
+        group.push({row:next,prefix:marker})
+      }
+      if(last===prefix.n && row.paragraph!=='letter' && !row.letterList) continue
+      groups.push(group)
+      j+=group.length-1
+    }
+    return groups
+  }
+  // Each list gets one marker gutter, body style and set of repeated
+  // column starts. All coordinates remain relative to the scanned sheet.
+  function guideLetters(rows,width,measure) {
+    for(const group of letterLists(rows)) {
+      const heads=group.filter(g=>g.prefix)
+      const size=median(heads.map(({row:r})=>r.bodySize||r.autoSize||11.8))
+      const faces=heads.map(({row:r})=>r.ink?.contrast>1.12 && r.ink.straight>.36?'serif':r.autoFace).filter(Boolean)
+      const count=f=>faces.filter(v=>v===f).length
+      const face=faces.sort((a,b)=>count(b)-count(a))[0]
+      const bold=heads.filter(({row:r})=>r.autoBold).length>heads.length/2
+      const inset=median(heads.map(({row:r})=>r.sourceLeft??size*1.5))
+      const gutter=size*(heads.some(g=>g.prefix.text.length>2)?2.6:1.55)
+      const bands=[]
+      for(const {row,prefix} of heads) {
+        let skip=prefix.offset
+        const parts=row.items.filter(i=>{
+          const body=skip<i.text.length
+          skip=Math.max(0,skip-i.text.length)
+          return body
+        })
+        if(parts.length<2 || row.wordGap!=null || parts.some(i=>i.underline || i.phonetic) ||
+          parts.slice(1).some((i,k)=>left(i)-right(parts[k])<i.h*.6)) continue
+        const xs=parts.slice(1).map(i=>(left(i)-left(row.items[0]))*(row.sourceScale||.65))
+        const band=bands.find(b=>b.xs.length===xs.length && b.xs.every((x,k)=>Math.abs(x-xs[k])<size*1.8))
+        if(band) band.lines.push({row,xs})
+        else bands.push({xs,lines:[{row,xs}]})
+      }
+      for(const band of bands) if(band.lines.length>=2) {
+        const stops=band.xs.map((_,k)=>median(band.lines.map(l=>l.xs[k])))
+        if(stops[0]>gutter+size && stops.at(-1)<width-inset-size)
+          for(const {row} of band.lines) row.letterStops=stops
+      }
+      // Fit long answers as a group rather than horizontally squeezing
+      // only the longest line. Respect explicitly sized blocks.
+      const pad=Math.round(inset/size*2)*size/2
+      let fit=size
+      for(const {row,prefix} of group) {
+        if(row.size || row.letterStops || row.items.some(i=>i.underline || i.phonetic)) continue
+        const body=row.items.map(i=>i.text).join('').slice(prefix?.offset||0)
+        const extent=measure(body,row.face||face,size)
+        if(extent>0) fit=Math.min(fit,size*(width-pad-gutter)/extent)
+      }
+      const sharedSize=Math.max(size*.85,Math.floor(fit*10)/10)
+      for(const {row,prefix} of group) {
+        row.autoSize=sharedSize
+        row.autoFace=face
+        row.autoBold=bold
+        row.autoIndent=pad/sharedSize
+        delete row.autoAlign
+        row.numbering={letter:true,depth:1,gutter,offset:prefix?.offset||0,
+          prefixes:prefix?[{level:0,text:prefix.text}]:[]}
+      }
+    }
+  }
   function detect(rows,w,rules) {
     const candidates=rows.map(row=>{
       if(row.type) return
@@ -111,6 +206,7 @@ const examStructure=(()=>{
   }
   function label(row) {
     if(row.grid) return '手动分栏'
+    if(row.paragraph==='letter' || row.letterList && !row.paragraph) return '字母选项'
     if(row.choiceBoxes) return '勾选题'
     if(row.type==='算式') return row.pattern || (row.workSpace?'分栏演算':'并列算式')
     if(row.grids?.length>1) return '并排表格'
@@ -141,6 +237,7 @@ const examStructure=(()=>{
       if(r.type==='题干') {
         r.bodySize=bodySize
         r.sourceScale=scale
+        r.sourceLeft=X(left(r.items[0]))
       }
       if(r.figure && r.clip && !r.pictureScale) r.pictureX=X(r.clip.x)
       const n=r.columns||r.items.length
@@ -214,5 +311,5 @@ const examStructure=(()=>{
     const ratio=clamp((available-fixed)/(flexible||1),.25,1)
     return spaces.map((v,j)=>rows[j].space==null?v*ratio:v)
   }
-  return {detect,label,guides,spacing}
+  return {detect,label,guides,spacing,letterLists,letterPrefix,guideLetters}
 })()

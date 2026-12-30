@@ -101,7 +101,7 @@ const pageEditor=(()=>{
         if(v==='') delete group.wordGap
         else group.wordGap=Number(v)
       })
-      select('序号段落',[['','自动'],['main','一级题号'],['sub','二级小题'],['continue','接上段正文'],['plain','普通段落']],
+      select('序号段落',[['','自动'],['main','一级题号'],['sub','二级小题'],['letter','字母选项'],['continue','接上段正文'],['plain','普通段落']],
         group.paragraph||'',v=>{group.paragraph=v;if(v) delete group.align})
     }
     if(['标题','题干','大题','单元','补充'].includes(active.type) && !active.grid) {

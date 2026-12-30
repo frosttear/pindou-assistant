@@ -187,16 +187,6 @@ const examLanguage=(()=>{
         row.items=result.filter(i=>i.text)
       }
     }
-    for(const [j,row] of rows.entries()) {
-      if(row.type || row.items.length<2 || !/^[A-FＡ-Ｆ][.．、]/.test(row.text)) continue
-      const other=rows[j+1] || rows[j-1]
-      if(![rows[j-1],other].some(r=>r && /^[A-FＡ-Ｆ][.．、]/.test(r.text) &&
-        r.items.length===row.items.length && r.items.every((i,k)=>Math.abs(left(i)-left(row.items[k]))<w*.04))) continue
-      if(row.items.slice(1).every((i,k)=>left(i)-right(row.items[k])>i.h*.65)) {
-        row.type='并列题'
-        row.columns=row.items.length
-      }
-    }
   }
   function useClip(item) {
     return item.phonetic && !item.asText && item.text===item.phonetic.text

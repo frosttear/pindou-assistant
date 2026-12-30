@@ -68,7 +68,10 @@ function separateBlanks(rows,w,h,data) {
   for(const [index,row] of rows.entries()) {
     if(row.type || row.conf<.78 || /^[=＝]|答[:：]/.test(row.text) || !/[一-龥]{2}/.test(row.text) || /^\s*[一二三四五六七八九十]+[、.．]/.test(row.text) || /姓名|学号|班级/.test(row.text) ||
       row.items.some(i=>i.underline || !i.positions || i.positions.length!==i.text.length)) continue
-    const lines=answerRules(row,w,h,data)
+    // A nearby header or rule below a short option is not a trailing
+    // answer field. Keep the aligned text cells separate in that case.
+    const lines=answerRules(row,w,h,data).filter(s=>!row.letterList ||
+      s.l<row.left+row.width-mathMedian(row.items.map(i=>i.h))*.4 || /[：:]$/.test(row.text))
     if(!lines.length) continue
     const text=row.items.map(i=>i.text).join('')
     const xs=row.items.flatMap(i=>i.positions)

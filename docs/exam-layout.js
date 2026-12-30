@@ -222,7 +222,9 @@ function examLayout({lines,w,h,ctx,grids=[]},canvas) {
 
   examLanguage.detect(rows,w,h,dark)
   examStructure.detect(rows,w,shortRules)
+  for(const list of examStructure.letterLists(rows)) for(const {row} of list) row.letterList=true
   separateBlanks(rows,w,h,data)
+  for(const row of rows) if(row.letterList) row.type='题干'
   for(const row of rows) for(const item of row.items) {
     examEmphasis.detect(item,w,h,data)
     examTypography.remember(item)
