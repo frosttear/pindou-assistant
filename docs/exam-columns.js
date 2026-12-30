@@ -87,6 +87,10 @@ const pageEditor=(()=>{
     button('上移',()=>move(-1),index===0)
     button('下移',()=>move(1),!next)
     const flexible=r=>r && !r.clip && !r.pair && !['表格','示意图'].includes(r.type)
+    if(['题干','补充'].includes(active.type) && !active.grid && !active.columns) {
+      select('序号段落',[['','自动'],['main','一级题号'],['sub','二级小题'],['continue','接上段正文'],['plain','普通段落']],
+        group.paragraph||'',v=>{group.paragraph=v;if(v) delete group.align})
+    }
     if(flexible(active)) {
       const count=active.grid || active.columns || (['算式','信息栏'].includes(active.type)?active.items.length:1)
       const choices=Array.from({length:Math.max(8,count)},(_,i)=>[i+1,(i+1)+' 栏'])

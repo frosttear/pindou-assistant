@@ -273,6 +273,64 @@ const nativeExam=(()=>{
   function printText(text) {
     return text.replace(/([（(])[ 　]{0,2}(?=[）)])/g,'$1　　')
   }
+  // Parse the printed prefixes without editing OCR tokens. A question and
+  // its first subquestion may share a token or be detected separately.
+  function numberPlan(rows,h) {
+    let depth=0,lastY=0,previousNumber
+    const markers=[
+      /^\s*(?:\d{1,4}(?:[.．](?!\d)|、)|第\d{1,4}题)\s*/,
+      /^\s*(?:[（(]\s*\d{1,3}\s*[）)]|\d{1,3}[）)])\s*/,
+      /^\s*[①-⑳]\s*/
+    ]
+    // A dot followed by a digit is usually a decimal. Split only when
+    // separate OCR boxes or consecutive aligned neighbours support a marker.
+    function mainNumber(row) {
+      if(row.type!=='题干' || row.grid || row.columns || row.paragraph==='plain') return
+      const item=row.items[0],match=item.text.match(/^\s*(\d{1,4})(?:[.．](?!\d)|、)/)
+      if(match) return {n:Number(match[1]),left:item.x-item.w/2}
+    }
+    for(const [index,row] of rows.entries()) {
+      if(row.figure && row.pair) continue
+      if(!['题干','补充'].includes(row.type) || row.grid || row.columns || row.align || row.paragraph==='plain') {
+        depth=0
+        continue
+      }
+      const first=row.items.filter(i=>!i.baseline)
+      const text=first.map(i=>i.text).join('')
+      const decimal=text.match(/^\s*(\d{1,4})[.．](?=\d)/)
+      let joined=false
+      if(decimal) {
+        const n=Number(decimal[1]),left=first[0].x-first[0].w/2
+        joined=row.paragraph==='main' || first[0].text===decimal[0]
+        if(!joined && previousNumber?.n===n-1) {
+          const next=rows.slice(index+1).map(mainNumber).find(Boolean)
+          joined=next?.n===n+1 && Math.abs(left-previousNumber.left)<first[0].h*.6 &&
+            Math.abs(left-next.left)<first[0].h*.6
+        }
+      }
+      previousNumber=mainNumber(row)||previousNumber
+      const prefixes=[]
+      let offset=0
+      if(row.paragraph!=='continue') {
+        for(const [level,pattern] of markers.entries()) {
+          const match=level===0 && joined?decimal:text.slice(offset).match(pattern)
+          if(!match) continue
+          prefixes.push({level,text:match[0].trim()})
+          offset+=match[0].length
+        }
+      }
+      if(row.paragraph==='main' || row.paragraph==='sub') {
+        const level=row.paragraph==='sub'?1:0
+        if(!prefixes.length) prefixes.push({level,text:''})
+        else if(prefixes.length===1) prefixes[0].level=level
+      }
+      if(prefixes.length) depth=prefixes.at(-1).level+1
+      else if(row.paragraph==='continue') depth=depth||1
+      else if(row.y-lastY>h*.052) depth=0
+      lastY=Math.max(...row.items.map(i=>i.y),row.y)
+      if(depth) row.numbering={depth,prefixes,offset}
+    }
+  }
   // Allocate space between questions after reserving every printed row.
   function typeset(doc) {
     const {w,h,layout}=doc
@@ -293,13 +351,14 @@ const nativeExam=(()=>{
       })
       return bands.filter(b=>b.items.length)
     })
+    numberPlan(groups,h)
     // Pair only neighbouring groups. Moving or hiding either part leaves
     // the remaining text or diagram independently printable.
     const active=[]
     for(const row of groups) {
       if(row.figure && row.pair && active.at(-1)?.pair===row.pair) {
         row.caption=active.pop()
-        row.space=Math.max(row.space||0,row.caption.space||0)
+        if(row.space!=null || row.caption.space!=null) row.space=Math.max(row.space||0,row.caption.space||0)
       }
       active.push(row)
     }
@@ -311,7 +370,7 @@ const nativeExam=(()=>{
       if(!prev || prev.space!=null || prev.workSpace || prev.type==='大题') return false
       const end=prev.grids?Math.max(...prev.grids.map(g=>g.ys.at(-1))):prev.figure?.bottom??prev.y
       return (row.type==='单元' || row.y-end>h*.052 ||
-        row.type==='题干' && /^\s*\d{1,2}[.、．]/.test(row.items[0].text) && prev.type==='题干')
+        row.numbering?.prefixes[0]?.level===0 && prev.type==='题干')
     })
     const work=row=>row.space??(row.workSpace?96:0)
     function rowHeight(row) {
@@ -327,7 +386,12 @@ const nativeExam=(()=>{
       if(row.grids) return row.depth*Math.max(22,size*1.6)+16
       return Math.max(heights[row.type]||20,size*1.5)
     }
-    const total=active.reduce((sum,row)=>sum+rowHeight(row)+work(row),0)
+    const spacing=active.map((row,i)=>{
+      const prev=active[i-1],plan=(row.caption||row).numbering
+      if(!prev || starts[i] || prev.space!=null || prev.workSpace || !plan?.prefixes.length) return 0
+      return plan.prefixes[0].level>0?6:0
+    })
+    const total=active.reduce((sum,row,i)=>sum+rowHeight(row)+work(row)+spacing[i],0)
     const breaks=starts.filter(Boolean).length
     const unit=Math.min(1,(ph-margin*2)/(total+breaks*10||1))
     const gap=Math.max(0,Math.min(87,(ph-margin*2-total*unit)/(breaks+1)))
@@ -336,11 +400,58 @@ const nativeExam=(()=>{
       const align=current.align || (center?'center':'left')
       blocks.push({id:current.id,item,text:item.text,x,available,y,size:(current.size||size)*unit,center:align==='center',right:align==='right'})
     }
+    // Each level has a shared number column. Continuations start at the
+    // same body position, including the lines beside a cropped diagram.
+    function textLine(row,items,left,span,baseline=0,indent=0) {
+      const size=row.size||11.8
+      const slots=[0,25,62,82].map(v=>v*unit)
+      const plan=row.numbering
+      let skip=0
+      if(plan) {
+        indent=slots[plan.depth]
+        if(!baseline) {
+          skip=plan.offset
+          for(const {level,text} of plan.prefixes) {
+            if(!text) continue
+            const marker=level===1 && /^(?:\(.*）|（.*\))$/.test(text)?'（'+text.slice(1,-1)+'）':text
+            block(items[0],left+slots[level],slots[level+1]-slots[level]-2*unit,size)
+            blocks.at(-1).text=marker
+          }
+        }
+      }
+      const parts=[]
+      for(const item of items) {
+        const offset=Math.min(skip,item.text.length)
+        skip-=offset
+        if(offset<item.text.length) parts.push({item,offset,text:item.text.slice(offset)})
+      }
+      metrics.font=(size*unit)+'px ExamPrint, sans-serif'
+      const gaps=parts.map(({item,text},j)=>{
+        if(item.underline) return item.underline*.65
+        const end=text.match(/[（(](\s*)$/),start=parts[j+1]?.text.match(/^(\s*)[）)]/)
+        if(!end || !start) return 0
+        const padding=metrics.measureText(end[1]+start[1]).width
+        return Math.max(0,size*unit*2.2-padding)
+      })
+      const lengths=parts.map(({text},j)=>metrics.measureText(printText(text)).width+gaps[j])
+      const totalWidth=lengths.reduce((a,b)=>a+b,0)
+      const factor=Math.min(1,(span-indent)/(totalWidth||1))
+      const slack=Math.max(0,span-indent-totalWidth)
+      let x=left+indent+slack*(row.align==='center' ? .5 : row.align==='right'?1:0)
+      parts.forEach(({item,text,offset},j)=>{
+        const available=lengths[j]*factor
+        const blank=gaps[j]*factor
+        block(item,x,available-blank,size)
+        Object.assign(blocks.at(-1),{text,offset})
+        if(item.underline) lines.push([x+available-blank+2,y+5*unit,x+available-4,y+5*unit])
+        x+=available
+      })
+    }
     for(const [i,row] of active.entries()) {
       const prev=active[i-1],kind=row.type,items=row.items
       current=row
       const height=rowHeight(row)*unit
-      if(starts[i]) y+=gap
+      y+=starts[i]?gap:spacing[i]*unit
       y+=height/2
       if(kind==='填空') {
         const cell=width/row.columns
@@ -387,10 +498,17 @@ const nativeExam=(()=>{
         }
         if(caption) {
           current=caption
-          const scale=Math.min(textWidth/caption.width,height/(caption.depth*32))
-          for(const item of caption.items) {
-            y=mid-height/2+(item.baseline+.5)*height/caption.depth
-            block(item,textX+(item.x-item.w/2-caption.left)*scale,item.w*scale,11.8)
+          if(caption.numbering) {
+            for(let line=0;line<caption.depth;line++) {
+              y=mid-height/2+(line+.5)*height/caption.depth
+              textLine(caption,caption.items.filter(item=>item.baseline===line),textX,textWidth,line)
+            }
+          } else {
+            const scale=Math.min(textWidth/caption.width,height/(caption.depth*32))
+            for(const item of caption.items) {
+              y=mid-height/2+(item.baseline+.5)*height/caption.depth
+              block(item,textX+(item.x-item.w/2-caption.left)*scale,item.w*scale,11.8)
+            }
           }
         }
         y=mid
@@ -444,27 +562,8 @@ const nativeExam=(()=>{
         const cell=width/items.length
         items.forEach((item,j)=>block(item,margin+j*cell,cell,kind==='标题'?17:11,true))
       } else {
-        const indent=!row.align && prev?.type==='题干' && !starts[i]?16:0
-        const size=row.size||11.8
-        metrics.font=(size*unit)+'px ExamPrint, sans-serif'
-        const gaps=items.map((item,j)=>{
-          if(item.underline) return item.underline*.65
-          const end=item.text.match(/[（(](\s*)$/),start=items[j+1]?.text.match(/^(\s*)[）)]/)
-          if(!end || !start) return 0
-          const padding=metrics.measureText(end[1]+start[1]).width
-          return Math.max(0,size*unit*2.2-padding)
-        })
-        const lengths=items.map((item,j)=>metrics.measureText(printText(item.text)).width+gaps[j])
-        const factor=Math.min(1,(width-indent)/(lengths.reduce((a,b)=>a+b,0)||1))
-        const slack=Math.max(0,width-indent-lengths.reduce((a,b)=>a+b,0))
-        let x=margin+indent+slack*(row.align==='center' ? .5 : row.align==='right'?1:0)
-        items.forEach((item,j)=>{
-          const available=lengths[j]*factor
-          const blank=gaps[j]*factor
-          block(item,x,available-blank,size)
-          if(item.underline) lines.push([x+available-blank+2,y+5*unit,x+available-4,y+5*unit])
-          x+=available
-        })
+        const indent=!row.align && !row.paragraph && prev?.type==='题干' && !starts[i]?16:0
+        textLine(row,items,margin,width,0,indent)
       }
       y+=height/2+work(row)*unit
     }
