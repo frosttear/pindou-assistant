@@ -114,25 +114,58 @@ const pageEditor=(()=>{
     else widths[selection.key]=value
   }
   function ruleControls(rule) {
-    const label=document.createElement('label'),input=document.createElement('input')
-    label.append('横线长度（pt）',input)
+    const row=document.createElement('div'),label=document.createElement('label')
+    const spin=document.createElement('div'),input=document.createElement('input')
+    row.className='ruleLength'
+    spin.className='ruleSpin'
+    label.htmlFor=input.id='ruleWidth'
+    label.textContent='横线长度（pt）'
     input.type='number'
+    input.inputMode='decimal'
     input.min=Math.min(4,rule.auto)
     input.max=rule.max
-    input.id='ruleWidth'
+    // Measured lengths can be fractional. Step from the actual width
+    // without snapping it to an integer or replacing the focused input.
     input.step='any'
-    input.value=+rule.width.toFixed(1)
-    input.style.width='90px'
-    input.onchange=()=>{
-      const value=input.valueAsNumber
-      if(!Number.isFinite(value)) {input.value=+rule.width.toFixed(1);return}
-      edit(()=>setWidth(Math.max(+input.min,Math.min(rule.max,value))),()=>draw(false))
+    let width=rule.width
+    function sync() {
+      input.value=+width.toFixed(1)
+      minus.disabled=width<=+input.min
+      plus.disabled=width>=rule.max
+      reset.disabled=!draft.layout.ruleWidths?.[selection.key]
+    }
+    function change(value) {
+      const next=Math.max(+input.min,Math.min(rule.max,value))
+      if(!Number.isFinite(next) || next===width) return sync()
+      edit(()=>setWidth(next),()=>{
+        width=next
+        sync()
+        $('undoPage').disabled=false
+        refreshPaper()
+      })
+    }
+    function stepButton(text,name,delta) {
+      const b=document.createElement('button')
+      b.textContent=text
+      b.setAttribute('aria-label',name+' 1 pt')
+      b.onclick=()=>change(width+delta)
+      return b
+    }
+    const minus=stepButton('−','缩短横线',-1),plus=stepButton('+','加长横线',1)
+    input.onchange=()=>change(input.valueAsNumber)
+    input.onkeydown=e=>{
+      if(!['ArrowUp','ArrowDown','Enter'].includes(e.key)) return
+      e.preventDefault()
+      const base=input.value===String(+width.toFixed(1))?width:input.valueAsNumber
+      change(base+(e.key==='Enter'?0:e.key==='ArrowUp'?1:-1))
     }
     const reset=document.createElement('button')
     reset.textContent='恢复自动长度'
-    reset.disabled=!draft.layout.ruleWidths?.[selection.key]
     reset.onclick=()=>edit(()=>setWidth(null),()=>draw(false))
-    tools.prepend(label,reset)
+    sync()
+    spin.append(minus,input,plus)
+    row.append(label,spin)
+    tools.prepend(row,reset)
   }
   // Compare like anchors in page coordinates, with a zoom-independent
   // capture radius. Freeze the reference geometry for the whole gesture.
