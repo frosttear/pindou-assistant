@@ -165,6 +165,7 @@ async function upload(file){
  }catch{alert('图片读取失败，请尝试其他图片')}finally{URL.revokeObjectURL(url)}
 }
 $('reset').onclick=()=>{
+ $('format').value='frame'
  $('clean').checked=true;$('strong').checked=false;autoSize();$('brand').value='mard';$('autoColors').setAttribute('aria-pressed','true');mm=5;select('spec',1);mode=3;$('ironing').hidden=true;select('tabs',0);changeSize()
 }
 // Weighted farthest-point seeds followed by RGB centroid refinement.
@@ -493,7 +494,39 @@ $('expand').onclick=()=>{
  document.body.style.overflow=full?'hidden':''
 }
 document.onkeydown=e=>{if(e.key==='Escape'&&document.querySelector('.full'))$('expand').click()}
-$('save').onclick=()=>{
+// Match the verified 104-board import sheet: 38 px pitch, 3 px outer rule,
+// 12 px from image edge to rule center. Keep all annotations outside this export.
+function framedChart(){
+ const pitch=38,pad=12,right=pad+W*pitch,bottom=pad+H*pitch
+ const sheet=makeCanvas(right+pad+1,bottom+pad+1)
+ const a=sheet.getContext('2d')
+ a.fillStyle='#fff'
+ a.fillRect(0,0,sheet.width,sheet.height)
+ a.textAlign='center'
+ a.textBaseline='middle'
+ a.font='bold 17px Arial, sans-serif'
+ const ink=new Map(palette.map(c=>{
+  const [r,g,b]=c.hex.slice(1).match(/../g).map(z=>(parseInt(z,16)/255)**2.2)
+  return [c,.213*r+.715*g+.072*b>.18?'black':'white']
+ }))
+ grid.forEach((c,i)=>{
+  if(!c)return
+  const x=pad+i%W*pitch,y=pad+Math.floor(i/W)*pitch
+  a.fillStyle=c.hex
+  a.fillRect(x,y,pitch,pitch)
+  a.fillStyle=ink.get(c)
+  a.fillText(c.id,x+pitch/2,y+pitch/2+1,pitch-4)
+ })
+ a.fillStyle='#343434'
+ for(let x=pad+pitch;x<right;x+=pitch)a.fillRect(x,pad,1,H*pitch)
+ for(let y=pad+pitch;y<bottom;y+=pitch)a.fillRect(pad,y,W*pitch,1)
+ a.fillStyle='#111111'
+ for(const x of [pad,right])a.fillRect(x-1,pad-1,3,H*pitch+3)
+ for(const y of [pad,bottom])a.fillRect(pad-1,y-1,W*pitch+3,3)
+ return sheet
+}
+function printableChart(){
+
  const s=30,width=Math.max(750,W*s+140),cols=Math.floor((width-80)/220)
  const sheet=makeCanvas(width,H*s+242+Math.ceil(palette.length/cols)*52),a=sheet.getContext('2d')
  a.fillStyle='white';a.fillRect(0,0,width,sheet.height)
@@ -506,9 +539,14 @@ $('save').onclick=()=>{
  a.fillStyle=c.ink;a.textAlign='center';a.font='bold 15px sans-serif';a.fillText(c.id,x+18,y+24,34)
  a.textAlign='left';a.fillStyle='#282338';a.font='18px sans-serif';a.fillText(c.hex+'   '+c.n+' 颗',x+46,y+25)
  })
+ return sheet
+}
+$('save').onclick=()=>{
+ const sheet=$('format').value==='frame'?framedChart():printableChart()
+ const filename='豆格-'+W+'x'+H+'.png'
  sheet.toBlob(blob=>{
  if(!blob)return alert('导出失败，请减小图纸尺寸重试')
- const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download='豆格-'+W+'x'+H+'.png';link.click()
+ const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download=filename;link.click()
  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
  })
 }

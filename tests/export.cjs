@@ -1,0 +1,31 @@
+const {chromium}=require('playwright');
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROME_BIN})
+ const p=await browser.newPage({viewport:{width:1360,height:900}})
+ p.on('pageerror',console.error)
+ const assert=require('node:assert/strict')
+ await p.goto(process.argv[2]||'file://'+process.cwd()+'/docs/index.html')
+ p.setDefaultTimeout(30000)
+ const fs=require('node:fs')
+ async function exportSize(){
+  const pending=p.waitForEvent('download')
+  await p.click('#save')
+  const bytes=fs.readFileSync(await (await pending).path())
+  assert.equal(bytes.toString('ascii',1,4),'PNG')
+  return [bytes.readUInt32BE(16),bytes.readUInt32BE(20)]
+ }
+ await p.setViewportSize({width:390,height:844})
+ assert.equal(await p.inputValue('#format'),'frame')
+ await p.getByText('104',{exact:true}).click()
+ assert.deepEqual(await exportSize(),[3977,3977])
+ await p.click('#lock')
+ await p.fill('#h','52')
+ await p.press('#h','Enter')
+ assert.deepEqual(await exportSize(),[3977,2001])
+ await p.selectOption('#format','print')
+ assert.deepEqual(await exportSize(),[3260,1854])
+ await p.click('#reset')
+ assert.equal(await p.inputValue('#format'),'frame')
+ console.log('Mobile framed square, rectangular, print and reset passed')
+ await browser.close()
+})().catch(e=>{console.error(e);process.exit(1)})
