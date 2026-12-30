@@ -301,7 +301,61 @@ function beads(a,s){
 // -2 shows the whole pattern, -1 the overview, 0..3 an individual board.
 let view=-2,flat
 const regions=['左上','右上','左下','右下'],completed=new Set()
-// Read only the original grid so a replacement cannot propagate to another cell.
+// Two snapshot passes: suppress bright clusters, then consolidate scattered pale shades.
+function reduceSpeckles(info){
+ const original=grid.slice()
+ for(const radius of [2,1]){
+  const source=grid.slice()
+  for(let i=0;i<source.length;i++){
+   const c=source[i],v=info.get(c)
+   if(!v||v.light<150||v.chroma>88)continue
+   const x=i%W,y=Math.floor(i/W)
+   const at=(a,b)=>x+a>=0&&x+a<W&&y+b>=0&&y+b<H?source[i+b*W+a]:null
+   const nearby=[],counts=new Map()
+   let same=0,similar=0
+   for(let b=-radius;b<=radius;b++)for(let a=-radius;a<=radius;a++){
+    if(!a&&!b)continue
+    const n=at(a,b)
+    if(!n)continue
+    nearby.push(n)
+    counts.set(n,(counts.get(n)||0)+1)
+    if(Math.max(Math.abs(a),Math.abs(b))===1){
+     if(n===c)same++
+     if(distance2(info.get(n).rgb,v.rgb)<900)similar++
+    }
+   }
+   if(nearby.length<3||same>=5)continue
+   // Keep uniform one-bead lines, including their endpoints.
+   if(same<=2&&[[1,0],[0,1],[1,1],[1,-1]].some(([a,b])=>
+    (at(a,b)===c&&(at(-a,-b)===c||at(2*a,2*b)===c))||
+    (at(-a,-b)===c&&at(-2*a,-2*b)===c)))continue
+   const mid=Math.floor(nearby.length/2)
+   const median=nearby.map(n=>info.get(n).light).sort((a,b)=>a-b)[mid]
+   const peak=v.light-median
+   const darkest=Math.min(...nearby.map(n=>info.get(n).light))
+   if(darkest<105&&v.light-darkest>65&&peak<85)continue
+   if(radius===2&&(peak<15||similar>=5))continue
+   if(radius===1&&(same>=3||peak<5))continue
+   const target=[0,1,2].map(k=>nearby.map(n=>info.get(n).rgb[k]).sort((a,b)=>a-b)[mid])
+   let best=Infinity,replacement=c
+   for(const [n,count] of counts){
+    const u=info.get(n)
+    if(u.light>v.light-4)continue
+    if(counts.size>2&&(similar>=2||same>=1)&&peak<85&&(v.light-u.light>48||distance2(u.rgb,v.rgb)>9600))continue
+    if(radius===1&&peak<18&&(count<2||distance2(u.rgb,v.rgb)>5200))continue
+    const cost=(distance2(u.rgb,target)+.20*distance2(u.rgb,v.rgb)+400)/Math.sqrt(count)
+    if(cost<best){best=cost;replacement=n}
+   }
+   grid[i]=replacement
+  }
+ }
+ for(const c of palette)c.n=0
+ let changed=0
+ grid.forEach((c,i)=>{if(c)c.n++;if(c!==original[i])changed++})
+ palette=palette.filter(c=>c.n).sort((a,b)=>b.n-a.n)
+ return changed
+}
+
 function cleanWhites(strong){
  const source=grid.slice(),info=new Map()
  for(const c of palette){
@@ -309,11 +363,12 @@ function cleanWhites(strong){
   const [r,g,b]=rgb
   info.set(c,{rgb,light:.213*r+.715*g+.072*b,chroma:Math.max(...rgb)-Math.min(...rgb)})
  }
+ if(strong)return reduceSpeckles(info)
  let changed=0
- const radius=strong?2:1
+ const radius=1
  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
   const i=y*W+x,c=source[i],v=info.get(c)
-  if(!v||v.light<(strong?182:198)||v.chroma>(strong?66:50))continue
+  if(!v||v.light<198||v.chroma>50)continue
   const near=[]
   let close=0,support=0,available=0
   for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){
@@ -322,15 +377,15 @@ function cleanWhites(strong){
    if(!u)continue
    const adjacent=Math.max(Math.abs(dx),Math.abs(dy))===1
    if(adjacent)available++
-   if(u.light>=v.light-(strong?10:13)){
+   if(u.light>=v.light-13){
     support++
     if(adjacent)close++
    }
    near.push(other)
   }
-  if(available<3||close>(strong?3:1)||support>near.length*(strong ? .27 : .2))continue
+  if(available<3||close>1||support>near.length*.2)continue
   const sorted=near.map(n=>info.get(n).light).sort((a,b)=>a-b)
-  if(v.light-sorted[Math.floor(sorted.length/2)]<(strong?19:25))continue
+  if(v.light-sorted[Math.floor(sorted.length/2)]<25)continue
   // Protect narrow highlights that continue across a cell or along a line ending.
   const follows=(dx,dy)=>{
    if(x+dx<0||x+dx>=W||y+dy<0||y+dy>=H)return false
@@ -457,5 +512,8 @@ $('save').onclick=()=>{
  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
  })
 }
+const options=new URLSearchParams(location.search)
+if(options.get("mm")==="2.6")$("spec").firstElementChild.click()
+if(options.get("clean")==="strong")$("strong").checked=true
 setLock(true);convert()
 new ResizeObserver(draw).observe($('stage'))

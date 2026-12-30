@@ -50,6 +50,19 @@ const {chromium}=require('playwright');
  await p.check('#strong')
  assert.equal(await p.innerText('#removed'),'已替换 5 颗')
  assert.equal(await p.evaluate(()=>palette.reduce((s,c)=>s+c.n,0)),10816)
+ await p.evaluate(()=>{
+  src=makeCanvas(104,104)
+  const a=src.getContext('2d')
+  a.fillStyle='#999999';a.fillRect(0,0,104,104)
+  a.fillStyle='#e8e4ef'
+  for(let x=4;x<100;x+=6)for(let y=4;y<100;y+=6){
+   a.fillRect(x,y,2,2);a.fillRect(x+2,y+2,1,1)
+  }
+  convert()
+ })
+ assert.ok(await p.evaluate(()=>palette[0].n>10000&&palette.reduce((n,c)=>n+c.n,0)===total))
+ await p.click('#spec button:first-child')
+ assert.equal(await p.innerText('#cm'),'27.04 × 27.04 cm')
  console.log('Sections, progress, solid fills, isolated white cleanup and undo passed')
  await browser.close()
 })().catch(e=>{console.error(e);process.exit(1)})
