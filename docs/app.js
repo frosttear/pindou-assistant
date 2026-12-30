@@ -49,25 +49,36 @@ const demo=example()
 let src=demo,W=32,H=32,locked=true,mm=5,mode=0,zoom=1,dx=0,dy=0,grid=[],palette=[],total=0
 const clamp=(n,max=160)=>Math.max(1,Math.min(max,Math.round(n)||1))
 function select(id,index){[...$(id).children].forEach((b,i)=>{b.classList.toggle('active',i===index);b.setAttribute('aria-pressed',i===index)})}
+let squareBoard=false
 function fit(n){
+ squareBoard=false
  const scale=n/Math.max(src.width,src.height)
  W=clamp(src.width*scale);H=clamp(src.height*scale)
 }
 function home(){dx=dy=0;zoom=1;draw()}
 const presetSizes=[...$("presets").children].slice(0,-1).map(button=>Number(button.textContent))
+function syncColors(){
+ const automatic=$('autoColors').getAttribute('aria-pressed')==='true'
+ if(automatic){
+  const size=Math.sqrt(W*H)
+  $('range').value=Math.min(64,Math.max(2,Math.round(size/2-4)))
+ }
+}
 function changeSize(){
+ syncColors()
  $('w').value=W;$('h').value=H
  const i=presetSizes.indexOf(Math.max(W,H))
- select('presets',locked&&i>=0?i:presetSizes.length)
+ select('presets',locked&&i>=0&&(presetSizes[i]!==104||squareBoard)?i:presetSizes.length)
  dx=dy=0;zoom=1;convert()
 }
 function setLock(value){
  locked=value;$('lock').innerHTML=icons[locked?'lock-keyhole':'lock-keyhole-open']
  $('lock').title=locked?'解除宽高比锁定':'锁定原图比例'
 }
-$('lock').onclick=()=>{setLock(!locked);if(locked)fit(Math.max(W,H));changeSize()}
+$('lock').onclick=()=>{squareBoard=false;setLock(!locked);if(locked&&!squareBoard)fit(Math.max(W,H));changeSize()}
 for(const id of ['w','h']){
  $(id).onchange=()=>{
+ squareBoard=false
  const n=clamp(+$(id).value),ratio=src.width/src.height
  if(id==='w'){W=n;if(locked){H=clamp(n/ratio);if(n/ratio>160)fit(160)}}
  else{H=n;if(locked){W=clamp(n*ratio);if(n*ratio>160)fit(160)}}
@@ -78,7 +89,12 @@ for(const id of ['w','h']){
 function choices(id,fn){[...$(id).children].forEach((b,i)=>b.onclick=()=>{select(id,i);fn(i)})}
 choices('presets',i=>{
  if(i===presetSizes.length){$('w').focus();$('w').select();return}
- setLock(true);fit(presetSizes[i]);changeSize()
+ setLock(true)
+ if(presetSizes[i]===104){
+  squareBoard=true
+  W=H=104
+ }else fit(presetSizes[i])
+ changeSize()
 })
 const heatPresets=[0,45,100]
 function updateHeat(value){
@@ -100,7 +116,16 @@ $('heat').oninput=()=>{
 }
 choices('spec',i=>{mm=i?5:2.6;physical()})
 function physical(){$('cm').textContent=+(W*mm/10).toFixed(2)+' × ' + +(H*mm/10).toFixed(2)+' cm'}
-$('range').oninput=convert
+$('range').oninput=()=>{
+ $('autoColors').setAttribute('aria-pressed','false')
+ convert()
+}
+$('autoColors').onclick=()=>{
+ const button=$('autoColors')
+ button.setAttribute('aria-pressed',String(button.getAttribute('aria-pressed')!=='true'))
+ syncColors()
+ convert()
+}
 $('brand').onchange=convert
 $('help').onclick=()=>document.querySelector('dialog').showModal()
 $('close').onclick=()=>document.querySelector('dialog').close()
@@ -118,12 +143,12 @@ async function upload(file){
  img.src=url;await img.decode()
  if(id!==ticket)return
  src=img;$('badge').hidden=true;$('filename').textContent=file.name
- if(locked)fit(Math.max(W,H))
+ if(locked&&!squareBoard)fit(Math.max(W,H))
  mode=0;$('ironing').hidden=false;updateHeat(0);changeSize()
  }catch{alert('图片读取失败，请尝试其他图片')}finally{URL.revokeObjectURL(url)}
 }
 $('reset').onclick=()=>{
- setLock(true);fit(32);$('brand').value='mard';$('range').value=12;mm=5;select('spec',1);mode=0;$('ironing').hidden=false;updateHeat(0);changeSize()
+ setLock(true);fit(32);$('brand').value='mard';$('autoColors').setAttribute('aria-pressed','true');mm=5;select('spec',1);mode=0;$('ironing').hidden=false;updateHeat(0);changeSize()
 }
 // Weighted farthest-point seeds followed by RGB centroid refinement.
 function quantize(points,max){
@@ -164,9 +189,14 @@ function quantize(points,max){
 }
 function convert(){
  const max=+$('range').value
- $('range').style.setProperty('--pos',(max-2)/30*100+'%');$('limit').textContent=max+' 色'
+ $('range').style.setProperty('--pos',(max-2)/(Number($('range').max)-2)*100+'%');$('limit').textContent=max+' 色'
  const a=makeCanvas(W,H).getContext('2d')
- a.imageSmoothingEnabled=src!==demo;a.imageSmoothingQuality='high';a.drawImage(src,0,0,W,H)
+ a.imageSmoothingEnabled=src!==demo;a.imageSmoothingQuality='high'
+ if(squareBoard){
+  const scale=Math.min(W/src.width,H/src.height)
+  const w=clamp(src.width*scale),h=clamp(src.height*scale)
+  a.drawImage(src,Math.floor((W-w)/2),Math.floor((H-h)/2),w,h)
+ }else a.drawImage(src,0,0,W,H)
  const pixels=a.getImageData(0,0,W,H).data,map=new Map()
  grid=[];total=0
  for(let i=0;i<pixels.length;i+=4){

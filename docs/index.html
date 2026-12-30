@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>豆格 · 拼豆图纸生成器</title><link rel="stylesheet" href="style.css">
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>豆格 · 拼豆图纸生成器</title><link rel="stylesheet" href="style.css?v=104-auto1">
 <header><nav><strong><svg viewBox="0 0 13 11" width="39"><path fill="#794cff" d="M2 0h3v1h1v1h1V1h1V0h3v1h1v1h1v3h-1v1h-1v1h-1v1H9v1H8v1H7v1H6v-1H5V9H4V8H3V7H2V6H1V5H0V2h1V1h1"/><path fill="white" d="M2 2h2v1H3v1H2z"/></svg>豆格</strong><span class="sub">拼豆图纸生成器</span><button id="help" data-i="book-open">使用指南</button><button id="save" data-i="download">导出图纸</button></nav></header>
 <main>
 <aside>
@@ -9,7 +9,7 @@
 <div id="presets" class="choices"><button>24</button><button class="active">32</button><button>48</button><button>104</button><button>自定义</button></div>
 <div class="row dims"><label>宽<input type="number" id="w" min="1" max="160" value="32"></label><button title="锁定宽高比" id="lock" data-i="lock-keyhole"></button><label>高<input type="number" id="h" min="1" max="160" value="32"></label></div></section>
 <section><div class="row"><h3>匹配色卡</h3><select aria-label="匹配色卡" id="brand"><option value="mard">MARD · 221 色</option><option value="raw">原图提色</option></select></div>
-<div class="row" style="margin-top:18px"><h3>颜色上限</h3><output id="limit">12 色</output></div><input type="range" min="2" max="32" value="12" id="range"><div class="row"><small>2 色</small><small>32 色</small></div></section>
+<div class="row" style="margin-top:18px"><h3>颜色上限</h3><button id="autoColors" aria-pressed="true">随尺寸调整</button><output id="limit">12 色</output></div><input type="range" min="2" max="64" value="12" id="range" aria-label="颜色上限"><div class="row"><small>2 色</small><small>64 色</small></div></section>
 <section><h3>拼豆规格</h3><div class="choices" id="spec"><button>2.6 mm</button><button class="active">5 mm</button></div><div class="row" id="actual">预计成品尺寸 <b id="cm"></b></div></section>
 </aside>
 <article><div class="panel">
@@ -21,7 +21,7 @@
 <div class="palette"><div class="row"><h2 data-i="palette">用色清单</h2><small id="count"></small></div><div id="list"></div></div></article></main>
 <dialog><div class="row"><h2>使用指南</h2><button data-i="x" title="关闭" id="close"></button></div>
 <p>1. 点击上传或拖入图片。图片仅在本机处理，透明处留空，白色会计入用豆量。</p>
-<p>2. 选择长边颗数，或输入 1–160 颗的宽高。点击锁可解除比例限制，此时图片会拉伸至指定尺寸。</p>
-<p>3. 调低颜色上限可以减少配色。选择豆子规格可估算整张图纸的尺寸，包含空白边缘。</p>
+<p>2. 24、32、48 指长边颗数。104 固定为 104 × 104 颗，图片等比居中，留空处不计豆。也可选择自定义，或输入 1–160 颗的宽高。点击锁可解除比例限制，此时图片会拉伸至指定尺寸。</p>
+<p>3. 颜色上限默认随图纸尺寸调整。手动拖动滑块后锁定上限，点击「随尺寸调整」恢复自动。选择豆子规格可估算整张图纸的尺寸，包含空白边缘。</p>
 <p>4. 拖动熨烫滑块查看孔洞和间隙的变化。百分比仅表示模拟程度，不对应温度或时间，也不改变导出的图纸。</p><p>5. 切换到图纸查看编号，放大后可拖动。导出的 PNG 包含坐标和用色清单。MARD 模式显示色卡编号，原图提色模式使用临时编号。</p><p>色卡来自 <a href="https://github.com/HansBug/pindou-color-data/tree/178dafbc9e77d3de556550dbd058270200129186/mard-221-github" target="_blank" rel="noopener">HansBug 社区整理版</a>，颜色以实物为准。</p></dialog>
-<script src="icons.js"></script><script src="mard.js"></script><script src="app.js"></script></html>
+<script src="icons.js"></script><script src="mard.js"></script><script src="app.js?v=104-auto1"></script></html>
