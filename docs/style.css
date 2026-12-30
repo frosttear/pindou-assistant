@@ -30,6 +30,6 @@ section{margin-top:23px}section+section{border-top:1px solid var(--line);padding
  #ironing small{font-size:12px}
  #tabs button{font-size:14px}
 }
-#autoColors{border:1px solid #dedbea;color:#655e79;font-size:13px;padding:3px 8px;border-radius:7px}
-#autoColors[aria-pressed=true]{background:#f3efff;border-color:#baabfd;color:var(--v)}
-#autoColors[aria-pressed=true]::before{content:'✓'}
+:is(#autoColors,#smart){border:1px solid #dedbea;color:#655e79;font-size:13px;padding:3px 8px;border-radius:7px}
+:is(#autoColors,#smart)[aria-pressed=true]{background:#f3efff;border-color:#baabfd;color:var(--v)}
+:is(#autoColors,#smart)[aria-pressed=true]::before{content:'✓'}

@@ -50,6 +50,23 @@ let src=demo,W=32,H=32,locked=true,mm=5,mode=0,zoom=1,dx=0,dy=0,grid=[],palette=
 const clamp=(n,max=160)=>Math.max(1,Math.min(max,Math.round(n)||1))
 function select(id,index){[...$(id).children].forEach((b,i)=>{b.classList.toggle('active',i===index);b.setAttribute('aria-pressed',i===index)})}
 let squareBoard=false
+function smartEnabled(){return $('smart').getAttribute('aria-pressed')==='true'}
+function manualSize(){$('smart').setAttribute('aria-pressed','false')}
+function applySize(n){
+ setLock(true)
+ if(n===104){
+  squareBoard=true
+  W=H=104
+ }else fit(n)
+}
+function autoSize(){
+ $('smart').setAttribute('aria-pressed','true')
+ applySize(recommendSize(src))
+}
+$('smart').onclick=()=>{
+ if(smartEnabled())manualSize()
+ else{autoSize();changeSize()}
+}
 function fit(n){
  squareBoard=false
  const scale=n/Math.max(src.width,src.height)
@@ -75,9 +92,10 @@ function setLock(value){
  locked=value;$('lock').innerHTML=icons[locked?'lock-keyhole':'lock-keyhole-open']
  $('lock').title=locked?'解除宽高比锁定':'锁定原图比例'
 }
-$('lock').onclick=()=>{squareBoard=false;setLock(!locked);if(locked&&!squareBoard)fit(Math.max(W,H));changeSize()}
+$('lock').onclick=()=>{manualSize();squareBoard=false;setLock(!locked);if(locked&&!squareBoard)fit(Math.max(W,H));changeSize()}
 for(const id of ['w','h']){
  $(id).onchange=()=>{
+ manualSize()
  squareBoard=false
  const n=clamp(+$(id).value),ratio=src.width/src.height
  if(id==='w'){W=n;if(locked){H=clamp(n/ratio);if(n/ratio>160)fit(160)}}
@@ -88,12 +106,9 @@ for(const id of ['w','h']){
 }
 function choices(id,fn){[...$(id).children].forEach((b,i)=>b.onclick=()=>{select(id,i);fn(i)})}
 choices('presets',i=>{
+ manualSize()
  if(i===presetSizes.length){$('w').focus();$('w').select();return}
- setLock(true)
- if(presetSizes[i]===104){
-  squareBoard=true
-  W=H=104
- }else fit(presetSizes[i])
+ applySize(presetSizes[i])
  changeSize()
 })
 const heatPresets=[0,45,100]
@@ -143,12 +158,13 @@ async function upload(file){
  img.src=url;await img.decode()
  if(id!==ticket)return
  src=img;$('badge').hidden=true;$('filename').textContent=file.name
- if(locked&&!squareBoard)fit(Math.max(W,H))
+ if(smartEnabled())autoSize()
+ else if(locked&&!squareBoard)fit(Math.max(W,H))
  mode=0;$('ironing').hidden=false;updateHeat(0);changeSize()
  }catch{alert('图片读取失败，请尝试其他图片')}finally{URL.revokeObjectURL(url)}
 }
 $('reset').onclick=()=>{
- setLock(true);fit(32);$('brand').value='mard';$('autoColors').setAttribute('aria-pressed','true');mm=5;select('spec',1);mode=0;$('ironing').hidden=false;updateHeat(0);changeSize()
+ autoSize();$('brand').value='mard';$('autoColors').setAttribute('aria-pressed','true');mm=5;select('spec',1);mode=0;$('ironing').hidden=false;updateHeat(0);changeSize()
 }
 // Weighted farthest-point seeds followed by RGB centroid refinement.
 function quantize(points,max){

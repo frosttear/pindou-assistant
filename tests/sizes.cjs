@@ -6,6 +6,15 @@ const {chromium}=require('playwright');
  const assert=require('node:assert/strict')
  await p.goto(process.argv[2]||'file://'+process.cwd()+'/docs/index.html')
  p.setDefaultTimeout(5000)
+ const recommendations=await p.evaluate(()=>{
+  const sample=makeCanvas(208,208),c=sample.getContext('2d')
+  c.fillStyle='white';c.fillRect(0,0,208,208)
+  const plain=recommendSize(sample)
+  c.fillStyle='black'
+  for(let y=0;y<104;y++)for(let x=0;x<104;x++)if((x+y)%2)c.fillRect(x*2,y*2,2,2)
+  return [plain,recommendSize(sample),recommendSize(makeCanvas(16,16))]
+ })
+ assert.deepEqual(recommendations,[24,104,16])
  for(const [w,h] of [[200,100],[100,200],[100,100]]){
  const buf=await p.evaluate(([w,h])=>{
  const c=makeCanvas(w,h),a=c.getContext('2d')
@@ -14,6 +23,7 @@ const {chromium}=require('playwright');
  },[w,h])
  await p.setInputFiles('#file',{name:w+'x'+h+'.png',mimeType:'image/png',buffer:Buffer.from(buf,'base64')})
  await p.waitForFunction(name=>$('filename').textContent===name,w+'x'+h+'.png')
+ if(h===200)assert.equal(await p.inputValue('#w'),'104')
  await p.getByText('104',{exact:true}).click()
  assert.deepEqual(await p.evaluate(()=>[$('w').value,$('h').value,total,palette.length,$('limit').textContent]),['104','104',w===h?10816:5408,48,'48 色'])
  }
@@ -29,6 +39,9 @@ const {chromium}=require('playwright');
  await p.fill('#w','160')
  await p.press('#w','Enter')
  assert.equal(await p.inputValue('#range'),'64')
+ await p.click('#smart')
+ assert.equal(await p.getAttribute('#smart','aria-pressed'),'true')
+ assert.ok(Number(await p.inputValue('#w'))<=100)
  console.log('104 board, centered images, counts, automatic and manual colors passed')
  await browser.close()
 })().catch(e=>{console.error(e);process.exit(1)})
