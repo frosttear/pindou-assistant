@@ -5,6 +5,7 @@ function layoutMessage(message) {
   $('layoutStatus').textContent=message
 }
 function resetLayout() {
+  modelReview.reset()
   scanController?.abort()
   scanController=null
   draft=null
@@ -64,6 +65,7 @@ async function startLayout(input=source) {
     if(controller===scanController) {
       scanController=null
       $('stopScan').hidden=true
+      if(draft) modelReview.run()
     }
   }
 }
@@ -198,7 +200,7 @@ function renderParts() {
     parts.append(group)
   }
   $('proofBody').hidden=false
-  $('downloadPdf').disabled=false
+  $('downloadPdf').disabled=modelReview.busy
   compareOriginal=false
   refreshPaper()
 }

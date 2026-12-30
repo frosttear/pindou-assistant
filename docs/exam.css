@@ -122,3 +122,17 @@ h2{font-size:16px}.bar,.head{font-size:13px}
 #assist button,#retryScan{color:var(--accent);background:#eee9ff}
 #suggestions>div{margin-top:8px;padding:8px;background:white;border-radius:8px;overflow-wrap:anywhere}
 #suggestions p+p{color:#166143;margin-bottom:6px}
+.model-tools,#modelConfig>div{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.model-tools button,#clearModel{background:#eee9ff;color:var(--accent)}
+.model-tools [hidden],#modelConfig [hidden]{display:none}
+.model-tools p:empty{display:none}
+.model-tools p,#modelChanges,#configureModel{width:100%;overflow-wrap:anywhere}
+#modelChanges summary{cursor:pointer;color:var(--accent)}
+#modelChanges p{margin:6px 0;color:#315346}
+#modelConfig{width:min(460px,95vw);border:none;border-radius:16px;padding:18px;color:inherit}
+#modelConfig::backdrop{background:#15103177}
+#modelConfig label{display:block;font-weight:600}
+#modelConfig input{display:block;width:100%;margin-top:4px;padding:9px;border:1px solid #ccc1fc;border-radius:8px;font-size:16px;font-weight:400;cursor:text}
+#modelConfig p{margin-top:8px;color:#565269}
+#modelConfig #modelHost{overflow-wrap:anywhere;color:var(--accent);font-weight:600}
+#modelConfig>div{justify-content:flex-end}

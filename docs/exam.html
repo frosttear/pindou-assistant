@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>试卷去手写 · 豆格</title>
-<link rel="stylesheet" href="exam.css?v=6">
+<link rel="stylesheet" href="exam.css?v=7">
 </head>
 <body>
 <header><nav>
@@ -21,6 +21,7 @@
 <label class="partition"><input id="partition" type="checkbox" checked>自动分区</label>
 <button id="autoLayout">查看分区 · 校对电子版</button>
 <p id="layoutStatus" role="status">上传后自动分析原图。首次需加载约 37 MB 组件，照片仅在本机处理。</p>
+<div class="model-tools"><button id="configureModel">大模型校对 · 未开启</button><p role="status" id="modelStatus"></p></div>
 <div class="shape-option">
 <label><input type="checkbox" id="shape">按字形识别黑笔（试用）</label>
 <div id="extraOptions" hidden>
@@ -79,6 +80,12 @@
 <canvas id="paperPreview"></canvas></div>
 <div id="proofList"><h3>自动分区</h3>
 <p>分区图中绿色为保留，红色为忽略。点算式中的紫色符号单独替换，或在文本框内改字。请核对数字、运算符和图表。橙色标出需优先检查的内容。</p>
+<div class="model-tools">
+<button id="proofModel">大模型校对设置</button>
+<button id="runModel" hidden>重新校对</button><button id="undoModel" hidden>撤销模型修改</button>
+<p role="status" id="proofModelStatus"></p>
+<details id="modelChanges" hidden><summary>查看修改</summary><div></div></details>
+</div>
 <details id="assist">
 <summary>用 ChatGPT 等字数校对</summary>
 <p>只整理已勾选的标题和题干。复制前检查个人信息，页面不会自动发送内容。</p>
@@ -100,6 +107,17 @@
 <div id="operatorChoices"></div>
 <button id="cancelSymbol">取消</button>
 </dialog>
+<dialog id="modelConfig" aria-labelledby="modelTitle">
+<h2 id="modelTitle">大模型自动校对</h2>
+<p>使用兼容 OpenAI Chat Completions 的接口。仅纠正等字数汉字错别字，保留数字、标点和算式符号。</p>
+<label>接口地址<input type="url" id="modelUrl" placeholder="https://…/v1/chat/completions" autocomplete="off" spellcheck="false" autocapitalize="none"></label>
+<p id="modelHost" role="status"></p>
+<label>模型名称<input id="modelName" placeholder="填写服务商提供的模型 ID" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+<label>API Key<input id="modelKey" type="password" placeholder="每次开启需重新填写" autocomplete="off" spellcheck="false"></label>
+<p>开启后，当前及后续试卷识别完成时，会把勾选的标题和题干文字发给该服务，可能产生费用。照片留在本机，分区误判可能导致个人信息外发。</p>
+<p>密钥仅在本页内存中使用，刷新即清除。请确认接收域名，优先使用可信代理或限额临时密钥。</p>
+<div><button id="closeModel">返回</button><button id="clearModel" hidden>停用并清除</button><button class="primary" id="enableModel" disabled>开启并校对</button></div>
+</dialog>
 <script src="icons.js"></script>
 <script src="stroke-model.js"></script>
 <script src="exam-fields.js?v=6"></script>
@@ -107,6 +125,7 @@
 <script src="exam-layout.js?v=6"></script>
 <script src="exam-pdf.js?v=6"></script>
 <script src="exam.js?v=6"></script>
-<script src="exam-review.js?v=6"></script>
-<script src="exam-corrections.js"></script>
+<script src="exam-review.js?v=7"></script>
+<script src="exam-corrections.js?v=7"></script>
+<script src="exam-api.js?v=7"></script>
 </body></html>
