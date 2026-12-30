@@ -6,11 +6,14 @@ function pageGroup(row,index) {
 }
 function printableGroups(doc) {
   const plan=doc.layout?.groups || doc.rows.map(pageGroup)
+  const clips=doc.rows.filter(row=>row.keep && row.clip && !row.redraw).map(row=>row.clip)
   return plan.map((group,id)=>{
     const base=doc.rows[group.source]
     const items=group.refs.filter(([i])=>doc.rows[i].keep).map(([i,j])=>doc.rows[i].items[j])
+      .filter(i=>base.clip || base.grids || i.manual || !clips.some(c=>
+        Math.abs(i.x-c.x)<c.w/2 && Math.abs(i.y-c.y)<c.h/2 && i.w<c.w*1.25))
     return {...base,...group,id,items}
-  }).filter(row=>row.grids?row.items.length:row.items.some(i=>i.text.trim()))
+  }).filter(row=>(row.grids || row.clip)?row.items.length:row.items.some(i=>i.text.trim()))
 }
 const pageEditor=(()=>{
   const history=[]
@@ -83,7 +86,7 @@ const pageEditor=(()=>{
     }
     button('上移',()=>move(-1),index===0)
     button('下移',()=>move(1),!next)
-    const flexible=r=>r && !r.pair && !['表格','示意图'].includes(r.type)
+    const flexible=r=>r && !r.clip && !r.pair && !['表格','示意图'].includes(r.type)
     if(flexible(active)) {
       const count=active.grid || active.columns || (['算式','信息栏'].includes(active.type)?active.items.length:1)
       const choices=Array.from({length:Math.max(8,count)},(_,i)=>[i+1,(i+1)+' 栏'])
@@ -108,7 +111,8 @@ const pageEditor=(()=>{
         })
       }
     }
-    select('字号',[['','自动'],[9,'9 pt'],[11,'11 pt'],[12,'12 pt'],[14,'14 pt'],[16,'16 pt'],[18,'18 pt']],group.size||'',v=>group.size=Number(v))
+    if(active.clip && !active.redraw) select('配图大小',[[.75,'75%'],[1,'100%'],[1.25,'125%'],[1.5,'150%']],group.pictureScale||1,v=>group.pictureScale=Number(v))
+    else select('字号',[['','自动'],[9,'9 pt'],[11,'11 pt'],[12,'12 pt'],[14,'14 pt'],[16,'16 pt'],[18,'18 pt']],group.size||'',v=>group.size=Number(v))
     select('下方留白',[['','自动'],[0,'无'],[24,'小'],[48,'中'],[96,'大'],[144,'特大']],group.space??'',v=>{
       if(v==='') delete group.space
       else group.space=Number(v)

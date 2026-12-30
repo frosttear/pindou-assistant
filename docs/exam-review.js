@@ -51,6 +51,7 @@ async function startLayout(input=source) {
     report('合并分区并保护印刷内容…')
     const next=scan.words || examLayout(scan,input)
     if(scanController!==controller) return
+    if(!scan.words) detectPictures(next)
     draft=next
     syncRegions()
     await nativeExam.fonts(report,signal)
@@ -110,7 +111,7 @@ function refreshPaper() {
 }
 function drawRegions(pen,c) {
   pen.scale(c.width/draft.w,c.height/draft.h)
-  for(const row of draft.rows) for(const item of row.items) {
+  for(const row of draft.rows) for(const item of row.clip && !row.redraw?[row.clip]:row.items) {
     pen.fillStyle=row.keep?'#0faa6733':'#ea345844'
     pen.strokeStyle=row.keep?'#078b48':'#c71f43'
     pen.fillRect(item.x-item.w/2,item.y-item.h/2,item.w,item.h)
@@ -314,7 +315,8 @@ function renderParts() {
     const detail=row.pair?(row.figure?'（竖式）':'（配图题）'):''
     label.append(toggle,(index+1)+' · '+row.type+detail)
     group.append(label)
-    for(const item of row.items) {
+    if(row.clip) pictureControls(group,row)
+    for(const item of row.clip && !row.redraw?[]:row.items) {
       const input=document.createElement('input')
       input.type='text'
       input.value=item.text

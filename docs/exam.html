@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>试卷去手写 v20 · 豆格</title>
-<link rel="stylesheet" href="exam.css?v=20">
+<title>试卷去手写 v21 · 豆格</title>
+<link rel="stylesheet" href="exam.css?v=21">
 </head>
 <body>
 <header><nav>
 <a href="index.html"><svg viewBox="0 0 13 11" width="34"><path fill="#794cff" d="M2 0h3v1h1v1h1V1h1V0h3v1h1v1h1v3h-1v1h-1v1h-1v1H9v1H8v1H7v1H6v-1H5V9H4V8H3V7H2V6H1V5H0V2h1V1h1"/><path fill="white" d="M2 2h2v1H3v1H2z"/></svg>豆格</a>
-<h1>试卷去手写 <small>v20</small></h1><a class="back" href="index.html">拼豆图纸</a>
+<h1>试卷去手写 <small>v21</small></h1><a class="back" href="index.html">拼豆图纸</a>
 <button class="primary" id="save" data-i="download">排版 PDF</button>
 </nav></header>
 <main>
@@ -97,7 +97,7 @@
 <div id="blockTools"></div>
 <button id="finishLayout">返回文字校对</button>
 </div>
-<div id="proofList"><h3>自动分区</h3>
+<div id="proofList"><div class="picture-tools"><h3>自动分区</h3><button id="addPicture">＋ 从原图框选配图</button></div>
 <p>分区图中绿色为保留，红色为忽略。点算式中的紫色符号单独替换，或在文本框内改字。请核对数字、运算符和图表。橙色标出需优先检查的内容。</p>
 <div class="model-tools">
 <button id="proofModel">大模型校对设置</button>
@@ -121,6 +121,12 @@
 </div>
 </article>
 </main>
+<dialog id="pictureDialog" aria-labelledby="pictureTitle">
+<h3 id="pictureTitle">从原图框选配图</h3>
+<p>拖动框选，重画可调整。框内的手写、批注也会保留。</p>
+<canvas id="picturePicker"></canvas>
+<div class="picture-tools"><button id="cancelPicture">取消</button><button id="applyPicture" class="primary">保留配图</button></div>
+</dialog>
 <dialog id="operatorPicker" aria-labelledby="symbolTitle">
 <h2 id="symbolTitle">替换符号</h2>
 <div id="symbolContext"></div>
@@ -166,11 +172,12 @@
 <script src="exam-tables.js?v=20"></script>
 <script src="exam-layout.js?v=18"></script>
 <script src="exam-words.js?v=14"></script>
-<script src="exam-pdf.js?v=20"></script>
+<script src="exam-pdf.js?v=21"></script>
 <script src="exam.js?v=20"></script>
-<script src="exam-columns.js?v=20"></script>
-<script src="exam-review.js?v=20"></script>
+<script src="exam-columns.js?v=21"></script>
+<script src="exam-pictures.js?v=21"></script>
+<script src="exam-review.js?v=21"></script>
 <script src="exam-corrections.js?v=7"></script>
 <script src="exam-api.js?v=10"></script>
-<script src="exam-recent.js?v=20"></script>
+<script src="exam-recent.js?v=21"></script>
 </body></html>

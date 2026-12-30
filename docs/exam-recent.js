@@ -103,6 +103,14 @@ const recentExams=(()=>{
       layoutMessage('已恢复照片处理记录。')
       return
     }
+    // Existing edits take priority when opening a pre-crop draft.
+    if(!draft.picturesChecked) {
+      for(const row of draft.rows) if(row.figure && !row.clip) {
+        registerFigure(draft,row)
+        row.redraw=true
+      }
+      draft.picturesChecked=true
+    }
     syncRegions()
     const restored=draft
     try {await nativeExam.fonts()} catch { /* preview can use system fonts */ }

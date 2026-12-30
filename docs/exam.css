@@ -198,3 +198,9 @@ nav h1 small{font-size:12px;font-weight:600;color:#603bc6;background:#f0ebff;bor
 #recentList small{display:block}
 #recentList button:last-child,#clearRecent{color:#99364c}
 #clearRecent[hidden]{display:none}
+.picture-tools{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap}
+.picture-tools button:not(.primary){background:#f2eeff;color:var(--accent);font-size:13px;padding:7px 10px}
+.picture-thumb{display:block;max-width:100%;max-height:140px;margin:8px auto}
+#pictureDialog{width:min(95vw,740px);border:0;border-radius:16px;padding:14px;color:inherit}
+#pictureDialog::backdrop{background:#17122d88}
+#picturePicker{display:block;max-width:100%;max-height:66dvh;margin:10px auto;touch-action:none;cursor:crosshair}

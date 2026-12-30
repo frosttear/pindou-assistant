@@ -299,7 +299,7 @@ const nativeExam=(()=>{
       }
       active.push(row)
     }
-    const margin=layout?.margin||42,width=pw-2*margin,blocks=[],lines=[]
+    const margin=layout?.margin||42,width=pw-2*margin,blocks=[],lines=[],pictures=[]
     const metrics=surface(1,1)
     const heights={单元:32,填空:29,标题:33,信息栏:32,题干:20,表格:25,示意图:24,算式:24}
     const starts=active.map((row,i)=>{
@@ -312,6 +312,12 @@ const nativeExam=(()=>{
     const work=row=>row.space??(row.workSpace?96:0)
     function rowHeight(row) {
       const size=row.size||0
+      if(row.clip && !row.redraw) {
+        const factor=Math.min(width*(row.caption?0.36:1)/row.clip.w,210/row.clip.h,
+          Math.max(width/doc.w,Math.min(85/row.clip.h,120/row.clip.w))*(row.pictureScale||1))
+        row.imageHeight=row.clip.h*factor
+        return Math.max(row.imageHeight+8,row.caption?rowHeight(row.caption):0)
+      }
       if(row.figure) return Math.max(row.figure.count*Math.max(16,size*1.45),row.caption?rowHeight(row.caption):0)
       if(row.pair) return row.depth*Math.max(21,size*1.5)
       if(row.grids) return row.depth*Math.max(22,size*1.6)+16
@@ -339,11 +345,18 @@ const nativeExam=(()=>{
           block(item,x,space,12)
           lines.push([x+space+4,y+7*unit,x+cell-12,y+7*unit])
         }
-      } else if(row.figure || row.pair) {
-        const caption=row.figure?row.caption:row
+      } else if(row.clip || row.figure || row.pair) {
+        const caption=row.figure || row.clip?row.caption:row
         const mid=y
         let textX=margin,textWidth=width
-        if(row.figure) {
+        if(row.clip && !row.redraw) {
+          const h=row.imageHeight*unit,span=h*row.clip.w/row.clip.h
+          const left=row.figure?.onLeft
+          const x=caption?(left?margin:pw-margin-span):(pw-span)/2
+          pictures.push({id:row.id,clip:row.clip,x,y:mid-h/2,w:span,h})
+          textWidth-=span+18
+          if(left) textX+=span+18
+        } else if(row.figure) {
           const {strokes,top,bottom,count,onLeft}=row.figure
           const scale=Math.min(width*.32/row.width,height/(bottom-top))
           const span=row.width*scale
@@ -446,16 +459,20 @@ const nativeExam=(()=>{
       }
       y+=height/2+work(row)*unit
     }
-    return {pw,ph,blocks,lines}
+    return {pw,ph,blocks,lines,pictures}
   }
   function preview(doc,canvas) {
-    const {pw,ph,blocks,lines}=typeset(doc)
+    const {pw,ph,blocks,lines,pictures}=typeset(doc)
     canvas.width=Math.round(pw*2);canvas.height=Math.round(ph*2)
     const c=canvas.getContext('2d')
     canvas.symbols=[]
     canvas.regions=[]
     c.scale(2,2)
     c.fillStyle='white';c.fillRect(0,0,pw,ph)
+    for(const {id,clip,x,y,w,h} of pictures) {
+      c.drawImage(pictureCanvas(doc,clip,Math.ceil(Math.max(w,h)*3)),x,y,w,h)
+      canvas.regions.push({id,x,y:y+h/2,width:w,size:h})
+    }
     c.fillStyle='#111';c.lineWidth=.7
     for(const [x,y,u,v] of lines) {
       c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.stroke()
@@ -476,8 +493,8 @@ const nativeExam=(()=>{
   }
   async function pdf(doc) {
     await Promise.all([script('pdf-lib.min.js'),script('fontkit.umd.min.js'),fonts()])
-    const {pw,ph,blocks,lines}=typeset(doc)
-    if(!blocks.length) throw new Error('没有要导出的文字，请先勾选题干。')
+    const {pw,ph,blocks,lines,pictures}=typeset(doc)
+    if(!blocks.length && !pictures.length) throw new Error('没有要导出的文字，请先勾选题干。')
     const file=await PDFLib.PDFDocument.create()
     file.registerFontkit(fontkit)
     const font=await file.embedFont(fontBytes,{subset:false})
@@ -485,6 +502,12 @@ const nativeExam=(()=>{
     const page=file.addPage([pw,ph])
     let currentFont=font
     page.setFont(font)
+    for(const {clip,x,y,w,h} of pictures) {
+      const crop=pictureCanvas(doc,clip)
+      const png=await new Promise(resolve=>crop.toBlob(resolve,'image/png'))
+      const image=await file.embedPng(await png.arrayBuffer())
+      page.drawImage(image,{x,y:ph-y-h,width:w,height:h})
+    }
     for(const [x,y,u,v] of lines) page.drawLine({start:{x,y:ph-y},end:{x:u,y:ph-v},thickness:.7})
     for(const b of blocks) {
       const text=b.text.replace(/[\r\n\t]/g,' ')
