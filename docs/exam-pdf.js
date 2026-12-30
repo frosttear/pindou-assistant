@@ -241,7 +241,7 @@ const nativeExam=(()=>{
       }
       const tables=ruledGrids(ctx,w,h)
       const grid=!tables.length && wordGrid(lines,w,h,ctx)
-      if(grid) return {words:await wordLayout(grid,lines,w,h,read,progress)}
+      if(grid) return {ctx,words:await wordLayout(grid,lines,w,h,read,progress)}
       await splitCalculations(lines,w,read,progress)
       const review=lines.filter(line=>line.conf>.6 && line.text.length>=2 &&
         (line.scores.some(v=>v<.97) || /[0-9+×÷]/.test(line.text)))
@@ -260,6 +260,15 @@ const nativeExam=(()=>{
       worker.terminate()
     }
   }
+  let serifBytes,serifLoad
+  function serifFont() {
+    if(!serifLoad) serifLoad=asset('serif.ttf','宋体').then(async bytes=>{
+      document.fonts.add(await new FontFace('ExamSerif',bytes).load())
+      serifBytes=bytes
+    }).catch(()=>{serifLoad=null;throw new Error('宋体加载失败，请检查网络后重试。')})
+    return serifLoad
+  }
+  const faceName=r=>(r.face||r.autoFace)==='serif'?'ExamSerif, ExamPrint':'ExamPrint'
   let fontBytes
   async function fonts(progress,signal) {
     if(fontBytes) return
@@ -328,7 +337,7 @@ const nativeExam=(()=>{
       else if(row.paragraph==='continue') depth=depth||1
       else if(row.y-lastY>h*.052) depth=0
       lastY=Math.max(...row.items.map(i=>i.y),row.y)
-      if(depth) row.numbering={depth,prefixes,offset}
+      if(depth) {row.numbering={depth,prefixes,offset};delete row.autoAlign}
     }
   }
   // Allocate space between questions after reserving every printed row.
@@ -351,6 +360,9 @@ const nativeExam=(()=>{
       })
       return bands.filter(b=>b.items.length)
     })
+    const margin=layout?.margin||42,width=pw-2*margin,blocks=[],lines=[],pictures=[]
+    examStructure.guides(groups,doc,width)
+    examFormat.apply(groups,doc)
     numberPlan(groups,h)
     // Pair only neighbouring groups. Moving or hiding either part leaves
     // the remaining text or diagram independently printable.
@@ -362,8 +374,6 @@ const nativeExam=(()=>{
       }
       active.push(row)
     }
-    const margin=layout?.margin||42,width=pw-2*margin,blocks=[],lines=[],pictures=[]
-    examStructure.guides(groups,doc,width)
     const metrics=surface(1,1)
     const heights={单元:32,填空:29,标题:33,信息栏:32,题干:20,表格:25,示意图:24,算式:24}
     const rowHeights=active.map(rowHeight)
@@ -378,7 +388,7 @@ const nativeExam=(()=>{
     })
     const work=(row,i)=>measured?.[i]??row.space??(row.workSpace?96:0)
     function rowHeight(row) {
-      const size=row.size||row.bodySize||0
+      const size=row.size||row.autoSize||row.bodySize||0
       if(row.clip && !row.redraw) {
         const factor=Math.min(width*(row.caption?0.36:1)/row.clip.w,210/row.clip.h,
           Math.max(width/doc.w,Math.min(85/row.clip.h,120/row.clip.w))*(row.pictureScale||1))
@@ -401,13 +411,19 @@ const nativeExam=(()=>{
     const gap=measured?0:Math.max(0,Math.min(87,(ph-margin*2-total*unit)/(breaks+1)))
     let y=margin,current
     function block(item,x,available,size,center=false) {
-      const align=current.align || (center?'center':'left')
-      blocks.push({id:current.id,item,text:item.text,x,available,y,size:(current.size||size)*unit,center:align==='center',right:align==='right'})
+      const align=current.align || current.autoAlign || (center?'center':'left')
+      blocks.push({id:current.id,item,text:item.text,x,available,y,serif:faceName(current).startsWith('ExamSerif'),bold:current.weight?current.weight==='bold':current.autoBold,size:(current.size||current.autoSize||size)*unit,center:align==='center',right:align==='right'})
     }
     // Each level has a shared number column. Continuations start at the
     // same body position, including the lines beside a cropped diagram.
     function textLine(row,items,left,span,baseline=0,indent=0) {
-      const size=row.size||row.bodySize||11.8
+      const size=row.size||row.autoSize||row.bodySize||11.8
+      if(row.indent!=null || (!row.numbering && row.autoIndent!=null)) {
+        const pad=Math.min(span*.35,(row.indent??row.autoIndent)*size*unit)
+        left+=pad
+        span-=pad
+        indent=0
+      }
       const slots=[0,25,62,82].map(v=>v*unit)
       const plan=row.numbering
       let skip=0
@@ -429,7 +445,7 @@ const nativeExam=(()=>{
         skip-=offset
         if(offset<item.text.length) parts.push({item,offset,text:item.text.slice(offset)})
       }
-      metrics.font=(size*unit)+'px ExamPrint, sans-serif'
+      metrics.font=(size*unit)+'px '+faceName(row)+', sans-serif'
       if(row.blankStops && parts.length===row.blankStops.length && row.blankStops[0][0]>indent+16) {
         let start=plan?indent:0
         parts.forEach(({item,text,offset},j)=>{
@@ -455,7 +471,8 @@ const nativeExam=(()=>{
       const totalWidth=lengths.reduce((a,b)=>a+b,0)
       const factor=Math.min(1,(span-indent)/(totalWidth||1))
       const slack=Math.max(0,span-indent-totalWidth)
-      let x=left+indent+slack*(row.align==='center' ? .5 : row.align==='right'?1:0)
+      const align=row.align||row.autoAlign
+      let x=left+indent+slack*(align==='center' ? .5 : align==='right'?1:0)
       parts.forEach(({item,text,offset},j)=>{
         const available=lengths[j]*factor
         const blank=gaps[j]*factor
@@ -590,17 +607,25 @@ const nativeExam=(()=>{
         })
       } else if(kind==='标题' || kind==='信息栏') {
         const cell=width/items.length
-        items.forEach((item,j)=>block(item,margin+j*cell,cell,kind==='标题'?17:11,true))
+        const pad=kind==='标题'?Math.min(cell*.35,(row.indent??row.autoIndent??0)*(row.size||row.autoSize||17)*unit):0
+        items.forEach((item,j)=>block(item,margin+j*cell+pad,cell-pad,kind==='标题'?17:11,true))
       } else {
-        const indent=!row.align && !row.paragraph && prev?.type==='题干' && !starts[i]?16:0
+        const indent=!row.align && !row.autoAlign && !row.paragraph && prev?.type==='题干' && !starts[i]?16:0
         textLine(row,items,margin,width,0,indent)
       }
       y+=height/2+work(row,i)*unit
     }
-    return {pw,ph,blocks,lines,pictures}
+    return {pw,ph,blocks,lines,pictures,groups}
   }
   function preview(doc,canvas) {
-    const {pw,ph,blocks,lines,pictures}=typeset(doc)
+    const {pw,ph,blocks,lines,pictures,groups}=typeset(doc)
+    canvas.formats=new Map(groups.map(r=>[r.id,{autoSize:r.autoSize,autoIndent:r.numbering?null:r.autoIndent,autoAlign:r.autoAlign,autoBold:r.autoBold,autoFace:r.autoFace}]))
+    if(!serifBytes && blocks.some(b=>b.serif) && !canvas.loadingFace) {
+      canvas.loadingFace=true
+      serifFont().then(()=>{
+        if(doc===draft && ['print','compare'].includes(paperView)) refreshPaper()
+      }).catch(()=>layoutMessage('宋体暂时无法加载，预览使用默认字体。')).finally(()=>{canvas.loadingFace=false})
+    }
     canvas.width=Math.round(pw*2);canvas.height=Math.round(ph*2)
     const c=canvas.getContext('2d')
     canvas.symbols=[]
@@ -616,28 +641,55 @@ const nativeExam=(()=>{
       c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.stroke()
     }
     for(const b of blocks) {
-      c.font=b.size+'px ExamPrint, sans-serif'
+      c.font=b.size+'px '+(b.serif?'ExamSerif, ':'')+'ExamPrint, sans-serif'
       c.textAlign='left'
       const width=c.measureText(printText(b.text)).width
       const scale=Math.min(1,b.available/(width||1))
       const left=b.x+Math.max(0,b.available-width)*(b.center ? .5 : b.right?1:0)
-      canvas.regions.push({id:b.id,x:left,y:b.y,width:width*scale,size:b.size})
+      canvas.regions.push({id:b.id,x:left,y:b.y,width:width*scale,size:b.size,sourceY:b.item.y})
       for(let index=0;index<b.text.length;index++) if(operators.includes(b.text[index])) {
         const radius=c.measureText(b.text[index]).width*scale/2
         canvas.symbols.push({item:b.item,index:index+(b.offset||0),x:left+c.measureText(printText(b.text.slice(0,index))).width*scale+radius,y:b.y,radius:Math.max(4,radius)})
       }
+      for(const edit of activeModelEdits(doc,b.item)) {
+        const pos=Array.from(b.item.text).slice(0,edit.index).join('').length-(b.offset||0)
+        if(pos<0 || !b.text.startsWith(edit.to,pos)) continue
+        const x=left+c.measureText(printText(b.text.slice(0,pos))).width*scale
+        c.fillStyle='#80edd0'
+        c.fillRect(x,b.y-b.size*.55,c.measureText(edit.to).width*scale,b.size*1.16)
+        c.fillStyle='#111'
+      }
+      if(b.bold) {
+        c.lineWidth=b.size*.035
+        c.strokeText(printText(b.text),left,b.y+b.size*.36,b.available)
+      }
       c.fillText(printText(b.text),left,b.y+b.size*.36,b.available)
     }
   }
-  async function pdf(doc) {
+  async function pdf(doc,original=null) {
+    const photo=original && new Promise(resolve=>original.toBlob(resolve,'image/jpeg',.94))
     await Promise.all([script('pdf-lib.min.js'),script('fontkit.umd.min.js'),fonts()])
-    const {pw,ph,blocks,lines,pictures}=typeset(doc)
+    let layout=typeset(doc)
+    if(layout.blocks.some(b=>b.serif) && !serifBytes) {
+      await serifFont()
+      layout=typeset(doc)
+    }
+    const {pw,ph,blocks,lines,pictures}=layout
     if(!blocks.length && !pictures.length) throw new Error('没有要导出的文字，请先勾选题干。')
     const file=await PDFLib.PDFDocument.create()
     file.registerFontkit(fontkit)
     const font=await file.embedFont(fontBytes,{subset:false})
+    const serif=blocks.some(b=>b.serif)?await file.embedFont(serifBytes,{subset:false}):null
+    const supported=serif && new Set(serif.getCharacterSet())
     const latin=doc.vocabulary?await file.embedFont(PDFLib.StandardFonts.Helvetica):null
-    const page=file.addPage([pw,ph])
+    const page=file.addPage([photo?pw*2:pw,ph])
+    if(photo) {
+      const image=await file.embedJpg(await (await photo).arrayBuffer())
+      const scale=Math.min(pw/image.width,ph/image.height)
+      const width=image.width*scale,height=image.height*scale
+      page.drawImage(image,{x:pw+(pw-width)/2,y:(ph-height)/2,width,height})
+      page.drawLine({start:{x:pw,y:0},end:{x:pw,y:ph},color:PDFLib.grayscale(.85),thickness:.7})
+    }
     let currentFont=font
     page.setFont(font)
     for(const {clip,x,y,w,h} of pictures) {
@@ -651,10 +703,12 @@ const nativeExam=(()=>{
       const text=printText(b.text).replace(/[\r\n\t]/g,' ')
       // Keep Latin unit numbers copyable while using CJK glyphs for brackets.
       const heading=latin && text.match(/^([【［\[（(]?)(Unit\s*\d+)([】］\]）)]?)$/i)
-      const runs=heading?[[heading[1],font],[heading[2],latin],[heading[3],font]]:[[text,font]]
+      const body=b.serif && Array.from(text).every(c=>supported.has(c.codePointAt(0)))?serif:font
+      const runs=heading?[[heading[1],font],[heading[2],latin],[heading[3],font]]:[[text,body]]
       const width=runs.reduce((sum,[s,f])=>sum+(s?f.widthOfTextAtSize(s,b.size):0),0)
       const x=b.x+Math.max(0,b.available-width)*(b.center ? .5 : b.right?1:0)
       page.pushOperators(PDFLib.pushGraphicsState(),PDFLib.concatTransformationMatrix(Math.min(1,b.available/(width||1)),0,0,1,x,0))
+      if(b.bold) page.pushOperators(PDFLib.setLineWidth(b.size*.035),PDFLib.setTextRenderingMode(2))
       let offset=0
       for(const [part,face] of runs) {
         if(!part) continue

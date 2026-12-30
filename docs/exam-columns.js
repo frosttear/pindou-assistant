@@ -62,6 +62,7 @@ const pageEditor=(()=>{
   }
   $('paperScale').onchange=e=>{
     $('paperPreview').style.width=e.target.value+'%'
+    if(paperView==='compare') compareSheets.zoom()
     if(!panel.hidden) reveal()
   }
   function draw() {
@@ -84,6 +85,8 @@ const pageEditor=(()=>{
     $('pageBlock').value=current
     tools.replaceChildren()
     if(!active) {tools.textContent='请先在文字校对中勾选要排版的内容。';refreshPaper();return}
+    refreshPaper()
+    Object.assign(active,$('paperPreview').formats.get(current))
     const index=rows.indexOf(active),group=groups[current],next=rows[index+1]
     function move(n) {
       const dest=rows[index+n].id
@@ -97,11 +100,17 @@ const pageEditor=(()=>{
       select('序号段落',[['','自动'],['main','一级题号'],['sub','二级小题'],['continue','接上段正文'],['plain','普通段落']],
         group.paragraph||'',v=>{group.paragraph=v;if(v) delete group.align})
     }
+    if(['标题','题干','大题','单元','补充'].includes(active.type) && !active.grid) {
+      select('字体',[['',active.autoFace?'自动 · '+(active.autoFace==='serif'?'宋体':'黑体'):'自动'],['sans','黑体'],['serif','宋体']],group.face||'',v=>group.face=v)
+      select('字重',[['',active.autoBold?'自动 · 加粗':'自动'],['normal','常规'],['bold','加粗']],group.weight||'',v=>group.weight=v)
+      select('左缩进',[['',active.autoIndent!=null?'自动 · '+active.autoIndent+' 字':'自动'],...[0,1,2,3,4,5].map(n=>[n,n+' 字'])],group.indent??'',v=>{if(v==='') delete group.indent;else group.indent=Number(v)})
+    }
     if(flexible(active)) {
       const count=active.grid || active.columns || (['算式','信息栏'].includes(active.type)?active.items.length:1)
       const choices=Array.from({length:Math.max(8,count)},(_,i)=>[i+1,(i+1)+' 栏'])
       select('每行栏数',[['','自动 · '+count+' 栏'],...choices],group.grid||'',v=>group.grid=Number(v))
-      select('对齐方式',[['','自动'],['left','左对齐'],['center','居中'],['right','右对齐']],group.align||'',v=>group.align=v)
+      const align={left:'左对齐',right:'右对齐',center:'居中'}[active.autoAlign]
+      select('对齐方式',[['',align?'自动 · '+align:'自动'],['left','左对齐'],['center','居中'],['right','右对齐']],group.align||'',v=>group.align=v)
       const compatible=flexible(next) && !!next.choiceBoxes===!!active.choiceBoxes &&
         (next.type==='填空')===(active.type==='填空')
       button('合并下一行',()=>{
@@ -122,7 +131,7 @@ const pageEditor=(()=>{
       }
     }
     if(active.clip && !active.redraw) select('配图大小',[[.75,'75%'],[1,'100%'],[1.25,'125%'],[1.5,'150%']],group.pictureScale||1,v=>group.pictureScale=Number(v))
-    else select('字号',[['','自动'],[9,'9 pt'],[11,'11 pt'],[12,'12 pt'],[14,'14 pt'],[16,'16 pt'],[18,'18 pt']],group.size||'',v=>group.size=Number(v))
+    else select('字号',[['',active.autoSize?'自动 · '+active.autoSize+' pt':'自动'],[9,'9 pt'],[11,'11 pt'],[12,'12 pt'],[14,'14 pt'],[16,'16 pt'],[18,'18 pt']],group.size||'',v=>group.size=Number(v))
     select('下方留白',[['','自动'],[0,'无'],[24,'小'],[48,'中'],[96,'大'],[144,'特大']],group.space??'',v=>{
       if(v==='') delete group.space
       else group.space=Number(v)
@@ -153,7 +162,6 @@ const pageEditor=(()=>{
       b.onclick=()=>add(inline)
       tools.append(b)
     }
-    refreshPaper()
     reveal()
   }
   $('paperMargin').onchange=e=>edit(()=>draft.layout.margin=Number(e.target.value))

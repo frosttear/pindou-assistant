@@ -1,7 +1,16 @@
 'use strict'
+function activeModelEdits(doc,item) {
+  if(!doc?.modelEdits?.length) return []
+  const chars=Array.from(item.text),seen=new Set()
+  return doc.modelEdits.filter(c=>c.item===item).reverse().filter(c=>{
+    if(seen.has(c.index)) return false
+    seen.add(c.index)
+    return chars.length===Array.from(c.after).length && chars[c.index]===c.to
+  })
+}
 const modelReview=(()=>{
   let config,request
-  const history=[]
+  let history=[]
   const dialog=$('modelConfig'),key=$('modelKey'),url=$('modelUrl'),model=$('modelName')
   function status(message) {
     $('configureModel').textContent='大模型校对 · '+(config?'已开启 · '+provider.querySelector('option[value="'+config.provider+'"]').textContent.split('（')[0]:savedProvider()?'待解锁':'未开启')
@@ -143,11 +152,12 @@ const modelReview=(()=>{
     if(!request) return
     request.abort()
     request=null
+    showHistory()
     $('downloadPdf').disabled=false
   }
   function reset() {
     cancel()
-    history.length=0
+    history=[]
     showHistory()
     status(config?'已开启，识别后自动校对。':'')
   }
@@ -188,33 +198,71 @@ const modelReview=(()=>{
     status('已开启，识别后自动校对。')
     run()
   }
+  function highlight(item,input) {
+    const changes=activeModelEdits(draft,item)
+    const old=input.nextElementSibling
+    if(old?.classList.contains('modelDiff')) old.remove()
+    if(!changes.length) return
+    const line=document.createElement('div')
+    line.className='modelDiff'
+    line.append('模型校对　')
+    for(const [index,char] of Array.from(item.text).entries()) {
+      const change=changes.find(c=>c.index===index)
+      if(!change) {line.append(char);continue}
+      const mark=document.createElement('mark')
+      mark.textContent=change.from+' → '+change.to
+      line.append(mark)
+    }
+    input.after(line)
+  }
+  function restore() {
+    history=draft.modelEdits||[]
+    showHistory()
+    if(history.length) status('已恢复这份试卷的模型修改记录。')
+  }
   function showHistory() {
     const panel=$('modelChanges')
     panel.hidden=!history.length
+    $('undoModel').hidden=!history.length || !!request
+    panel.querySelector('summary').textContent='查看修改 · '+history.length+' 处（绿色高亮）'
     const list=panel.querySelector('div')
     list.replaceChildren()
-    for(const {before,after} of history) {
-      const line=document.createElement('p')
-      line.textContent=before+' → '+after
-      list.append(line)
+    for(const change of history.slice().reverse()) {
+      const {item,after,index,from,to}=change
+      const line=document.createElement('p'),mark=document.createElement('mark')
+      const button=document.createElement('button'),chars=Array.from(activeModelEdits(draft,item).includes(change)?item.text:after)
+      const row=draft.rows.findIndex(r=>r.items.includes(item))
+      mark.textContent=from+' → '+to
+      line.append('第 '+(row+1)+' 行　',chars.slice(0,index).join(''),mark,chars.slice(index+1).join(''))
+      button.textContent='撤销此处'
+      button.disabled=!!request
+      button.onclick=()=>undo([change])
+      list.append(line,button)
     }
   }
   function setText(input,text) {
     input.value=text
     input.dispatchEvent(new Event('input',{bubbles:true}))
   }
-  $('undoModel').onclick=()=>{
+  function undo(changes) {
+    if(request) return
     let count=0
-    for(const {item,before,after} of history.reverse()) {
+    for(const change of changes) {
+      const {item,from,to,index,after}=change
       const input=tokenViews.get(item)
-      if(input?.value!==after) continue
-      setText(input,before)
+      if(!input || history.slice(history.indexOf(change)+1).some(c=>c.item===item && c.index===index)) continue
+      const chars=Array.from(input.value)
+      if(chars.length!==Array.from(after).length || chars[index]!==to) continue
+      chars[index]=from
+      history.splice(history.indexOf(change),1)
+      setText(input,chars.join(''))
       count++
     }
-    history.length=0
     showHistory()
-    status('已撤销 '+count+' 条模型修改，保留后续手动编辑。')
+    recentExams.changed()
+    status('已撤销 '+count+' 处。'+(changes.length>count?'部分文字已变动或有更新的修改，已保留当前内容。':''))
   }
+  $('undoModel').onclick=()=>undo(history.slice().reverse())
   async function run() {
     if(!config || !draft || scanController || request) return
     if($('downloadPdf').disabled) return status('请在导出完成后点击重新校对。')
@@ -222,6 +270,7 @@ const modelReview=(()=>{
     if(!entries.length) return status('没有可校对的标题或题干。')
     const job=request=new AbortController()
     $('downloadPdf').disabled=true
+    showHistory()
     status('正在校对 '+entries.length+' 段文字…')
     const timer=setTimeout(()=>job.abort(),45000)
     let message='无法连接模型，请检查接口地址和网络。'
@@ -249,11 +298,14 @@ const modelReview=(()=>{
         const chars=Array.from(edit.after)
         const changes=Array.from(edit.before).filter((c,i)=>c!==chars[i]).length
         if(changes>Math.min(3,Math.ceil(chars.length/8))) continue
-        history.push({item:entry.item,before:edit.before,after:edit.after})
+        if(!changes) continue
+        draft.modelEdits=history
+        Array.from(edit.before).forEach((from,index)=>{
+          if(from!==chars[index]) history.push({item:entry.item,from,to:chars[index],index,after:edit.after})
+        })
         setText(entry.input,edit.after)
         count++
       }
-      showHistory()
       message='模型已修正 '+count+' 条，跳过 '+(edits.length-count)+' 条。请对照原图确认。'
     } catch {
       // Provider errors may echo credentials or exam text. Only show local messages.
@@ -261,6 +313,7 @@ const modelReview=(()=>{
       clearTimeout(timer)
       if(request===job) {
         request=null
+        showHistory()
         $('downloadPdf').disabled=false
         status(job.signal.aborted?'校对超时，请重试。':message)
       }
@@ -272,5 +325,5 @@ const modelReview=(()=>{
     status('本次校对已停止。')
   }
   status('')
-  return {reset,run,get busy(){return !!request}}
+  return {reset,restore,highlight,run,get busy(){return !!request}}
 })()

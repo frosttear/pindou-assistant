@@ -369,7 +369,9 @@ function examLayout({lines,w,h,ctx,grids=[]},canvas) {
     rows.push(grid)
   }
   rows.sort((a,b)=>a.y-b.y)
-  return {w,h,rows:rows.filter(r=>r.items.length),graphics}
+  const doc={w,h,rows:rows.filter(r=>r.items.length),graphics}
+  examFormat.measure(doc,data)
+  return doc
 }
 
 // Use source-relative OCR bounds for the photo. PDF columns and centered

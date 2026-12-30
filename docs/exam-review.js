@@ -52,6 +52,7 @@ async function startLayout(input=source) {
     const next=scan.words || examLayout(scan,input)
     if(scanController!==controller) return
     if(!scan.words) detectPictures(next)
+    else if(scan.ctx) examFormat.measure(next,scan.ctx.getImageData(0,0,next.w,next.h).data)
     draft=next
     syncRegions()
     await nativeExam.fonts(report,signal)
@@ -97,16 +98,17 @@ $('partition').onchange=()=>{
 }
 function refreshPaper() {
   const c=$('paperPreview')
-  if(paperView==='print') nativeExam.preview(draft,c)
+  if(['print','compare'].includes(paperView)) nativeExam.preview(draft,c)
   else {
     c.width=source.width;c.height=source.height
     const pen=c.getContext('2d')
     pen.drawImage(source,0,0)
     if(paperView==='regions') drawRegions(pen,c)
   }
+  compareSheets.update()
   c.style.cursor=paperView==='regions'?'pointer':''
   pageEditor.highlight(c)
-  for(const [id,view] of [['showPrint','print'],['showOriginal','original'],['showSource','regions']]) {
+  for(const [id,view] of [['showPrint','print'],['showCompare','compare'],['showOriginal','original'],['showSource','regions']]) {
     $(id).setAttribute('aria-pressed',!pageEditor.active && paperView===view)
   }
 }
@@ -181,7 +183,7 @@ $('paperPreview').onclick=e=>{
     if(hit>=0) $('parts').children[hit].querySelector('input[type=checkbox]').click()
     return
   }
-  if(paperView!=='print') return
+  if(!['print','compare'].includes(paperView)) return
   const x=(e.clientX-r.left)*c.width/r.width/2,y=(e.clientY-r.top)*c.height/r.height/2
   if(pageEditor.active) return pageEditor.pick(x,y)
   const target=c.symbols?.find(t=>Math.abs(t.x-x)<t.radius && Math.abs(t.y-y)<7)
@@ -363,10 +365,12 @@ function renderParts() {
       input.oninput=()=>{
         equationBar(input,bar)
         item.text=input.value
+        modelReview.highlight(item,input)
         input.className=''
-        if(paperView==='print') refreshPaper()
+        if(['print','compare'].includes(paperView)) refreshPaper()
       }
       group.append(bar,input)
+      modelReview.highlight(item,input)
       if(item===row.items[0] && ['单元','标题','题干','补充','大题'].includes(row.type)) {
         markerEditor(group,input,row,index)
       }
@@ -414,6 +418,7 @@ function showProof(show) {
   if(!show) resize(zoom)
 }
 $('showPrint').onclick=$('finishLayout').onclick=()=>pageEditor.close('print')
+$('showCompare').onclick=()=>pageEditor.close('compare')
 $('showOriginal').onclick=()=>pageEditor.close('original')
 $('showSource').onclick=()=>pageEditor.close('regions')
 $('showLayout').onclick=()=>pageEditor.open()
@@ -423,20 +428,23 @@ $('save').onclick=$('autoLayout').onclick=()=>{
   $('proof').scrollIntoView({block:'nearest'})
 }
 $('closeProof').onclick=()=>showProof(false)
-$('downloadPdf').onclick=async()=>{
+$('downloadPdf').onclick=()=>downloadPaper(false)
+$('comparePdf').onclick=()=>downloadPaper(true)
+async function downloadPaper(compare) {
   const button=$('downloadPdf')
+  if(button.disabled) return
   button.disabled=true
   const current=draft
   $('proofStatus').textContent='正在生成可选中文字的 PDF…'
   try {
-    const blob=await nativeExam.pdf(JSON.parse(JSON.stringify(current)))
+    const blob=await nativeExam.pdf(JSON.parse(JSON.stringify(current)),compare?source:null)
     if(current!==draft) return
     const saved=await recentExams.save()
     if(current!==draft) return
     const a=document.createElement('a')
     a.target='_blank'
     a.rel='noopener'
-    a.download=fileName+'-电子试卷.pdf'
+    a.download=fileName+(compare?'-原版对照.pdf':'-电子试卷.pdf')
     a.href=URL.createObjectURL(blob)
     a.click()
     setTimeout(()=>URL.revokeObjectURL(a.href),60000)

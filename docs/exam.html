@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>试卷去手写 v24 · 豆格</title>
-<link rel="stylesheet" href="exam.css?v=21">
+<title>试卷去手写 v25 · 豆格</title>
+<link rel="stylesheet" href="exam.css?v=25">
 </head>
 <body>
 <header><nav>
 <a href="index.html"><svg viewBox="0 0 13 11" width="34"><path fill="#794cff" d="M2 0h3v1h1v1h1V1h1V0h3v1h1v1h1v3h-1v1h-1v1h-1v1H9v1H8v1H7v1H6v-1H5V9H4V8H3V7H2V6H1V5H0V2h1V1h1"/><path fill="white" d="M2 2h2v1H3v1H2z"/></svg>豆格</a>
-<h1>试卷去手写 <small>v24</small></h1><a class="back" href="index.html">拼豆图纸</a>
+<h1>试卷去手写 <small>v25</small></h1><a class="back" href="index.html">拼豆图纸</a>
 <button class="primary" id="save" data-i="download">排版 PDF</button>
 </nav></header>
 <main>
@@ -84,8 +84,11 @@
 <p id="proofStatus" role="status"></p>
 <button id="stopScan" hidden>停止识别</button><button id="retryScan" hidden>重新识别</button>
 <div id="proofBody" hidden>
-<div class="proof-paper"><div class="group"><button id="showPrint" aria-pressed="true">电子版</button><button id="showOriginal" aria-pressed="false">原版</button><button id="showSource" aria-pressed="false">分区图</button><button id="showLayout" aria-pressed="false">调整版面</button><select aria-label="预览缩放" id="paperScale"><option value="100">100%</option><option value="150">150%</option><option value="200">200%</option><option value="300">300%</option></select></div>
-<div class="paper-scroll"><canvas id="paperPreview"></canvas></div></div>
+<div class="proof-paper"><div class="group"><button id="showPrint" aria-pressed="true">电子版</button><button id="showOriginal" aria-pressed="false">原版</button><button id="showCompare" aria-pressed="false">对照</button><button id="showSource" aria-pressed="false">分区图</button><button id="showLayout" aria-pressed="false">调整版面</button><select aria-label="预览缩放" id="paperScale"><option value="100">100%</option><option value="150">150%</option><option value="200">200%</option><option value="300">300%</option></select></div>
+<div id="paperPair">
+<div class="sheetPane"><span>电子版</span><div class="paper-scroll"><canvas id="paperPreview"></canvas></div></div>
+<div class="sheetPane"><span>原版</span><div class="paper-scroll"><canvas id="comparePhoto"></canvas></div></div>
+</div></div>
 <div id="pageEditor" hidden>
 <div class="page-actions"><h3>调整版面</h3><button id="undoPage">撤销</button><button id="resetPage">恢复自动排版</button></div>
 <div class="page-fields"><label>排版方式 <select id="paperStyle"><option value="">自动还原版式</option><option value="uniform">统一排版</option></select></label></div>
@@ -98,17 +101,17 @@
 <div id="blockTools"></div>
 <button id="finishLayout">返回文字校对</button>
 </div>
-<div id="proofList"><div class="picture-tools"><h3>自动分区</h3><button id="addPicture">＋ 从原图框选配图</button></div>
+<div id="proofList"><button id="comparePdf" hidden>下载单页对照 PDF（含原图）</button><div class="picture-tools"><h3>自动分区</h3><button id="addPicture">＋ 从原图框选配图</button></div>
 <p>在分区图中点红框恢复整行，点绿框忽略整行。点算式中的紫色符号单独替换，或在文本框内改字。请核对数字、运算符和图表。橙色标出需优先检查的内容。</p>
 <div class="model-tools">
 <button id="proofModel">大模型校对设置</button>
-<button id="runModel" hidden>重新校对</button><button id="undoModel" hidden>撤销模型修改</button>
+<button id="runModel" hidden>重新校对</button><button id="undoModel" hidden>撤销全部模型修改</button>
 <p role="status" id="proofModelStatus"></p>
 <details id="modelChanges" hidden><summary>查看修改</summary><div></div></details>
 </div>
 <details id="assist">
-<summary>用 ChatGPT 等字数校对</summary>
-<p>只整理已勾选的标题和题干。复制前检查个人信息，页面不会自动发送内容。</p>
+<summary>手动复制校对（无需 API）</summary>
+<p>只整理已勾选的标题和题干。复制前检查个人信息，此处供手动复制，已开启 API 自动校对时无需操作。</p>
 <textarea id="reviewPrompt" readonly rows="4" aria-label="校对提示词"></textarea>
 <button id="copyReview">复制提示词</button>
 <p>发给 ChatGPT 后，将回复粘贴到这里。只接受原位汉字替换。</p>
@@ -171,15 +174,17 @@
 <script src="exam-fields.js?v=6"></script>
 <script src="handwriting.js?v=6"></script>
 <script src="exam-tables.js?v=20"></script>
-<script src="exam-structure.js?v=24"></script>
-<script src="exam-layout.js?v=24"></script>
+<script src="exam-format.js?v=25"></script>
+<script src="exam-structure.js?v=25"></script>
+<script src="exam-layout.js?v=25"></script>
 <script src="exam-words.js?v=14"></script>
-<script src="exam-pdf.js?v=24"></script>
+<script src="exam-pdf.js?v=25"></script>
 <script src="exam.js?v=20"></script>
-<script src="exam-columns.js?v=24"></script>
+<script src="exam-columns.js?v=25"></script>
 <script src="exam-pictures.js?v=21"></script>
-<script src="exam-review.js?v=22"></script>
+<script src="exam-compare.js?v=25"></script>
+<script src="exam-review.js?v=25"></script>
 <script src="exam-corrections.js?v=7"></script>
-<script src="exam-api.js?v=10"></script>
-<script src="exam-recent.js?v=21"></script>
+<script src="exam-api.js?v=25"></script>
+<script src="exam-recent.js?v=25"></script>
 </body></html>

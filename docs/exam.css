@@ -204,3 +204,20 @@ nav h1 small{font-size:12px;font-weight:600;color:#603bc6;background:#f0ebff;bor
 #pictureDialog{width:min(95vw,740px);border:0;border-radius:16px;padding:14px;color:inherit}
 #pictureDialog::backdrop{background:#17122d88}
 #picturePicker{display:block;max-width:100%;max-height:66dvh;margin:10px auto;touch-action:none;cursor:crosshair}
+.modelDiff{font-size:14px;line-height:1.8;overflow-wrap:anywhere;color:#35544e}
+#modelChanges mark,.modelDiff mark{background:#80edd0;color:#103b30;border-radius:3px;padding:1px 3px;font-weight:700}
+#modelChanges p{margin-top:14px}
+#paperPair,.sheetPane{display:flex;min-height:0;min-width:0;flex:1;gap:5px}
+.sheetPane{flex-direction:column;gap:2px}
+.sheetPane span,.sheetPane:last-child{display:none}
+.comparing .sheetPane:last-child{display:flex}
+.comparing .sheetPane span{display:block;text-align:center;color:#59479a;font-size:12px;font-weight:600}
+#comparePhoto{display:block;width:100%}
+@media(min-width:801px){#proofBody.comparing:not([hidden]){grid-template-columns:2fr 1fr}}
+@media(max-width:800px){
+.comparing #paperPair{flex-direction:column}
+.comparing .proof-paper{flex:2}
+.comparing #proofList{flex:1;min-height:0}
+}
+#comparePdf:not([hidden]){width:100%;color:var(--accent);background:#f2eeff;margin-bottom:8px}
+#proof:has(#downloadPdf:disabled) #comparePdf{opacity:.5;pointer-events:none}

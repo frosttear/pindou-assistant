@@ -112,6 +112,10 @@ const recentExams=(()=>{
       draft.picturesChecked=true
     }
     syncRegions()
+    if(!draft.formatMeasured) {
+      const {w,h}=draft
+      examFormat.measure(draft,nativeExam.prepare(source,w,h).getImageData(0,0,w,h).data)
+    }
     const restored=draft
     try {await nativeExam.fonts()} catch { /* preview can use system fonts */ }
     if(draft!==restored) return
@@ -119,6 +123,7 @@ const recentExams=(()=>{
     $('paperScale').value=data.scale
     $('paperPreview').style.width=data.scale+'%'
     renderParts()
+    modelReview.restore()
     if(data.block!==null) {
       pageEditor.open()
       $('pageBlock').value=data.block
@@ -173,7 +178,7 @@ const recentExams=(()=>{
   $('clearRecent').onclick=()=>remove()
   $('parts').addEventListener('input',changed)
   for(const id of [...controls,'paperScale']) $(id).addEventListener('change',changed)
-  for(const id of ['showOriginal','showSource','showPrint','showLayout','finishLayout','undo','clear','insertLine'])
+  for(const id of ['showCompare','showOriginal','showSource','showPrint','showLayout','finishLayout','undo','clear','insertLine'])
     $(id).addEventListener('click',changed)
   result.addEventListener('lostpointercapture',changed)
   document.addEventListener('visibilitychange',()=>{if(document.hidden && timer) save()})
