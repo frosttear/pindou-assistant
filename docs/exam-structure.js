@@ -280,66 +280,37 @@ const examStructure=(()=>{
       }
     }
   }
-  // Place retained regions in the printable rectangle. Reserve only the
-  // height actually needed by each line. Hiding an answer must not pull
-  // the following question up into its writing space.
-  function regionPlan(rows,doc,width,height,heights) {
-    if(doc.layout?.style!=='regions' || !doc.w || !doc.h) return
-    const sx=width/doc.w,sy=height/doc.h
-    const X=x=>clamp(x*sx,0,width)
-    let bottom=0,shift=0
-    const centers=[],bands=[]
-    for(const [i,row] of rows.entries()) {
-      const items=[...(row.clip && !row.redraw?[row.clip]:row.items),...(row.caption?.items||[])]
-      const boxes=items.filter(b=>b.w>0 && b.h>0 && Number.isFinite(b.x+b.y+b.w+b.h))
-      let top=Math.min(...boxes.map(b=>b.y-b.h/2)),end=Math.max(...boxes.map(b=>b.y+b.h/2))
-      if(row.grids) {
-        top=Math.min(...row.grids.map(g=>g.top))
-        end=Math.max(...row.grids.map(g=>g.ys.at(-1)))
-        row.tableScale=sx
-        row.tableX=X(row.left)
-      }
-      const measured=Number.isFinite(top+end)
-      const simple=!row.clip && !row.pair && !row.grids && !row.figure && !['表格','示意图'].includes(row.type)
-      if(simple && boxes.length===items.length && boxes.length && !row.grid && !row.paragraph &&
-        !row.align && row.hanging==null && row.wordGap==null && !row.items.some(b=>b.manual || b.estimated) &&
-        boxes.every((b,j)=>!j || left(b)>left(boxes[j-1]))) {
-        row.byRegion=true
-        // The box height can include a tick or be truncated by an
-        // underline. A long printed run also gives an independent em size.
-        const run=boxes.filter(b=>!b.phonetic && /[一-龥]{2}/.test(b.text))
-          .sort((a,b)=>b.text.length-a.text.length)[0]
-        const cells=run && Array.from(run.text).reduce((n,c)=>n+(/[ -~]/.test(c)?.54:1),0)
-        const size=clamp(cells>=4?run.w*sx/cells:median(boxes.map(b=>b.h))*sy*.85,7,30)
-        row.autoSize=Math.round(size*2)/2
-        row.autoAlign='left'
-        row.autoIndent=X(left(boxes[0]))/row.autoSize
-        row.autoRight=0
-        const em=row.size||row.autoSize
-        heights[i]=em*(row.type==='拼音填空'?2.7:1.18)
-      } else if(row.grids && measured) heights[i]=Math.max(20*row.depth+16,(end-top)*sy+16)
-      if(row.clip && !row.redraw && !row.caption && !row.pictureScale) {
-        row.regionImage=true
-        row.imageHeight=row.clip.h*Math.min(sx,sy)
-        heights[i]=row.imageHeight
-      }
-      const half=heights[i]/2,prev=rows[i-1]
-      const above=row.byRegion && row.type==='拼音填空'?half*.48:half
-      const target=measured?(top+end)*sy/2:bottom+half
-      if(prev?.space!=null) shift=bottom+prev.space+above-target
-      // Separate boxes can share a baseline when they occupy different
-      // columns. Reserve a whole band for reflowed and manually moved rows.
-      const independent=(row.byRegion || row.regionImage) && row.indent==null && row.rightIndent==null &&
-        row.type!=='填空' && !row.choiceBoxes && !boxes.some(b=>b.underline)
-      const l=independent?left(boxes[0]):0,r=independent?right(boxes.at(-1)):doc.w
-      const floor=bands.reduce((limit,b)=>l<b.r && b.l<r?Math.max(limit,b.bottom):limit,0)
-      const center=Math.max(floor+above,target+shift)
-      centers.push(center)
-      const base=center+heights[i]-above
-      bands.push({l,r,bottom:base})
-      bottom=Math.max(bottom,base)
+  // Compare first ink edges, not absolute photo coordinates. A shared
+  // character pitch keeps a camera border from becoming a paragraph indent.
+  function regionIndents(rows,doc) {
+    if(!usesRegionIndent(doc.layout)) return
+    const samples=[]
+    for(const row of rows) {
+      if(!['题干','大题','单元'].includes(row.type) || row.grid || row.columns ||
+        row.clip || row.pair || row.grids || row.figure || row.align && row.align!=='left') continue
+      const first=row.items[0]
+      if(!first || first.manual || first.estimated || !first.w || !(first.h>0) ||
+        !Number.isFinite(left(first)) || left(first)>doc.w*.45) continue
+      samples.push({row,x:left(first),height:row.ink?.height||first.h})
     }
-    return {centers,X,unit:Math.min(1,height/(bottom||1))}
+    if(samples.length<2) return
+    const pitch=median(samples.map(s=>s.height))
+    const bands=[]
+    for(const sample of samples.sort((a,b)=>a.x-b.x)) {
+      const last=bands.at(-1)
+      if(last && sample.x-last[0].x<pitch*.42) last.push(sample)
+      else bands.push([sample])
+    }
+    const origin=median(bands[0].map(s=>s.x))
+    for(const band of bands) {
+      const distance=median(band.map(s=>s.x))-origin
+      if(distance>pitch*8) continue
+      const indent=Math.round(distance/pitch*2)/2
+      for(const {row} of band) {
+        if(row.indent!=null || row.autoAlign==='center' || row.autoAlign==='right') continue
+        row.regionIndent=indent
+      }
+    }
   }
   // Fit measured vertical distances into the space left after text, tables
   // and explicit user spacing. Large blank answer areas retain their ratios.
@@ -374,5 +345,5 @@ const examStructure=(()=>{
     const ratio=clamp((available-fixed)/(flexible||1),.25,1)
     return spaces.map((v,j)=>rows[j].space==null?v*ratio:v)
   }
-  return {detect,label,guides,regionPlan,spacing,letterLists,letterPrefix,guideLetters}
+  return {detect,label,guides,regionIndents,spacing,letterLists,letterPrefix,guideLetters}
 })()

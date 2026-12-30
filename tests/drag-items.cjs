@@ -1,0 +1,81 @@
+const {chromium,webkit}=require('playwright')
+const assert=require('node:assert/strict')
+;(async()=>{
+  const browser=await (process.env.WK?webkit:chromium).launch({executablePath:process.env.WK})
+  try {
+    const p=await browser.newPage({viewport:{width:390,height:844},hasTouch:true})
+    const errors=[]
+    p.on('pageerror',e=>errors.push(e))
+    p.setDefaultTimeout(15000)
+    await p.goto(process.argv[2]||'http://127.0.0.1:8337/exam.html')
+    await p.evaluate(async()=>{
+      await nativeExam.fonts()
+      source.width=900;source.height=1200
+      const row=(type,y,texts)=>({type,y,keep:true,columns:texts.length,
+        items:texts.map((text,col)=>({x:145+col*200,y,w:140,h:30,conf:1,text,col}))})
+      draft={w:900,h:1200,rows:[row('拼音选择',130,['春风','夏雨','秋霜','冬雪']),row('拼音填空',230,['chūn','xià','qiū','dōng'])]}
+      renderParts()
+    })
+    await p.tap('#showLayout')
+    const coords=()=>p.evaluate(()=>$('paperPreview').regions.map(r=>r.x))
+    const point=async i=>p.evaluate(i=>{
+      const c=$('paperPreview'),r=c.regions[i],pane=c.parentElement
+      $('proofBody').scrollIntoView({block:'center'})
+      const scale=c.clientWidth*2/c.width
+      const x=(r.x+r.width/2)*scale,y=r.y*scale
+      pane.scrollTop=y-pane.clientHeight/2;pane.scrollLeft=x-pane.clientWidth/2
+      const box=c.getBoundingClientRect()
+      return [box.left+x,box.top+y,scale]
+    },i)
+    const drag=async(i,dx,touch=false)=>{
+      const [x,y,scale]=await point(i)
+      if(touch) {
+        const session=await p.context().newCDPSession(p)
+        for(const [type,offset] of [['touchStart',0],['touchMove',dx/2],['touchMove',dx],['touchEnd',dx]])
+          await session.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:x+offset,y}]})
+        await session.detach()
+      } else {
+        await p.mouse.move(x,y)
+        await p.mouse.down()
+        await p.mouse.move(x+dx,y,{steps:4})
+        await p.mouse.up()
+      }
+      await p.waitForTimeout(80)
+      return Math.round(dx/scale)
+    }
+    const check=(a,b,delta)=>assert.ok(Math.abs(a-b-delta)<1.1,JSON.stringify({a,b,delta}))
+    const orig=await coords()
+    await p.tap('#moveLine')
+    const left=await drag(1,-10)
+    const first=await coords()
+    first.forEach((v,i)=>check(v,orig[i],i<4?left:0))
+    await p.tap('#moveItem')
+    await p.selectOption('#paperScale','200')
+    const right=await drag(1,22,!process.env.WK)
+    const second=await coords()
+    second.forEach((v,i)=>check(v,first[i],i===1?right:0))
+    await p.tap('#undoPage')
+    assert.deepEqual(await coords(),first)
+    const delta=await drag(7,15)
+    const third=await coords()
+    third.forEach((v,i)=>check(v,first[i],i>=7 && i<=9?delta:0))
+    await p.tap('#moveRight')
+    check((await coords())[7],third[7],2)
+    await p.tap('#resetMove')
+    assert.deepEqual(await coords(),first)
+    await p.tap('#panSheet')
+    await drag(1,10)
+    assert.deepEqual(await coords(),first)
+    await p.tap('#finishLayout')
+    assert.deepEqual(await coords(),first)
+    const restored=await p.evaluate(async()=>{
+      const copy=JSON.parse(JSON.stringify(draft)),canvas=document.createElement('canvas')
+      nativeExam.preview(copy,canvas)
+      const pdf=await nativeExam.pdf(copy)
+      return [canvas.regions.map(r=>r.x),pdf.type]
+    })
+    assert.deepEqual(restored,[first,'application/pdf'])
+    assert.deepEqual(errors,[])
+    console.log('Drag line, single item, zoom, pinyin parentheses, undo, nudge, reset and PDF passed')
+  } finally {await browser.close()}
+})()

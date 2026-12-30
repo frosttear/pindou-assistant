@@ -244,3 +244,11 @@ nav h1 small{font-size:12px;font-weight:600;color:#603bc6;background:#f0ebff;bor
 #operatorChoices button:has(small){display:flex;flex-direction:column;gap:3px}
 #operatorChoices small{font-size:12px}
 #applyRegions{flex:none;margin:0 auto 6px;background:var(--accent);color:white;padding:6px 14px;font-size:14px}
+#moveTools:not([hidden]){display:flex;flex:none;gap:3px;align-items:center;justify-content:center;flex-wrap:wrap;margin-bottom:5px;font-size:14px}
+#moveTools button{padding:6px;min-height:32px;color:#51338c;background:#faf9ff}
+#moveTools button[aria-pressed=true]{background:var(--accent);color:white}
+#moveTools output{margin-left:0;min-width:44px;text-align:center;font-size:12px}
+#paperPreview.selectBlock{touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;cursor:ew-resize!important}
+#paperPreview.dragging{cursor:grabbing!important}
+#applyRegions[hidden],#parts .lineIndent[hidden]{display:none}
+#paperPreview.selectBlock.browseSheet{touch-action:auto;cursor:grab!important}

@@ -106,7 +106,7 @@ function refreshPaper() {
     if(paperView==='regions') drawRegions(pen,c)
   }
   $('applyRegions').hidden=paperView!=='regions'
-  $('applyRegions').textContent=draft.layout?.style==='regions'?'已按分区图排版 · 查看电子版':'按分区图排版'
+  $('applyRegions').textContent=usesRegionIndent(draft.layout)?'取消分区缩进':'按分区图缩进'
   compareSheets.update()
   c.style.cursor=paperView==='original'?'':'pointer'
   pageEditor.highlight(c)

@@ -24,11 +24,115 @@ function visualLine(row,item,i) {
 function lineSettings(row,line) {
   return {...row,...row.lineIndents?.[line]}
 }
+// Drafts saved by v33 used a whole-page style for this action.
+function usesRegionIndent(layout) {
+  return layout?.regionIndent??(layout?.style==='regions')
+}
 const pageEditor=(()=>{
   const history=[]
   let current=0,selectedItem,selectedLine=0
   const panel=$('pageEditor'),tools=$('blockTools')
+  const paper=$('paperPreview'),bar=$('moveTools')
+  let whole=false,browse=false,selection,drag,frame,suppressClick=false
+  function owns(item,part) {
+    return item===part || item?.phonetic?.options?.includes(part)
+  }
+  function moving(region) {
+    return region.id===current && (region.line??0)===selectedLine && (whole || owns(selection?.item,region.item))
+  }
+  function offset() {
+    if(!selection) return 0
+    return (whole?selection.group.lineMoves?.[selectedLine]:draft.layout.itemMoves?.[selection.key])||0
+  }
+  function setOffset(value) {
+    const moves=whole?(selection.group.lineMoves??={}):(draft.layout.itemMoves??={})
+    const key=whole?selectedLine:selection.key
+    if(value) moves[key]=value
+    else delete moves[key]
+  }
+  function updateMoveTools() {
+    $('moveItem').setAttribute('aria-pressed',!browse && !whole)
+    $('moveLine').setAttribute('aria-pressed',!browse && whole)
+    $('panSheet').setAttribute('aria-pressed',browse)
+    paper.classList.toggle('browseSheet',browse)
+    $('moveAmount').textContent=offset()+' pt'
+    $('resetMove').disabled=browse || !offset()
+    $('moveLeft').disabled=$('moveRight').disabled=browse || !selection
+  }
+  function limits() {
+    const regions=paper.regions.filter(moving),start=offset()
+    if(!regions.length) return {min:start,max:start}
+    return {min:Math.min(start,Math.ceil(start+4-Math.min(...regions.map(r=>r.x)))),
+      max:Math.max(start,Math.floor(start+paper.width/2-4-Math.max(...regions.map(r=>r.x+r.width))))}
+  }
+  function nudge(delta) {
+    if(!selection) return
+    const {min,max}=limits()
+    const next=delta?Math.max(min,Math.min(max,offset()+delta)):0
+    if(next!==offset()) edit(()=>setOffset(next),()=>draw(false))
+  }
+  $('moveLeft').onclick=()=>nudge(-2)
+  $('moveRight').onclick=()=>nudge(2)
+  $('resetMove').onclick=()=>nudge(0)
+  for(const id of ['moveItem','moveLine','panSheet']) $(id).onclick=()=>{
+    if(drag) return
+    whole=id==='moveLine'
+    browse=id==='panSheet'
+    updateMoveTools()
+    refreshPaper()
+  }
+  // Keep pointer coordinates in PDF points. Preview intermediate changes
+  // once per frame and commit one history entry on release.
+  paper.addEventListener('pointerdown',e=>{
+    suppressClick=false
+    if(panel.hidden || browse || !e.isPrimary || e.button!==0 || drag) return
+    const box=paper.getBoundingClientRect(),scale=paper.width/(2*box.width)
+    const target=paperTarget(paper,(e.clientX-box.left)*scale,(e.clientY-box.top)*paper.height/(2*box.height))
+    if(!target?.item) return
+    paper.setPointerCapture(e.pointerId)
+    drag={pointer:e.pointerId,x:e.clientX,y:e.clientY,scale,target}
+  })
+  paper.addEventListener('pointermove',e=>{
+    if(!drag || drag.pointer!==e.pointerId) return
+    const dx=e.clientX-drag.x
+    if(!drag.started) {
+      if(Math.abs(dx)<4 || Math.abs(dx)<Math.abs(e.clientY-drag.y)) return
+      pageEditor.pick(drag.target)
+      if(!selection) {drag=null;return}
+      Object.assign(drag,limits(),{started:true,start:offset()})
+      paper.classList.add('dragging')
+    }
+    drag.next=Math.max(drag.min,Math.min(drag.max,drag.start+Math.round(dx*drag.scale)))
+    if(!frame) frame=requestAnimationFrame(()=>{
+      frame=null
+      if(!drag?.started) return
+      setOffset(drag.next)
+      updateMoveTools()
+      refreshPaper()
+    })
+  })
+  function endMove(e) {
+    if(!drag || drag.pointer!==e.pointerId) return
+    const move=drag
+    drag=null
+    if(!move.started) return
+    cancelAnimationFrame(frame)
+    frame=null
+    paper.classList.remove('dragging')
+    suppressClick=true
+    setOffset(move.start)
+    if(e.type==='pointerup' && move.next!==move.start) edit(()=>setOffset(move.next),()=>draw(false))
+    else {updateMoveTools();refreshPaper()}
+  }
+  for(const event of ['pointerup','pointercancel','lostpointercapture']) paper.addEventListener(event,endMove)
+  paper.addEventListener('click',e=>{
+    if(!suppressClick) return
+    suppressClick=false
+    e.stopImmediatePropagation()
+  },true)
   function mode(active) {
+    bar.hidden=!active
+    if(!active) {browse=false;paper.classList.remove('browseSheet')}
     panel.hidden=!active
     $('proofList').hidden=active
     $('showLayout').setAttribute('aria-pressed',active)
@@ -87,7 +191,8 @@ const pageEditor=(()=>{
     current=active?.id??0
     $('paperMargin').value=margin
     $('paperDirection').value=direction
-    $('paperStyle').value=draft.layout.style||''
+    $('paperStyle').value=draft.layout.style==='regions'?'':draft.layout.style||''
+    $('regionIndent').checked=usesRegionIndent(draft.layout)
     const kinds=new Set(rows.map(r=>{
       const n=r.grid || r.columns || (r.choiceBoxes?r.items.length:0)
       return (n>1?n+' 栏':'')+examStructure.label(r)
@@ -99,7 +204,8 @@ const pageEditor=(()=>{
     $('pageBlock').value=current
     const positions=[]
     tools.replaceChildren()
-    if(!active) {tools.textContent='请先在文字校对中勾选要排版的内容。';refreshPaper();return}
+    selection=null
+    if(!active) {updateMoveTools();tools.textContent='请先在文字校对中勾选要排版的内容。';refreshPaper();return}
     const bands=new Map()
     active.items.forEach((item,i)=>{
       const line=visualLine(active,item,i)
@@ -107,6 +213,12 @@ const pageEditor=(()=>{
       if(item===selectedItem || item.phonetic?.options?.includes(selectedItem)) selectedLine=line
     })
     if(!bands.has(selectedLine)) selectedLine=bands.keys().next().value??0
+    if(!active.clip && !active.figure && !active.grids && !['表格','示意图'].includes(active.type)) {
+      const item=active.items.find(i=>owns(i,selectedItem))||bands.get(selectedLine)
+      const ref=active.refs.find(([i,j])=>draft.rows[i].items[j]===item)
+      if(ref) selection={group:groups[current],key:ref.join(':'),item}
+    }
+    updateMoveTools()
     refreshPaper()
     Object.assign(active,$('paperPreview').formats.get(current))
     const index=rows.indexOf(active),group=groups[current],next=rows[index+1]
@@ -219,14 +331,21 @@ const pageEditor=(()=>{
   }
   $('paperMargin').onchange=e=>edit(()=>draft.layout.margin=Number(e.target.value))
   $('paperDirection').onchange=e=>edit(()=>draft.layout.direction=e.target.value)
+  function setRegionIndent(enabled) {
+    if(draft.layout.style==='regions') draft.layout.style=''
+    draft.layout.regionIndent=enabled
+  }
+  $('regionIndent').onchange=e=>edit(()=>setRegionIndent(e.target.checked))
   $('applyRegions').onclick=()=>{
     init()
-    const preview=()=>pageEditor.close('print')
-    if(draft.layout.style!=='regions') edit(()=>draft.layout.style='regions',preview)
-    else {preview();recentExams.changed()}
-    layoutMessage('分区排版保留题目位置和答题留白。可在「调整版面」顶部切换排版方式。')
+    const enabled=!usesRegionIndent(draft.layout)
+    edit(()=>setRegionIndent(enabled),()=>pageEditor.close('print'))
+    layoutMessage('分区缩进只参考文字行的左边缘，手动缩进优先。可在「调整版面」中开关。')
   }
-  $('paperStyle').onchange=e=>edit(()=>draft.layout.style=e.target.value)
+  $('paperStyle').onchange=e=>edit(()=>{
+    setRegionIndent(usesRegionIndent(draft.layout))
+    draft.layout.style=e.target.value
+  })
   $('pageBlock').onchange=e=>{current=Number(e.target.value);selectedItem=null;selectedLine=0;draw()}
   $('undoPage').onclick=()=>{
     const prev=history.pop()
@@ -246,6 +365,7 @@ const pageEditor=(()=>{
     clear(){
       paperView='print'
       history.length=0
+      selection=null;whole=false;browse=false
       current=0;selectedItem=null;selectedLine=0
       mode(false)
       $('paperScale').value='100'
@@ -286,6 +406,9 @@ const pageEditor=(()=>{
       pen.fillStyle='#794cff22'
       pen.strokeStyle='#794cff'
       for(const r of canvas.regions) if(r.id===current && (r.line??0)===selectedLine) {
+        const focus=selection && moving(r)
+        pen.fillStyle=focus?'#794cff38':'#794cff0d'
+        pen.strokeStyle=focus || !selection?'#794cff':'#794cff44'
         const rect=[r.x-2,r.y-r.size*.65,r.width+4,r.size*1.3]
         pen.fillRect(...rect);pen.strokeRect(...rect)
       }
