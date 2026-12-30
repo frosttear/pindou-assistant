@@ -207,7 +207,7 @@ const nativeExam=(()=>{
           last=index
         }
         conf/=text.length||1
-        return {text,conf,scores,positions}
+        return {text:readingWidths(text,positions),conf,scores,positions}
       }
       // Reuse detection and a small sample of readings to resolve 180°.
       const samples=new Map()
@@ -378,8 +378,8 @@ const nativeExam=(()=>{
       const bands=[]
       row.items.forEach((item,i)=>{
         const slot=row.grid?i:item.col??i
-        const line=Math.floor(slot/columns)
-        if(!bands[line]) bands[line]={...row,columns,items:[],slots:[]}
+        const line=visualLine(row,item,i)
+        if(!bands[line]) bands[line]={...lineSettings(row,line),line,columns,items:[],slots:[]}
         if(item.text.trim()) {
           bands[line].items.push(item)
           bands[line].slots.push(slot%columns)
@@ -443,7 +443,7 @@ const nativeExam=(()=>{
     let y=margin,current
     function block(item,x,available,size,center=false) {
       const align=current.align || current.autoAlign || (center?'center':'left')
-      blocks.push({id:current.id,item,text:item.text,x,available,y,face:current.face||current.autoFace,bold:current.weight?current.weight==='bold':current.autoBold,size:(current.size||current.autoSize||size)*unit,center:align==='center',right:align==='right'})
+      blocks.push({id:current.id,line:current.line??0,item,text:item.text,x,available,y,face:current.face||current.autoFace,bold:current.weight?current.weight==='bold':current.autoBold,size:(current.size||current.autoSize||size)*unit,center:align==='center',right:align==='right'})
     }
     function pronunciation(item,x,span,size,center) {
       const clip=item.phonetic
@@ -471,13 +471,13 @@ const nativeExam=(()=>{
           hit(o.to,o)
         }
         hit(to,item)
-        pictures.push({id:current.id,item,hits,clip:part,x:at(from),y:y-height/2,w:at(to)-at(from),h:height})
+        pictures.push({id:current.id,line:current.line??0,item,hits,clip:part,x:at(from),y:y-height/2,w:at(to)-at(from),h:height})
       }
       let from=0
       for(const o of options) {
         crop(from,o.from)
         const room=at(o.to)-at(o.from)
-        blocks.push({id:current.id,item:{text:o.value,y:o.y},editor:o,text:o.value,x:at(o.from)+room*.05,available:room*.90,
+        blocks.push({id:current.id,line:current.line??0,item:{text:o.value,y:o.y},editor:o,text:o.value,x:at(o.from)+room*.05,available:room*.90,
           y,face:'sans',center:true,size:Math.min(size*unit,height*.79)})
         from=o.to
       }
@@ -582,8 +582,16 @@ const nativeExam=(()=>{
         x+=available
       })
     }
+    function inset(row,span) {
+      const em=(row.size||row.autoSize||12)*unit
+      const left=Math.min(span*.35,(row.indent||0)*em)
+      return [left,span-left-Math.min(span*.3,(row.rightIndent||0)*em)]
+    }
+    const pageMargin=margin,pageWidth=width
     for(const [i,row] of active.entries()) {
       const prev=active[i-1],kind=row.type,items=row.items
+      const [pad,width]=kind==='标题' || row.pair && !row.figure && !row.clip?[0,pageWidth]:inset(row,pageWidth)
+      const margin=pageMargin+pad
       current=row
       const height=rowHeights[i]*unit
       y+=starts[i]?gap:spacing[i]*unit
@@ -616,9 +624,9 @@ const nativeExam=(()=>{
         const mid=y
         let textX=margin,textWidth=width
         if(row.clip && !row.redraw) {
-          const h=row.imageHeight*unit,span=h*row.clip.w/row.clip.h
+          const h=Math.min(row.imageHeight*unit,width*row.clip.h/row.clip.w),span=h*row.clip.w/row.clip.h
           const left=row.figure?.onLeft
-          let x=caption?(left?margin:pw-margin-span):(pw-span)/2
+          let x=caption?(left?margin:margin+width-span):margin+(width-span)/2
           if(caption && row.pictureX!=null) {
             // Respect the side occupied by the figure and keep at least
             // 60% of the printable area for the accompanying paragraph.
@@ -635,7 +643,7 @@ const nativeExam=(()=>{
           const {strokes,top,bottom,count,onLeft}=row.figure
           const scale=Math.min(width*.32/row.width,height/(bottom-top))
           const span=row.width*scale
-          const origin=caption?(onLeft?margin:pw-margin-span):(pw-span)/2
+          const origin=caption?(onLeft?margin:margin+width-span):margin+(width-span)/2
           const X=x=>origin+(x-row.left)*scale
           const Y=v=>mid+(v-(top+bottom)/2)*scale
           for(const [x,v,u,z] of strokes) lines.push([X(x),Y(v),X(u),Y(z)])
@@ -661,20 +669,24 @@ const nativeExam=(()=>{
           if(caption.numbering) {
             for(let line=0;line<caption.depth;line++) {
               y=mid-height/2+(line+.5)*height/caption.depth
-              textLine(caption,caption.items.filter(item=>item.baseline===line),textX,textWidth,line)
+              current={...lineSettings(caption,line),line}
+              textLine(current,caption.items.filter(item=>item.baseline===line),textX,textWidth,line)
             }
           } else {
-            const scale=Math.min(textWidth/caption.width,height/(caption.depth*32))
             for(const item of caption.items) {
+              const line=item.baseline||0
+              current={...lineSettings(caption,line),line}
+              const [dx,room]=inset(current,textWidth)
+              const scale=Math.min(room/caption.width,height/(caption.depth*32))
               y=mid-height/2+(item.baseline+.5)*height/caption.depth
-              block(item,textX+(item.x-item.w/2-caption.left)*scale,item.w*scale,11.8)
+              block(item,textX+dx+(item.x-item.w/2-caption.left)*scale,item.w*scale,11.8)
             }
           }
         }
         y=mid
       } else if(row.grids) {
-        const mid=y,scale=row.tableScale??Math.min(width/row.width,.94)
-        const origin=row.tableX==null?(pw-row.width*scale)/2:margin+row.tableX
+        const mid=y,scale=Math.min(row.tableScale??.94,width/row.width)
+        const origin=margin+(row.tableX==null?(width-row.width*scale)/2:Math.min(row.tableX,width-row.width*scale))
         const X=x=>origin+(x-row.left)*scale
         for(const {xs,ys,offset,count,top} of row.grids) {
           const depth=ys.length-1+Number(top<ys[0])
@@ -702,8 +714,8 @@ const nativeExam=(()=>{
         const pitch=width/(row.columns || items.length)
         items.forEach((item,j)=>{
           const slot=row.slots?.[j]??j
-          const x=margin+(row.stops?.[slot]??slot*pitch)
-          const cell=row.stops?row.stops[slot+1]-row.stops[slot]:pitch
+          const x=margin+(row.stops?row.stops[slot]*width/pageWidth:slot*pitch)
+          const cell=row.stops?(row.stops[slot+1]-row.stops[slot])*width/pageWidth:pitch
           if(examLanguage.useClip(item)) pronunciation(item,x+4,Math.max(1,cell-10),row.size||12,false)
           else if(row.columns || row.stops) block(item,x+4,Math.max(1,cell*(row.choiceBoxes ? .68 : 1)-10),kind==='标题'?17:12)
           else block(item,x+cell*.12,cell*.68,12)
@@ -730,7 +742,7 @@ const nativeExam=(()=>{
         items.forEach((item,j)=>block(item,margin+j*cell+pad,cell-pad-rightPad,kind==='标题'?17:11,true))
       } else {
         const indent=!row.align && !row.autoAlign && !row.paragraph && prev?.type==='题干' && !starts[i]?16:0
-        textLine(row,items,margin,width,0,indent)
+        textLine(row,items,pageMargin,pageWidth,0,indent)
       }
       y+=height/2+work(row,i)*unit
     }
@@ -809,9 +821,9 @@ const nativeExam=(()=>{
       }
     }
     c.restore()
-    for(const {id,item,hits,clip,x,y,w,h} of pictures) {
+    for(const {id,line,item,hits,clip,x,y,w,h} of pictures) {
       c.drawImage(pictureCanvas(doc,clip,Math.ceil(Math.max(w,h)*3)),x,y,w,h)
-      for(const hit of hits||[{item,x,width:w}]) canvas.regions.push({id,...hit,y:y+h/2,size:h,sourceY:clip.y})
+      for(const hit of hits||[{item,x,width:w}]) canvas.regions.push({id,line,...hit,y:y+h/2,size:h,sourceY:clip.y})
     }
     c.fillStyle='#111';c.lineWidth=.7
     for(const [x,y,u,v,thickness=.7] of lines) {
@@ -825,8 +837,8 @@ const nativeExam=(()=>{
       const width=c.measureText(printText(b.text)).width
       const scale=Math.min(1,b.available/(width||1))
       const left=b.x+Math.max(0,b.available-width)*(b.center ? .5 : b.right?1:0)
-      canvas.regions.push({id:b.id,item:b.editor||b.item,x:left,y:b.y,width:width*scale,size:b.size,sourceY:b.item.y})
-      for(let index=0;index<b.text.length;index++) if(operators.includes(b.text[index])) {
+      canvas.regions.push({id:b.id,line:b.line,item:b.editor||b.item,x:left,y:b.y,width:width*scale,size:b.size,sourceY:b.item.y})
+      for(let index=0;index<b.text.length;index++) if(operators.includes(b.text[index]) || /[:：]/.test(b.text[index])) {
         const radius=c.measureText(b.text[index]).width*scale/2
         canvas.symbols.push({item:b.item,index:index+(b.offset||0),x:left+c.measureText(printText(b.text.slice(0,index))).width*scale+radius,y:b.y,radius:Math.max(4,radius)})
       }

@@ -114,6 +114,36 @@ function blankFragment(text) {
   return /[（(）)]/.test(text) && /^[\s（(）)。，、,.！？!?；;：:]+$/.test(text)
 }
 
+// Estimate punctuation advance from the characters on either side. The
+// ink of a full-width Chinese colon is often at the left of its cell.
+function readingWidths(text,positions=[]) {
+  const han=c=>!!c && /[一-龥]/.test(c)
+  const steps=[]
+  if(positions.length===text.length) for(let i=1;i<text.length;i++) {
+    if(han(text[i-1]) && han(text[i]) && positions[i]>positions[i-1]) steps.push(positions[i]-positions[i-1])
+  }
+  const pitch=mathMedian(steps)
+  return text.replace(/[:：;；!！?？,，]/g,(mark,i)=>{
+    const a=text[i-1],b=text[i+1]
+    const narrow=mark.normalize('NFKC'),wide=String.fromCharCode(narrow.charCodeAt(0)+0xfee0)
+    if(a && b && /[0-9A-Za-z]/.test(a) && /[0-9A-Za-z]/.test(b)) return narrow
+    if(!han(a) && !han(b)) return mark
+    if(han(a) && han(b) && steps.length>=3) {
+      const span=(positions[i+1]-positions[i-1])/pitch
+      if(span>1.12 && span<1.58) return narrow
+      if(span>=1.78 && span<2.3) return wide
+    }
+    // Keep explicit spaces, English labels and numeric lists intact.
+    if(han(a) && (!b || /[一-龥“‘「（【”’」）】]/.test(b) || narrow===':' && !/\s/.test(b))) return wide
+    return mark
+  })
+}
+
+function blankHeaderField(text,label) {
+  const tail=text.slice(text.indexOf(label)+label.length)
+  return label+(tail.match(/^\s*[:：]/)?.[0]||'')+' __________'
+}
+
 // Group by physical row before deciding which small fragments are answers.
 // Coordinates are always relative to the current scan, never to a template.
 function examLayout({lines,w,h,ctx,grids=[]},canvas) {
@@ -169,6 +199,14 @@ function examLayout({lines,w,h,ctx,grids=[]},canvas) {
   for(const row of rows) {
     row.bounds=row.items.map(({x,y,w,h})=>({x,y,w,h}))
     row.items.sort((a,b)=>a.x-b.x)
+    // A detached colon after a Chinese label can be narrower than a
+    // character. Check proximity so a neighbouring column stays separate.
+    for(let j=1;j<row.items.length;j++) {
+      const prev=row.items[j-1],item=row.items[j]
+      if(item.text!==':' || !/[一-龥]$/.test(prev.text)) continue
+      const gap=mathLeft(item)-prev.x-prev.w/2
+      if(gap>=-prev.h*.35 && gap<prev.h*.55) item.text='：'
+    }
     row.text=row.items.map(i=>i.text).join('')
     row.left=Math.min(...row.items.map(i=>i.x-i.w/2))
     row.width=Math.max(...row.items.map(i=>i.x+i.w/2))-row.left
@@ -351,7 +389,7 @@ function examLayout({lines,w,h,ctx,grids=[]},canvas) {
       (/^[二(（]\d/.test(text) && /[=分]/.test(text)) || (conf<.91 && width>w*.4 && left>w*.16))
     if(row===header) {
       row.type='信息栏'
-      row.items=[{x:w/2,y,w:w*.62,h:24,text:['班级','姓名','学号'].filter(label=>text.includes(label)).map(s=>s+' __________').join('     '),conf:1}]
+      row.items=[{x:w/2,y,w:w*.62,h:24,text:['班级','姓名','学号'].filter(label=>text.includes(label)).map(s=>blankHeaderField(text,s)).join('     '),conf:1}]
     } else if(!row.type) {
       if(blankFragment(text)) row.type='题干'
       else if(y<(header?.y||first?.y||0) && y>h*.025 && chinese>=2 && conf>.68) row.type='标题'
@@ -364,7 +402,7 @@ function examLayout({lines,w,h,ctx,grids=[]},canvas) {
       else if(row.items.length>=2 && row.items.filter(i=>/\d.+\d/.test(i.text) && i.conf>.85).length>=2) row.type='算式'
       else row.type='答题区'
     }
-    if(row.type==='题干' && row.items.length>1) row.items=row.items.filter(i=>i.phonetic || i.conf>.54 || i.text.length>1 || blankFragment(i.text))
+    if(row.type==='题干' && row.items.length>1) row.items=row.items.filter(i=>i.phonetic || i.conf>.54 || i.text.length>1 || /^[：:]$/.test(i.text) || blankFragment(i.text))
     row.keep=row.type!=='答题区'
     for(const i of row.items) {
       if(!row.columns) i.y=row.y

@@ -130,15 +130,28 @@ const operators='+-−×÷=≠<>≤≥±%√/＋－＊＝*'
 const tokenViews=new Map()
 function chooseOperator(input,index) {
   const text=input.value
-  if(input.disabled || !operators.includes(text[index])) return
+  const char=text[index]
+  if(input.disabled || !char) return
+  const code=char.charCodeAt(0)
+  const narrow=code>=0xff01 && code<=0xff5e?String.fromCharCode(code-0xfee0):char
+  const widthPair=/^[!-~]$/.test(narrow)?[narrow,String.fromCharCode(narrow.charCodeAt(0)+0xfee0)]:[]
+  const math=operators.includes(char)
+  if(!math && !widthPair.length) return
+  $('symbolTitle').textContent=math?'替换符号':'切换半角和全角'
   const selected=document.createElement('mark')
   selected.textContent=text[index]
   $('symbolContext').replaceChildren(text.slice(Math.max(0,index-14),index),selected,text.slice(index+1,index+15))
   const choices=$('operatorChoices')
   choices.replaceChildren()
-  for(const sign of ['÷','×','−','+','=','≠','<','>','≤','≥','±','√']) {
+  const signs=math?['÷','×','−','+','=','≠','<','>','≤','≥','±','√']:[]
+  for(const sign of new Set([...signs,...widthPair])) {
     const button=document.createElement('button')
     button.textContent=sign
+    if(widthPair.includes(sign)) {
+      const hint=document.createElement('small')
+      hint.textContent=sign===narrow?'半角':'全角'
+      if(!math || !signs.includes(sign)) button.append(hint)
+    }
     button.disabled=sign===text[index]
     button.onclick=()=>{
       $('operatorPicker').close()
@@ -154,10 +167,10 @@ $('cancelSymbol').onclick=()=>$('operatorPicker').close()
 function equationBar(input,bar) {
   const text=input.value
   bar.replaceChildren()
-  if(input.disabled || !/\d/.test(text)) return
+  if(input.disabled || !/[\d：:]/.test(text)) return
   let start=0
   for(let i=0;i<text.length;i++) {
-    if(!operators.includes(text[i])) continue
+    if(!operators.includes(text[i]) && !/[:：]/.test(text[i])) continue
     const button=document.createElement('button')
     button.dataset.index=i
     button.textContent=text[i]
@@ -545,7 +558,18 @@ function renderParts() {
     toggle.checked=row.keep
     const detail=row.pair?(row.figure?'（竖式）':'（配图题）'):''
     label.append(toggle,(index+1)+' · '+(row.letterList?'字母选项':row.type)+detail)
-    group.append(label)
+    const indent=document.createElement('button')
+    indent.type='button'
+    indent.className='lineIndent'
+    indent.textContent='本行缩进'
+    indent.hidden=!row.keep
+    indent.onclick=()=>{
+      const group=printableGroups(draft).find(r=>r.refs.some(([i])=>i===index))
+      if(!group) return
+      pageEditor.pick({id:group.id,item:row.items[0]})
+      pageEditor.open()
+    }
+    group.append(indent,label)
     if(row.clip) pictureControls(group,row)
     for(const item of row.clip && !row.redraw?[]:row.items) {
       const input=document.createElement('input')
@@ -641,6 +665,7 @@ function renderParts() {
     }
     toggle.onchange=()=>{
       row.keep=toggle.checked
+      indent.hidden=!row.keep
       const hidden=draft.rows.filter(r=>!r.keep).length
       layoutMessage('第 '+(index+1)+' 行已'+(row.keep?'恢复':'忽略')+'，共隐藏 '+hidden+' 行。点红框恢复，点绿框忽略。')
       const marker=group.querySelector('.marker')

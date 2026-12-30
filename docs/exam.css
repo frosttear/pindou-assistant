@@ -239,3 +239,7 @@ nav h1 small{font-size:12px;font-weight:600;color:#603bc6;background:#f0ebff;bor
 #parts .locatedField{outline:2px solid var(--accent);outline-offset:2px;background:#f6f3ff}
 
 #parts .phoneticOptions>.toneTokens:empty{display:none}
+#parts .lineIndent{float:right;padding:4px 10px;color:var(--accent);font-size:13px;background:#f2eeff;margin:0 0 4px 6px}
+#parts .formula{clear:both}
+#operatorChoices button:has(small){display:flex;flex-direction:column;gap:3px}
+#operatorChoices small{font-size:12px}

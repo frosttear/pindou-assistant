@@ -64,7 +64,7 @@ const examStructure=(()=>{
   // letters at the same left edge, not just a lone initial or a Latin word.
   function letterPrefix(row) {
     const text=row.items.map(i=>i.text).join('')
-    const m=text.match(/^\s*(?:[（(【［\[]\s*([A-Za-zＡ-Ｚａ-ｚ])\s*[）)】］\]]|([A-Za-zＡ-Ｚａ-ｚ])\s*[.．、)）])\s*(?=\S)/u)
+    const m=text.match(/^\s*(?:[（(【［\[]\s*([A-Za-zＡ-Ｚａ-ｚ])\s*[）)】］\]]|([A-Za-zＡ-Ｚａ-ｚ])\s*[.．、:：)）])\s*(?=\S)/u)
     if(!m) return
     const n=(m[1]||m[2]).normalize('NFKC').toUpperCase().charCodeAt(0)
     return {n,letter:m[1]||m[2],text:m[0].trim(),offset:m[0].length}

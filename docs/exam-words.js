@@ -129,7 +129,7 @@ async function wordLayout(groups,lines,w,h,read,progress) {
   const fields=header.filter(l=>/班级|姓名|学号/.test(l.text))
   if(fields.length) {
     const y=fields[0].y
-    rows.push({type:'信息栏',keep:true,y,items:fields.map(f=>({...f,text:f.text.match(/班级|姓名|学号/)[0]+' __________',alternative:null})).sort((a,b)=>a.x-b.x)})
+    rows.push({type:'信息栏',keep:true,y,items:fields.map(f=>({...f,text:blankHeaderField(f.text,f.text.match(/班级|姓名|学号/)[0]),alternative:null})).sort((a,b)=>a.x-b.x)})
   }
   for(const {unit,prompts,columns} of groups) {
     const text=unit.text
@@ -138,7 +138,7 @@ async function wordLayout(groups,lines,w,h,read,progress) {
     const items=[]
     for(const p of prompts) {
       const first=await read(p,false)
-      const clean=s=>s.replace(/^[^一-龥（(…\.]+/,'').split(/[a-zA-Z]/)[0].replace(/[^一-龥；：，、（）()…\.。！？]/g,'').replace(/[，、：；。]+$/,'')
+      const clean=s=>s.replace(/^[^一-龥（(…\.]+/,'').split(/[a-zA-Z]/)[0].replace(/[^一-龥；：:，、（）()…\.。！？]/g,'').replace(/[，、；。]+$/,'')
       let label=clean(first.text),conf=first.conf
       if(!label || conf<.92) {
         const second=await read(p,true)

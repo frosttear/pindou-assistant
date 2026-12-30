@@ -15,9 +15,18 @@ function printableGroups(doc) {
     return {...base,...group,id,items}
   }).filter(row=>(row.grids || row.clip)?row.items.length:row.items.some(i=>i.text.trim()))
 }
+// Wrapped columns and the lines beside a figure share a layout group.
+function visualLine(row,item,i) {
+  const count=row.grid || row.columns
+  if(count) return Math.floor((row.grid?i:item.col??i)/count)
+  return row.pair && !row.figure && !row.clip?item.baseline||0:0
+}
+function lineSettings(row,line) {
+  return {...row,...row.lineIndents?.[line]}
+}
 const pageEditor=(()=>{
   const history=[]
-  let current=0,selectedItem
+  let current=0,selectedItem,selectedLine=0
   const panel=$('pageEditor'),tools=$('blockTools')
   function mode(active) {
     panel.hidden=!active
@@ -91,6 +100,13 @@ const pageEditor=(()=>{
     const positions=[]
     tools.replaceChildren()
     if(!active) {tools.textContent='请先在文字校对中勾选要排版的内容。';refreshPaper();return}
+    const bands=new Map()
+    active.items.forEach((item,i)=>{
+      const line=visualLine(active,item,i)
+      if(!bands.has(line)) bands.set(line,item)
+      if(item===selectedItem || item.phonetic?.options?.includes(selectedItem)) selectedLine=line
+    })
+    if(!bands.has(selectedLine)) selectedLine=bands.keys().next().value??0
     refreshPaper()
     Object.assign(active,$('paperPreview').formats.get(current))
     const index=rows.indexOf(active),group=groups[current],next=rows[index+1]
@@ -113,24 +129,40 @@ const pageEditor=(()=>{
     if(['标题','题干','大题','单元','补充'].includes(active.type) && !active.grid) {
       select('字体',[['',active.autoFace?'自动 · '+({kai:'楷体',serif:'宋体',sans:'黑体'}[active.autoFace]):'自动'],['sans','黑体'],['serif','宋体'],['kai','楷体']],group.face||'',v=>group.face=v)
       select('字重',[['',active.autoBold?'自动 · 加粗':'自动'],['normal','常规'],['bold','加粗']],group.weight||'',v=>group.weight=v)
-      function spacing(title,key,auto,min=0) {
-        const choices=Array.from({length:17-min*2},(_,i)=>min+i/2)
-        const hint=auto!=null?'自动 · '+Math.round(auto*10)/10+' 字':'自动'
-        positions.push(select(title,[['',hint],...choices.map(n=>[n,n+' 字'])],group[key]??'',v=>{
-          if(v==='') delete group[key]
-          else group[key]=Number(v)
-        }))
-      }
-      spacing('左缩进','indent',active.autoIndent)
-      spacing('右缩进','rightIndent',active.autoRight)
-      if(active.numbered) spacing('编号到正文','hanging',null,1)
     }
+    const multi=bands.size>1
+    if(multi) {
+      const chooser=select('调整行',Array.from(bands.keys(),n=>[n,'第 '+(n+1)+' 行']),selectedLine,()=>{})
+      chooser.querySelector('select').onchange=e=>{
+        selectedItem=bands.get(Number(e.target.value))
+        draw()
+      }
+      positions.push(chooser)
+    }
+    function spacing(title,key,auto,min=0) {
+      const choices=Array.from({length:17-min*2},(_,i)=>min+i/2)
+      const hint=auto!=null?'自动 · '+Math.round(auto*10)/10+' 字':'自动'
+      const separate=multi && key!=='hanging'
+      const settings=separate?lineSettings(group,selectedLine):group
+      positions.push(select(title,[['',hint],...choices.map(n=>[n,n+' 字'])],settings[key]??'',v=>{
+        let dest=group
+        if(separate) {
+          group.lineIndents??={}
+          dest=group.lineIndents[selectedLine]??={}
+        }
+        if(v==='') delete dest[key]
+        else dest[key]=Number(v)
+      }))
+    }
+    spacing('左缩进','indent',active.autoIndent)
+    spacing('右缩进','rightIndent',active.autoRight)
+    if(active.numbered) spacing('编号到正文','hanging',null,1)
     if(flexible(active)) {
       const count=active.grid || active.columns || (['算式','信息栏'].includes(active.type)?active.items.length:1)
       const choices=Array.from({length:Math.max(8,count)},(_,i)=>[i+1,(i+1)+' 栏'])
       select('每行栏数',[['','自动 · '+count+' 栏'],...choices],group.grid||'',v=>group.grid=Number(v))
       const align={left:'左对齐',right:'右对齐',center:'居中'}[active.autoAlign]
-      positions.unshift(select('对齐方式',[['',align?'自动 · '+align:'自动'],['left','左对齐'],['center','居中'],['right','右对齐']],group.align||'',v=>group.align=v))
+      positions.push(select('对齐方式',[['',align?'自动 · '+align:'自动'],['left','左对齐'],['center','居中'],['right','右对齐']],group.align||'',v=>group.align=v))
       const compatible=flexible(next) && !!next.choiceBoxes===!!active.choiceBoxes &&
         (next.type==='填空')===(active.type==='填空')
       button('合并下一行',()=>{
@@ -188,7 +220,7 @@ const pageEditor=(()=>{
   $('paperMargin').onchange=e=>edit(()=>draft.layout.margin=Number(e.target.value))
   $('paperDirection').onchange=e=>edit(()=>draft.layout.direction=e.target.value)
   $('paperStyle').onchange=e=>edit(()=>draft.layout.style=e.target.value)
-  $('pageBlock').onchange=e=>{current=Number(e.target.value);draw()}
+  $('pageBlock').onchange=e=>{current=Number(e.target.value);selectedItem=null;selectedLine=0;draw()}
   $('undoPage').onclick=()=>{
     const prev=history.pop()
     if(!prev) return
@@ -207,14 +239,14 @@ const pageEditor=(()=>{
     clear(){
       paperView='print'
       history.length=0
-      current=0;selectedItem=null
+      current=0;selectedItem=null;selectedLine=0
       mode(false)
       $('paperScale').value='100'
       $('paperPreview').style.width='100%'
     },
     open(){
       paperView='print';mode(true);draw()
-      if(selectedItem) showBlock()
+      showBlock()
     },
     close(view){
       const editing=!panel.hidden
@@ -232,6 +264,7 @@ const pageEditor=(()=>{
     pick(target){
       if(!target) return
       current=target.id
+      selectedLine=target.line??0
       selectedItem=target.item
       if(panel.hidden) return
       draw(false)
@@ -244,7 +277,7 @@ const pageEditor=(()=>{
       pen.setTransform(2,0,0,2,0,0)
       pen.fillStyle='#794cff22'
       pen.strokeStyle='#794cff'
-      for(const r of canvas.regions) if(r.id===current) {
+      for(const r of canvas.regions) if(r.id===current && (r.line??0)===selectedLine) {
         const rect=[r.x-2,r.y-r.size*.65,r.width+4,r.size*1.3]
         pen.fillRect(...rect);pen.strokeRect(...rect)
       }

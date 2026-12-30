@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>试卷去手写 v31 · 豆格</title>
-<link rel="stylesheet" href="exam.css?v=31">
+<title>试卷去手写 v32 · 豆格</title>
+<link rel="stylesheet" href="exam.css?v=32">
 </head>
 <body>
 <header><nav>
 <a href="index.html"><svg viewBox="0 0 13 11" width="34"><path fill="#794cff" d="M2 0h3v1h1v1h1V1h1V0h3v1h1v1h1v3h-1v1h-1v1h-1v1H9v1H8v1H7v1H6v-1H5V9H4V8H3V7H2V6H1V5H0V2h1V1h1"/><path fill="white" d="M2 2h2v1H3v1H2z"/></svg>豆格</a>
-<h1>试卷去手写 <small>v31</small></h1><a class="back" href="index.html">拼豆图纸</a>
+<h1>试卷去手写 <small>v32</small></h1><a class="back" href="index.html">拼豆图纸</a>
 <button class="primary" id="save" data-i="download">排版 PDF</button>
 </nav></header>
 <main>
@@ -96,13 +96,13 @@
 <label>纸张方向<select id="paperDirection"><option value="">自动</option><option value="portrait">纵向</option><option value="landscape">横向</option></select></label>
 <label>页边距<select id="paperMargin"><option value="24">窄</option><option value="42">标准</option><option value="60">宽</option></select></label>
 </div>
-<p><span id="detectedLayout"></span>点预览可单独调整，修改会同步到 PDF。</p>
+<p><span id="detectedLayout"></span>点预览中的一行，可单独调整左右缩进，修改会同步到 PDF。</p>
 <select id="pageBlock" aria-label="选择排版区域"></select>
 <div id="blockTools"></div>
 <button id="finishLayout">返回文字校对</button>
 </div>
 <div id="proofList"><button id="comparePdf" hidden>下载单页对照 PDF（含原图）</button><div class="picture-tools"><h3>自动分区</h3><button id="addPicture">＋ 从原图框选配图</button></div>
-<p>点电子版文字可定位校对框，切到「调整版面」可编辑该段。在分区图中点红框恢复、点绿框忽略。下划线上方可单独恢复填写内容。点算式中的紫色符号单独替换，或在文本框内改字。请核对数字、运算符和图表。橙色标出需优先检查的内容。</p>
+<p>点电子版文字可定位校对框，切到「调整版面」可编辑该段。在分区图中点红框恢复、点绿框忽略。下划线上方可单独恢复填写内容。点「本行缩进」调整左右留白。点冒号或在输入框选中单个英数、标点可切换半角和全角。点算式中的紫色符号单独替换，或在文本框内改字。请核对数字、运算符和图表。橙色标出需优先检查的内容。</p>
 <div class="model-tools">
 <button id="proofModel">大模型校对设置</button>
 <button id="runModel" hidden>重新校对</button><button id="undoModel" hidden>撤销全部模型修改</button>
@@ -174,21 +174,21 @@
 <script src="exam-fields.js?v=6"></script>
 <script src="handwriting.js?v=6"></script>
 <script src="exam-tables.js?v=20"></script>
-<script src="exam-format.js?v=31"></script>
-<script src="exam-structure.js?v=31"></script>
-<script src="exam-blanks.js?v=31"></script>
-<script src="exam-language.js?v=31"></script>
-<script src="exam-typography.js?v=31"></script>
-<script src="exam-emphasis.js?v=31"></script>
-<script src="exam-layout.js?v=31"></script>
-<script src="exam-words.js?v=14"></script>
-<script src="exam-pdf.js?v=31"></script>
-<script src="exam.js?v=31"></script>
-<script src="exam-columns.js?v=31"></script>
-<script src="exam-pictures.js?v=31"></script>
-<script src="exam-compare.js?v=31"></script>
-<script src="exam-review.js?v=31"></script>
+<script src="exam-format.js?v=32"></script>
+<script src="exam-structure.js?v=32"></script>
+<script src="exam-blanks.js?v=32"></script>
+<script src="exam-language.js?v=32"></script>
+<script src="exam-typography.js?v=32"></script>
+<script src="exam-emphasis.js?v=32"></script>
+<script src="exam-layout.js?v=32"></script>
+<script src="exam-words.js?v=32"></script>
+<script src="exam-pdf.js?v=32"></script>
+<script src="exam.js?v=32"></script>
+<script src="exam-columns.js?v=32"></script>
+<script src="exam-pictures.js?v=32"></script>
+<script src="exam-compare.js?v=32"></script>
+<script src="exam-review.js?v=32"></script>
 <script src="exam-corrections.js?v=7"></script>
-<script src="exam-api.js?v=31"></script>
-<script src="exam-recent.js?v=31"></script>
+<script src="exam-api.js?v=32"></script>
+<script src="exam-recent.js?v=32"></script>
 </body></html>
