@@ -158,10 +158,12 @@ async function upload(file){
  try{
  img.src=url;await img.decode()
  if(id!==ticket)return
+ setRepairSource(img)
  src=img;$('badge').hidden=true;$('filename').textContent=file.name
  if(smartEnabled())autoSize()
  else if(locked&&!squareBoard)fit(Math.max(W,H))
  mode=3;$('ironing').hidden=true;select('tabs',0);changeSize()
+ return true
  }catch{alert('图片读取失败，请尝试其他图片')}finally{URL.revokeObjectURL(url)}
 }
 $('reset').onclick=()=>{
@@ -493,7 +495,7 @@ $('expand').onclick=()=>{
  $('expand').innerHTML=icons[full?'minimize':'maximize'];$('expand').title=full?'退出全屏':'全屏预览'
  document.body.style.overflow=full?'hidden':''
 }
-document.onkeydown=e=>{if(e.key==='Escape'&&document.querySelector('.full'))$('expand').click()}
+document.onkeydown=e=>{if(e.key==='Escape'&&document.querySelector('.full')&&!document.querySelector('dialog[open]'))$('expand').click()}
 // Match the verified 104-board import sheet: 38 px pitch, 3 px outer rule,
 // 12 px from image edge to rule center. Keep all annotations outside this export.
 function framedChart(){

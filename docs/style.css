@@ -59,3 +59,13 @@ section{margin-top:23px}section+section{border-top:1px solid var(--line);padding
 #cleanup{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 #cleanup label{border:0;flex:none;padding:0;height:auto;gap:5px;color:inherit;cursor:pointer}
 #cleanup label:has(:disabled){opacity:.5}
+#repair{width:100%;margin-top:12px;background:#f4f0ff;color:var(--v);padding:9px}
+#editor{width:min(720px,95vw);max-width:95vw;max-height:94dvh;overflow:auto;padding:20px}
+#editor p{font-size:14px;line-height:1.5;color:#68637b;margin:12px 0}
+#repairArea{position:relative;width:fit-content;margin:auto;max-width:100%;background:repeating-conic-gradient(#efedf6 0 25%,white 0 50%) 0 0/18px 18px}
+#repairCanvas{width:100%;height:auto;max-width:100%;max-height:52dvh;cursor:crosshair;touch-action:none;user-select:none;display:block}
+#selection{position:absolute;border:2px solid #7146ed;box-shadow:0 0 0 1px white;background:#8254ff35;pointer-events:none}
+#repairActions{display:flex;align-items:center;gap:12px;margin-top:16px}
+#repairActions button{padding:9px 4px}
+#repairActions #applyRepair{margin-left:auto;padding:10px 14px;background:var(--v);color:white}
+@media(max-width:760px){#repair{margin:0}#editor{padding:14px}#repairActions{gap:6px}}
