@@ -10,7 +10,7 @@ function printableGroups(doc) {
     const base=doc.rows[group.source]
     const items=group.refs.filter(([i])=>doc.rows[i].keep).map(([i,j])=>doc.rows[i].items[j])
     return {...base,...group,id,items}
-  }).filter(row=>row.items.some(i=>i.text.trim()))
+  }).filter(row=>row.grids?row.items.length:row.items.some(i=>i.text.trim()))
 }
 const pageEditor=(()=>{
   const history=[]

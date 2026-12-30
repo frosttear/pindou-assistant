@@ -104,8 +104,12 @@ function clearEquationAnswer(item) {
 
 // Group by physical row before deciding which small fragments are answers.
 // Coordinates are always relative to the current scan, never to a template.
-function examLayout({lines,w,h,ctx},canvas) {
+function examLayout({lines,w,h,ctx,grids=[]},canvas) {
   const rows=[]
+  const data=ctx.getImageData(0,0,w,h).data
+  const dark=(x,y)=>data[4*(Math.round(y)*w+Math.round(x))]<156
+  const figures=printedExamples(lines,w,dark)
+  lines=lines.filter(i=>!figures.some(f=>f.items.includes(i)))
   const section=l=>mathHeading(l,w)
   const calculations=calculationRows(lines,w)
   const equation=l=>/^\d+(?:[+＋×÷−-]\d+)+[=＝]/.test(l.text)
@@ -126,12 +130,10 @@ function examLayout({lines,w,h,ctx},canvas) {
     if(!row || row.type || Math.abs(item.y-row.y)>Math.min(16,item.h*.44)) rows.push({y:item.y,items:[item]})
     else row.items.push(item)
   }
-  const data=ctx.getImageData(0,0,w,h).data
-  const dark=(x,y)=>data[4*(Math.round(y)*w+Math.round(x))]<156
   const graphics=[]
   // Long horizontal edges above and below a set of aligned cells identify
   // a table. Project near-vertical edges through all its rows to find columns.
-  const rules=[]
+  const rules=[],shortRules=[]
   for(let y=1;y<h-1;y++) {
     let from=-1,end=-1
     for(let x=0;x<w;x++) {
@@ -140,6 +142,7 @@ function examLayout({lines,w,h,ctx},canvas) {
         end=x
       }
       if(from>=0 && (x-end>4 || x===w-1)) {
+        if(end-from>w*.09) shortRules.push({from,end,y})
         if(end-from>w*.32) {
           const prev=rules.at(-1)
           if(prev && y-prev.last<=3) {
@@ -320,6 +323,8 @@ function examLayout({lines,w,h,ctx},canvas) {
     } else if(!row.type) {
       if(y<(header?.y||first?.y||0) && y>h*.025 && chinese>=2 && conf>.68) row.type='标题'
       else if(/^\d{1,2}[.．、]/.test(text) && left<w*.22 && chinese>=4) row.type='题干'
+      else if(previous?.type==='题干' && !probableAnswer && !/^答[：:]/.test(text) && y-previous.y<52 && left<w*.3 &&
+        (conf>.9 && chinese>=3 && /[，。？（）、]/.test(text) || conf>.75 && /^[（(][）)]。$/.test(text))) row.type='题干'
       else if(probableAnswer || /^答[：:]/.test(text) || y<h*.02) row.type='答题区'
       else if(!structured && conf>.63) row.type='题干'
       else if(left<w*.24 && chinese>=3 && (width>w*.45 || continuation || conf>.88 && width>w*.19)) row.type='题干'
@@ -339,6 +344,22 @@ function examLayout({lines,w,h,ctx},canvas) {
     row.items[0].x=w/2
     row.items[0].w=Math.max(row.items[0].w,w*.52)
   }
+  for(const row of rows) {
+    if(row.type!=='题干') continue
+    for(const item of row.items) {
+      if(!/[：:]$/.test(item.text)) continue
+      const end=item.x+item.w/2
+      const rule=shortRules.find(r=>Math.abs(r.y-item.y)<item.h && r.from>=end-6 && r.from<end+24)
+      if(rule) item.underline=rule.end-rule.from
+    }
+  }
+  rows.push(...figures)
+  for(const grid of grids) {
+    const number=rows.find(r=>grid.y-r.y>=0 && grid.y-r.y<42 && r.left<grid.left && /^\d{1,3}[.．、]$/.test(r.text))
+    if(number) {number.type='题干';number.keep=true}
+    rows.push(grid)
+  }
+  rows.sort((a,b)=>a.y-b.y)
   return {w,h,rows:rows.filter(r=>r.items.length),graphics}
 }
 
@@ -446,6 +467,7 @@ function equalLengthCorrection(before,after) {
 function compareReadings(line,other) {
   if(line.text===other.text || other.conf<.65 || !other.text.trim()) return
   line.alternative=other.text.trim()
+  line.before=line.text.trim()
   if(!equalLengthCorrection(line.text.trim(),line.alternative)) return
   const chars=Array.from(line.text.trim()),candidate=Array.from(line.alternative)
   const firstOffset=line.text.length-line.text.trimStart().length
@@ -457,7 +479,6 @@ function compareReadings(line,other) {
   }
   const corrected=chars.join('')
   if(corrected!==line.text.trim()) {
-    line.before=line.text.trim()
     line.text=corrected
   }
 }

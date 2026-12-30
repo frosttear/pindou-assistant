@@ -137,6 +137,9 @@ article[hidden]{display:none}
 #modelConfig #modelHost{overflow-wrap:anywhere;color:var(--accent);font-weight:600}
 #modelConfig>div{justify-content:flex-end}
 .reading{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:6px;overflow-wrap:anywhere}
+.reading>div{flex:0 0 100%;font-size:15px;line-height:1.55;white-space:pre-wrap}
+.reading mark{background:#ffe29b;color:#722900;font-weight:700;border-radius:3px}
+.reading>div:nth-child(2) mark{background:#dcd2ff;color:#432489}
 .reading button{background:#eee9ff;color:var(--accent);font-size:13px;padding:8px 10px}
 .reading button[hidden]{display:none}
 #modelFields{padding:0;border:none;margin:0;min-width:0}

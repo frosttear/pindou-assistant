@@ -163,16 +163,54 @@ $('paperPreview').onclick=e=>{
   const target=c.symbols?.find(t=>Math.abs(t.x-x)<t.radius && Math.abs(t.y-y)<7)
   if(target) chooseOperator(tokenViews.get(target.item),target.index)
 }
+// Align insertions and omissions so one missing character does not mark the rest of the line.
+function readingDiff(first,second) {
+  const a=Array.from(first),b=Array.from(second)
+  const cost=Array.from({length:a.length+1},()=>new Uint16Array(b.length+1))
+  for(let j=0;j<=b.length;j++) cost[0][j]=j
+  for(let i=1;i<=a.length;i++) {
+    cost[i][0]=i
+    for(let j=1;j<=b.length;j++) cost[i][j]=Math.min(cost[i-1][j]+1,cost[i][j-1]+1,
+      cost[i-1][j-1]+Number(a[i-1]!==b[j-1]))
+  }
+  const pairs=[]
+  let i=a.length,j=b.length
+  while(i || j) {
+    if(i && j && cost[i][j]===cost[i-1][j-1]+Number(a[i-1]!==b[j-1])) pairs.push([a[--i],b[--j]])
+    else if(i && cost[i][j]===cost[i-1][j]+1) pairs.push([a[--i],null])
+    else pairs.push([null,b[--j]])
+  }
+  return pairs.reverse()
+}
 function addReading(group,input,item) {
   const box=document.createElement('div'),note=document.createElement('small'),button=document.createElement('button')
   box.className='reading'
   const original=item.before || item.text
+  const pairs=readingDiff(original,item.alternative)
+  if(pairs.every(([a,b])=>a===b)) return
+  for(const [side,label] of ['初次','复核'].entries()) {
+    const line=document.createElement('div')
+    line.append(label+'　')
+    for(const pair of pairs) {
+      const char=pair[side]
+      if(pair[0]===pair[1]) line.append(char)
+      else {
+        const mark=document.createElement('mark')
+        mark.textContent=char===null?'∅':/\s/.test(char)?'␣':char
+        if(char===null) mark.title='此处缺字'
+        line.append(mark)
+      }
+    }
+    box.append(line)
+  }
   function update() {
     const applied=input.value===item.alternative
     const target=applied?original:item.alternative
     const allowed=equalLengthCorrection(input.value,target) && input.value!==target
-    note.textContent=applied?'已采用复核结果 · 初次识别为「'+original+'」':'第二次识别为「'+item.alternative+'」'
+    note.textContent=applied?'已采用复核结果':input.value===original?'当前为初次识别':'当前文字已修改'
     if(!allowed && !applied) note.textContent+=' · 字数或受保护字符有差异，请手动核对'
+    if(pairs.some(pair=>pair.includes(null))) note.textContent+=' · ∅ 表示缺位'
+    if(pairs.some(([a,b])=>a!==b && /\s/.test((a||'')+(b||'')))) note.textContent+=' · ␣ 表示空格'
     button.textContent=applied?'恢复初次识别':'采用复核结果'
     button.hidden=!allowed
     button.disabled=input.disabled
@@ -276,7 +314,17 @@ function renderParts() {
       input.type='text'
       input.value=item.text
       input.disabled=!row.keep
-      input.setAttribute('aria-label',row.type+' '+(index+1))
+      let title=row.type+' '+(index+1)
+      if(row.grids) {
+        const position=row.items.indexOf(item)
+        const table=row.grids.findIndex(g=>position<g.offset+g.count)+1
+        const caption=document.createElement('small')
+        caption.textContent='表 '+table+' · '+item.label
+        title+=' '+caption.textContent
+        input.placeholder='空白'
+        group.append(caption)
+      }
+      input.setAttribute('aria-label',title)
       if(row.keep && (item.alternative || item.conf<.94 || /\d|[+×÷]/.test(item.text))) input.className='check'
       const bar=document.createElement('div')
       bar.className='formula'
