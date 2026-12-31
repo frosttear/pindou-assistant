@@ -124,17 +124,86 @@ const nativeExam=(()=>{
     ctx.putImageData(frame,0,0)
     return ctx
   }
+  // The overview never exceeds the pixel budget of one detail strip.
+  // Keep only geometry in scan coordinates, never a second page bitmap.
+  async function overview(canvas,w,h,run,progress,signal) {
+    progress('整页分析 · 定位图文和表格…')
+    const scale=Math.min(960/Math.max(w,h),Math.sqrt(512000/(w*h)))
+    const width=Math.max(32,Math.round(w*scale/32)*32)
+    const height=Math.max(32,Math.round(h*scale/32)*32)
+    const sx=w/width,sy=h/height
+    const small=prepare(canvas,width,height)
+    let bands=[]
+    try {
+      bands=regions(await run(small,true)).map(b=>({
+        x:b.x*sx,y:b.y*sy,w:b.w*sx,h:b.h*sy,slope:b.slope*sy/sx
+      }))
+    } catch(e) {
+      if(signal.aborted) throw e
+      // Some native engines only accept the shape of the first inference.
+      console.warn('整页定位不可用，继续分块识别',e)
+    }
+    const frames=mergeGrids(ruledGrids(small,width,height),sourceGrids(canvas,width,height),false)
+    const grids=frames.map(g=>({...g,
+      xs:g.xs.map(x=>Math.round(x*sx)),ys:g.ys.map(y=>Math.round(y*sy)),
+      slope:(g.slope||0)*sy/sx
+    }))
+    return {bands,grids}
+  }
+
+  // Prefer the precise full-size rules. A coarse frame may supply a missed
+  // table or a divider only if all existing boundaries are accounted for.
+  function mergeGrids(detail,overview,extend=true) {
+    const overlaps=(a,b)=>Math.min(a.at(-1),b.at(-1))-Math.max(a[0],b[0])>6
+    const contains=(a,b)=>a.every(x=>b.some(v=>Math.abs(v-x)<=6))
+    for(const frame of overview) {
+      const hits=detail.filter(g=>overlaps(g.xs,frame.xs)&&overlaps(g.ys,frame.ys))
+      if(!hits.length){detail.push(frame);continue}
+      if(!extend || hits.length!==1) continue
+      const g=hits[0]
+      if(!contains(g.xs,frame.xs)||!contains(g.ys,frame.ys)||
+        frame.xs.length<=g.xs.length && frame.ys.length<=g.ys.length) continue
+      // A coarse rule must not split a deliberately merged cell.
+      if(g.cuts?.some(row=>row.includes(false))) continue
+      const refine=(a,b)=>a.map(x=>b.find(v=>Math.abs(x-v)<=6)??x)
+      detail[detail.indexOf(g)]={...frame,xs:refine(frame.xs,g.xs),ys:refine(frame.ys,g.ys)}
+    }
+    return detail
+  }
+
+  // Reconcile the detector views before recognition. Never replace a fine
+  // text box or join neighbouring columns. Recover isolated missed lines
+  // only where a tile seam crossed an independently detected text band.
+  function reconcile(boxes,plan,vertical,seams) {
+    const across=(b)=>vertical?b.y:b.x
+    const span=(b)=>vertical?b.h:b.w
+    const touch=(a,b)=>Math.abs(a.x-b.x)<(a.w+b.w)/2 && Math.abs(a.y-b.y)<(a.h+b.h)/2
+    const cells=plan.grids.map(({xs,ys})=>({x:(xs[0]+xs.at(-1))/2,y:(ys[0]+ys.at(-1))/2,
+      w:xs.at(-1)-xs[0],h:ys.at(-1)-ys[0]}))
+    if(plan.bands.length) for(const box of boxes) {
+      if(box.w<box.h*4 && !plan.bands.some(b=>touch(box,b))) box.detailOnly=true
+    }
+    for(const b of plan.bands) {
+      if(b.w<b.h*2 || !seams.some(s=>Math.abs(s-across(b))<span(b)/2) ||
+        cells.some(c=>touch(c,b)) || boxes.some(a=>touch(a,b))) continue
+      boxes.push(b)
+    }
+    return boxes.sort((a,b)=>a.y-b.y)
+  }
   // Small overlapping strips keep detector activations bounded on phones.
   // Join the heatmaps before locating rows so that seams cannot split text.
-  async function detect(ctx,run,progress) {
+  async function detect(ctx,run,progress,plan) {
     const {width:w,height:h}=ctx.canvas
     const vertical=h>=w,extent=Math.max(w,h)
     const span=Math.min(640,extent),count=Math.ceil((extent-span)/(span-96))+1
     const data=new Float32Array(w*h)
+    const seams=[]
     const strip=surface(vertical?w:span,vertical?span:h)
     for(let i=0;i<count;i++) {
       const start=count===1?0:Math.round(i*(extent-span)/(count-1)/32)*32
-      progress('定位题干和算式 · 第 '+(i+1)+' / '+count+' 块')
+      if(i) seams.push(start)
+      if(i<count-1) seams.push(start+span)
+      progress('分块定位题干和算式 · 第 '+(i+1)+' / '+count+' 块')
       const x=vertical?0:start,y=vertical?start:0
       strip.drawImage(ctx.canvas,-x,-y)
       const result=await run(strip,true)
@@ -144,7 +213,7 @@ const nativeExam=(()=>{
         data[pos]=Math.max(data[pos],result.data[j*sw+k])
       }
     }
-    return regions({data,dims:[1,1,h,w]})
+    return reconcile(regions({data,dims:[1,1,h,w]}),plan,vertical,seams)
   }
   async function recognize(canvas,progress,signal,flip) {
     const worker=new Worker(new URL('exam-infer.mjs',document.baseURI),{type:'module'})
@@ -177,8 +246,9 @@ const nativeExam=(()=>{
       await call({model:det,wasm},[det,wasm])
       const scale=Math.min(960/Math.min(canvas.width,canvas.height),1664/Math.max(canvas.width,canvas.height))
       const w=Math.max(32,Math.round(canvas.width*scale/32)*32),h=Math.max(32,Math.round(canvas.height*scale/32)*32)
+      const plan=await overview(canvas,w,h,run,progress,signal)
       let ctx=prepare(canvas,w,h)
-      const boxes=await detect(ctx,run,progress)
+      const boxes=await detect(ctx,run,progress,plan)
       const dictionary=await load('ppocr_keys_v1.txt','字典')
       const chars=['',...new TextDecoder().decode(dictionary).trimEnd().split(/\r?\n/),' ']
       const rec=await load('ch_PP-OCRv4_rec_infer.onnx','文字模型')
@@ -228,6 +298,11 @@ const nativeExam=(()=>{
         if(signal.aborted) throw signal.reason
         if(votes>=2 && margin>.25) {
           flip()
+          for(const g of plan.grids) {
+            g.xs=g.xs.reverse().map(x=>w-1-x)
+            g.ys=g.ys.reverse().map(y=>h-1-y)
+            if(g.cuts) g.cuts=g.cuts.reverse().map(row=>row.reverse())
+          }
           ctx=prepare(canvas,w,h)
           for(const box of boxes) {box.x=w-box.x;box.y=h-box.y}
           boxes.sort((a,b)=>a.y-b.y || a.x-b.x)
@@ -239,7 +314,7 @@ const nativeExam=(()=>{
         const first=samples.get(box)?.[0] || await read(box,false)
         if(first.text.trim() && (first.conf>.36 || blankFragment(first.text) && first.conf>.2)) lines.push({...box,...first})
       }
-      const tables=ruledGrids(ctx,w,h)
+      const tables=mergeGrids(ruledGrids(ctx,w,h),plan.grids)
       const grid=!tables.length && wordGrid(lines,w,h,ctx)
       if(grid) {
         const privacyBands=identityBands(lines,h,w)
@@ -1039,7 +1114,7 @@ const nativeExam=(()=>{
       const ticks=new Set()
       for(const m of text.matchAll(/[✓✔√]/g)) {
         const j=m.index
-        if(m[0]!=='√' || /[“‘「"'（(]\s*$/.test(text.slice(0,j)) && /^\s*[”’」"'）)]/.test(text.slice(j+1))) ticks.add(j)
+        if(m[0]!=='√' || !/根号|平方根|根式/.test(text) && /[“‘「"'（(]\s*$/.test(text.slice(0,j)) && /^\s*[”’」"'）)]/.test(text.slice(j+1))) ticks.add(j)
       }
       if(!styles.length && !ticks.size) {decorated.push(b);continue}
       metrics.font=size+'px '+faceName(b.face)+', sans-serif'

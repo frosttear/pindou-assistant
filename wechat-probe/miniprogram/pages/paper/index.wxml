@@ -13,7 +13,7 @@
       <button bindtap="rescan" data-i="{{index}}">重新识别</button>
       <button class="quiet" bindtap="remove" data-i="{{index}}">删除</button>
     </view>
-    <view class="foot">PaperNovo 2.3 · Refresh your papers. Renew your learning.</view>
+    <view class="foot">PaperNovo 2.4 · Refresh your papers. Renew your learning.</view>
   </view>
   <view wx:if="{{screen!=='home'}}" class="row tools">
     <button class="quiet" bindtap="home">试卷首页</button>
@@ -48,6 +48,10 @@
     <view wx:if="{{screen==='edit' && mode==='photo' && !inBook}}" class="row">
       <button bindtap="frame">{{framing?'取消框选':'框取配图'}}</button>
       <text wx:if="{{framing}}">{{corner?'点另一个对角，可滚动原图':'点配图的一个角'}}</text>
+    </view>
+    <view class="row" wx:if="{{screen==='edit' && !inBook && canRollback}}">
+      <text class="grow muted">{{scanSummary || '已保留重新识别前的版本'}}</text>
+      <button class="quiet" bindtap="rollback">回退上个版本</button>
     </view>
     <scroll-view scroll-y class="sheet" style="height:{{screen==='preview'?65:36}}vh">
       <canvas type="2d" id="preview" bindtouchstart="touch" bindtap="tap" style="width:690rpx;height:{{690*ratio}}rpx"/>
@@ -86,6 +90,7 @@
           <view class="muted">调到 0% 保留原图灰度，100% 自动提白纸张。</view>
         </view>
         <view wx:if="{{!row.clip}}" wx:for="{{row.items}}" wx:key="index" class="field">
+          <button wx:if="{{row.grids}}" class="quiet" data-i="{{index}}" bindtap="editCell">{{item.label || '单元格'}} · 编辑边线</button>
           <textarea auto-height maxlength="-1" value="{{item.text}}" data-row="{{selected}}" data-i="{{index}}" bindblur="text" bindconfirm="text" placeholder="输入校对文字" disabled="{{!!row.clip}}"/>
           <view class="change" wx:if="{{item.aiBefore}}">模型修改前　{{item.aiBefore}}<view>校正后　<text wx:for="{{changes[index]}}" wx:for-item="part" wx:key="index" class="{{part.changed?'mark':''}}">{{part.ch}}</text></view><button bindtap="restore" data-i="{{index}}" data-prop="aiBefore">撤销此处</button></view>
           <button wx:if="{{blanks[index]}}" data-i="{{index}}" bindtap="blank">仅清空括号内数字或问号</button>
@@ -110,6 +115,29 @@
     </view>
   </view>
   <canvas type="2d" id="encoder" class="encoder"/>
+  <view class="cover" wx:if="{{cellEdit}}" catchtouchmove="noop">
+    <view class="card wait">
+      <view class="heading">{{cellEdit.label}}</view>
+      <input class="box" value="{{cellEdit.text}}" maxlength="-1" bindinput="cellValue" placeholder="空白单元格"/>
+      <view class="row buttons">
+        <button bindtap="cellClear" disabled="{{!cellEdit.text && !cellEdit.backup}}">{{cellEdit.text?'清空':'恢复'}}</button>
+        <button wx:if="{{cellEdit.filled}}" bindtap="cellClear" data-blank="1">清空括号内填写</button>
+      </view>
+      <view wx:if="{{cellEdit.sides.length}}" class="muted">点选要修改的表格边线</view>
+      <view class="row buttons">
+        <button wx:for="{{cellEdit.sides}}" wx:key="key" class="quiet" data-i="{{index}}" bindtap="cellBorder">{{item.visible?'隐藏':'补上'}}{{item.label}}边</button>
+      </view>
+      <view class="row buttons"><button bindtap="closeCell">取消</button><button class="main" bindtap="applyCell">应用</button></view>
+    </view>
+  </view>
+  <view class="cover" wx:if="{{scanDialog}}" catchtouchmove="noop">
+    <view class="card wait">
+      <view class="heading">用原图重新识别</view>
+      <view class="row gap">保留手工校对和排版<switch checked="{{keepScan}}" bindchange="keepScan" color="#6942dc"/></view>
+      <view class="muted">{{keepScan?'按位置合并已修改的内容。':'全新识别，不继承修改。'}}可回退到本次识别前的版本。</view>
+      <view class="row buttons"><button bindtap="cancelScan">取消</button><button class="main" bindtap="confirmScan">重新识别</button></view>
+    </view>
+  </view>
   <view class="cover" wx:if="{{busy}}" catchtouchmove="noop">
     <view class="card wait"><view class="heading">{{tip}}</view><button class="gap" wx:if="{{scanning}}" bindtap="stop">取消识别</button></view>
   </view>

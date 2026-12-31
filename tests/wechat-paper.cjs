@@ -41,6 +41,7 @@ try {
     copyFileSync:(from,to)=>files[to]=files[from],unlinkSync:key=>delete files[key],
     renameSync:(a,b)=>{files[b]=files[a];delete files[a]}
   }
+  const detectorShapes=[]
   window.wx={
     env:{USER_DATA_PATH:'/data'},getFileSystemManager:()=>fs,
     getStorageSync:k=>structuredClone(storage[k]),setStorageSync:(k,v)=>storage[k]=structuredClone(v),
@@ -65,6 +66,7 @@ try {
         run(input){return new Promise(resolve=>{
           done=resolve
           const t=input[model.input]
+          if(model.id==='det')detectorShapes.push(t.shape.slice(-2))
           worker.postMessage({data:new Float32Array(t.data),dims:t.shape})
         })}
       }
@@ -107,7 +109,32 @@ try {
   await page.scan(image)
   const doc=page.sheet.doc
   check(doc.rows.length>3,'OCR')
+  check(detectorShapes.length>=3 && detectorShapes[0][0]>640 &&
+    detectorShapes[0][1]<detectorShapes[1][1] && detectorShapes[1][0]===640,'overview then detail strips')
+  const {inherit}=load(root+'rescan')
+  const stale={w:600,h:900,rows:[{type:'题干',keep:true,y:230,items:[{x:250,y:230,w:280,h:22,text:'过时的分区'}]}]}
+  const recovered={w:600,h:900,rows:[{type:'表格',keep:true,y:230,grids:[{xs:[110,250,390],ys:[230,260,290]}],
+    items:[{x:185,y:245,w:134,h:24,text:'数量'}]}]}
+  inherit(stale,recovered)
+  check(recovered.rows.length===1 && recovered.rows[0].grids,'discard stale OCR over recovered grid')
   console.log(JSON.stringify(doc.rows.map(r=>r.items.map(i=>i.text))))
+  const grid={type:'表格',keep:true,left:100,width:300,y:1150,depth:2,
+    grids:[{xs:[100,250,400],ys:[1150,1190,1230],top:1150,offset:0,count:4,cuts:[[false,true]]}],
+    items:['长度','第一周','（36）米',''].map((text,i)=>({text,x:175+i%2*150,y:1170+40*Math.floor(i/2),w:146,h:36}))}
+  page.change(()=>doc.rows.push(grid))
+  const gridIndex=doc.rows.length-1
+  page.select(gridIndex)
+  check(page.targets.filter(t=>t.i===gridIndex && t.cell!=null).length===4,'empty and filled cell targets')
+  page.editCell(event({i:2}))
+  check(!page.data.cellEdit.sides[0].visible,'merged edge hidden')
+  page.cellClear(event({blank:1}));page.cellBorder(event({i:0}));page.applyCell()
+  check(doc.rows.at(-1).items[2].text==='（　　）米' &&
+    page.targets.find(t=>t.cell===0).sides[2].visible,'edit shared edge and blank')
+  page.openCell(0);page.cellClear(event());page.applyCell()
+  page.openCell(0);page.cellClear(event());page.applyCell()
+  check(doc.rows.at(-1).items[0].text==='长度','restore cell')
+  page.undo();page.undo();page.undo();page.undo()
+  check(!doc.rows.some(r=>r.grids),'undo grid')
   const count=lib.questions(doc).length
   const second=doc.rows.findIndex(r=>r.items[0].text.includes('36'))
   const first=doc.rows.findIndex(r=>r.items[0].text.includes('12'))
@@ -152,15 +179,21 @@ try {
   page.open(event({i:0}));await job
   check(page.sheet.doc.rows[second].indent===1,'history')
   const originalId=page.sheet.id,shelf=load(root+'shelf')
-  page.rescan(event());await job
-  check(page.sheet.id!==originalId && shelf.read(originalId).rows[second].indent===1,'rescan preserves history')
+  page.rescan(event())
+  check(page.data.keepScan && page.data.scanDialog,'keep corrections by default')
+  page.confirmScan();await job
+  check(page.sheet.id===originalId && shelf.list().length===1 && page.data.canRollback,'update one record')
+  check(page.sheet.doc.rows[second].indent===1 && page.sheet.doc.rows[second].items[0].text.includes('苹果'),'inherit text and indent')
+  page.select(second);page.style(event({key:'indent'},4))
+  page.rollback();await job
+  check(!page.data.canRollback && shelf.read(originalId).rows[second].indent===1,'rollback restores previous layout')
   page.home()
   const oldIndex=page.data.history.findIndex(r=>r.id===originalId)
   const scan=page.scan
   let args
   page.scan=(...input)=>{args=input}
-  page.rescan(event({i:oldIndex}));await job
-  check(args[0]===page.data.history[oldIndex].path,'rescan selected historical photo')
+  page.rescan(event({i:oldIndex}));page.keepScan(event({},false));page.confirmScan();await job
+  check(args[0]===page.data.history[oldIndex].path && args[4]===false,'rescan selected historical photo')
   page.scan=scan
   const other=shelf.add(image,shelf.read(originalId),0)
   page.edit(other,await bridge.loadImage(image))
@@ -200,6 +233,7 @@ try {
  for(const [name,key] of [['book.pdf','pdf'],['book.docx','word']]){
   const data=Buffer.from(result[key],'base64')
   assert.ok(data.length>1500)
+  if(key==='pdf')assert.ok(data.length>1000000,'CJK fonts must be fully embedded like the web PDF')
   assert.equal(data.subarray(0,2).toString(),key==='pdf'?'%P':'PK')
   fs.writeFileSync(path.join(out,name),data)
  }

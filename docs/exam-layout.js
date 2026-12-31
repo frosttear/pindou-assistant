@@ -166,6 +166,27 @@ function headerText(item,row) {
     (_,label,colon)=>label+colon+(style==='brackets'?'（　　　）':' __________'))
 }
 
+// Only interpret a quoted mark as a tick in a marking instruction. Keep
+// radicals in mathematical expressions and quoted symbols in explanations.
+function instructionTicks(rows) {
+  for(const [index,row] of rows.entries()) {
+    if(!row.keep || !['题干','大题'].includes(row.type)) continue
+    const following=rows.slice(index+1,index+3)
+    const boxes=following.length===2 && following.every(r=>r.choiceBoxes)
+    const text=row.items.map(i=>i.text).join('')
+    if(/根号|平方根|根式/.test(text) || !/画|打|勾|用|标|划|选择/.test(text) && !boxes) continue
+    for(const [i,item] of row.items.entries()) {
+      const prev=row.items[i-1]
+      if(prev && /[“"]$/.test(prev.text) && /^["“]?[✓✔√][”"]/.test(item.text)) {
+        item.text=item.text.replace(/^["“]?[✓✔√]/,'✓')
+      }
+      item.text=item.text.replace(/([“"‘「])\s*[√✔]\s*([”"’」])/g,'$1✓$2')
+      if(boxes) item.text=item.text.replace(/((?:画|打|划|标上)\s*)[“"]\s*[”"](?=[。．.!！]?\s*$)/,'$1“✓”')
+    }
+    row.text=row.items.map(i=>i.text).join('')
+  }
+}
+
 // Group by physical row before deciding which small fragments are answers.
 // Coordinates are always relative to the current scan, never to a template.
 function examLayout({lines,w,h,ctx,grids=[]},canvas) {
@@ -442,6 +463,7 @@ function examLayout({lines,w,h,ctx,grids=[]},canvas) {
     }
     previous=row
   }
+  instructionTicks(rows)
   // Equalize title and header width independently of camera perspective.
   for(const row of rows) if(row.type==='标题' && row.items.length===1) {
     row.items[0].x=w/2

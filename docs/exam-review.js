@@ -206,7 +206,7 @@ function drawRegions(pen,c) {
     pen.strokeRect(item.x-item.w/2,item.y-item.h/2,item.w,item.h)
   }
 }
-const operators='+-−×÷=≠<>≤≥±%√/＋－＊＝*'
+const operators='+-−×÷=≠<>≤≥±%✓√/＋－＊＝*'
 const tokenViews=new Map()
 function chooseOperator(input,index) {
   const text=input.value
@@ -223,7 +223,7 @@ function chooseOperator(input,index) {
   $('symbolContext').replaceChildren(text.slice(Math.max(0,index-14),index),selected,text.slice(index+1,index+15))
   const choices=$('operatorChoices')
   choices.replaceChildren()
-  const signs=math?['÷','×','−','+','=','≠','<','>','≤','≥','±','√']:[]
+  const signs=math?['÷','×','−','+','=','≠','<','>','≤','≥','±','✓','√']:[]
   for(const sign of new Set([...signs,...widthPair])) {
     const button=document.createElement('button')
     button.textContent=sign

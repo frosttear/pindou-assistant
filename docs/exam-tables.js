@@ -49,6 +49,36 @@ function ruledGrids(ctx,w,h) {
   return recoverGrids(grids,pixels,w,h,239)
 }
 
+// Preserve hairlines that the platform's drawImage filter can average away.
+// Pool the darkest neutral ink in each source footprint, then require a
+// closed, intersecting grid. Read strips to bound memory on large photos.
+function sourceGrids(canvas,w,h) {
+  const ctx=canvas.getContext('2d'),sw=canvas.width,sh=canvas.height
+  const width=Math.min(sw,w),height=Math.min(sh,h)
+  const dark=new Uint8Array(width*height).fill(255)
+  const column=Int32Array.from({length:sw},(_,x)=>Math.floor(x*width/sw))
+  for(let top=0;top<sh;top+=128) {
+    const n=Math.min(128,sh-top),data=ctx.getImageData(0,top,sw,n).data
+    for(let y=0;y<n;y++) {
+      const offset=Math.floor((y+top)*height/sh)*width
+      for(let x=0,k=y*sw*4;x<sw;x++,k+=4) {
+        const p=offset+column[x],v=Math.max(data[k],data[k+1],data[k+2])
+        if(v<dark[p]) dark[p]=v
+      }
+    }
+  }
+  const mask=new Uint8Array(width*height*4).fill(255)
+  for(let y=4;y<height-4;y++) for(let x=4;x<width-4;x++) {
+    const p=y*width+x
+    const paper=Math.max(Math.min(dark[p-4],dark[p+4]),Math.min(dark[p-4*width],dark[p+4*width]))
+    if(paper-dark[p]>=18) mask[p*4]=0
+  }
+  return recoverGrids([],mask,width,height).map(g=>({...g,
+    xs:g.xs.map(x=>Math.round(x*w/width)),ys:g.ys.map(y=>Math.round(y*h/height)),
+    slope:g.slope*height*w/(width*h)
+  }))
+}
+
 // A photo can have sloping rules and dividers that stop at a merged cell.
 // Sweep parallel lines through sparse ink samples. Rank by length and
 // continuity, and keep one centreline for each thick or doubled stroke.

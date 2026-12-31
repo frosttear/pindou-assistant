@@ -2,6 +2,7 @@ const bridge=require('../../bridge')
 const lib=require('../../generated/core')
 const {nativeExam,practiceBook}=lib
 const shelf=require('../../shelf')
+const {inherit}=require('../../rescan')
 const {message}=require('../../files')
 const {providers,suggest}=require('../../review')
 const bookSettings={space:52,margin:36,direction:'portrait',title:'错题集',showSource:false}
@@ -62,7 +63,7 @@ Page({
       await this.scan(path,undefined,digest)
     })
   },
-  async scan(path,turn,digest) {
+  async scan(path,turn,digest,current,keep=true) {
     const signal=this.signal={aborted:false}
     this.setData({scanning:true,tip:'读取照片'})
     let input=await bridge.loadImage(path,turn)
@@ -85,16 +86,43 @@ Page({
     if(!doc.rows.length)throw Error('未找到题干，请把整张卷子拍清楚后重试。')
     if(!scan.words)lib.detectPictures(doc,input)
     else lib.examFormat.measure(doc,scan.ctx.getImageData(0,0,doc.w,doc.h).data)
-    const sheet=shelf.add(path,doc,turn,digest)
-    this.edit(sheet,input)
+    lib.examRescan.track(doc)
+    if(!current)return this.edit(shelf.add(path,doc,turn,digest),input)
+    if(!doc.rows.some(row=>row.keep))throw Error('没有识别到可用内容，已保留原卷。')
+    const previous={...current.doc}
+    delete previous.previousVersion
+    const summary=keep?inherit(previous,doc):'已全新识别。'
+    doc.previousVersion=previous
+    const saved=shelf.save({...current,doc})
+    this.edit({...saved,doc},input)
+    this.setData({scanSummary:summary})
   },
   rescan(e) {
     const home=this.data.screen==='home'
     const sheet=home?this.data.history[index(e)]:this.sheet
     if(!sheet || (!home && this.data.inBook))return
+    if(!home && !this.save())return
+    this.pendingSheet=sheet
+    this.setData({scanDialog:true,keepScan:true})
+  },
+  keepScan(e){this.setData({keepScan:e.detail.value})},
+  cancelScan(){this.pendingSheet=null;this.setData({scanDialog:false})},
+  confirmScan(){
+    const sheet=this.pendingSheet
+    if(!sheet)return
+    this.cancelScan()
     this.task('重新识别',async()=>{
-      if((home || this.save()) && await ask('用原图重新识别并另存一份。原卷和手工校对保留在最近试卷中。',sheet.title))
-        await this.scan(sheet.path,sheet.turn,sheet.digest)
+      const current=sheet.doc?sheet:{...sheet,doc:shelf.read(sheet.id)}
+      await this.scan(current.path,current.turn,current.digest,current,this.data.keepScan)
+    })
+  },
+  rollback(){
+    if(this.data.inBook || !this.sheet?.doc.previousVersion)return
+    this.task('回退识别',async()=>{
+      if(!await ask('恢复上一次识别前的文字和排版？本次识别后的修改会丢失。'))return
+      const doc=this.sheet.doc.previousVersion
+      const saved=shelf.save({...this.sheet,doc})
+      this.edit({...saved,doc},this.image)
     })
   },
   rotate() {
@@ -125,7 +153,7 @@ Page({
     lib.setSource(input)
     this.undoStack=[]
     this.setData({screen:'edit',framing:false,corner:null,inBook:bookIndex>=0,mode:'print',panel:'text',ai:false,exported:'',
-      rows:sheet.doc.rows.map(itemInfo),selected:0,canUndo:false,title:sheet.title})
+      canRollback:!!sheet.doc.previousVersion,scanSummary:'',rows:sheet.doc.rows.map(itemInfo),selected:0,canUndo:false,title:sheet.title})
     this.select(0)
     this.render()
     wx.pageScrollTo({scrollTop:0,duration:0})
@@ -201,6 +229,14 @@ Page({
       for(const b of [...page.blocks,...page.pictures]) {
         const row=page.groups.find(r=>r.id===b.id)
         if(!row)continue
+        if(b.cell){
+          const cell=doc.rows[row.source].items.indexOf(b.item)
+          if(cell>=0){
+            const {x,width,size,sides}=b.cell
+            this.targets.push({i:row.source,cell,sides,x,y:b.y-size/2,w:width,h:size})
+            continue
+          }
+        }
         const height=b.h||b.size*1.4
         this.targets.push({i:row.source,x:b.x,y:b.h?b.y:b.y-height/2,w:b.w||b.available,h:height})
       }
@@ -241,8 +277,52 @@ Page({
       this.secret=''
       this.select(hit.i)
       this.setData({panel:'text',ai:false})
-      if(this.data.mode==='regions')this.toggle()
+      if(hit.cell!=null)this.openCell(hit.cell)
+      else if(this.data.mode==='regions')this.toggle()
     }).exec()
+  },
+  editCell(e){
+    if(this.data.mode!=='print'){this.setData({mode:'print',framing:false,corner:null});this.render()}
+    this.openCell(index(e))
+  },
+  openCell(i){
+    const row=this.data.selected
+    const target=this.targets.find(t=>t.i===row && t.cell===i)
+    const item=this.sheet.doc.rows[row].items[i]
+    const sides=(target?.sides||[]).map(({key,visible},j)=>({key,visible,label:['上','右','下','左'][j]}))
+    this.setData({cellEdit:{i,sides,label:item.label||'单元格',text:item.text,backup:item.cellBackup||item.text,
+      filled:filledBlank.test(item.text)}})
+  },
+  cellValue(e){
+    const text=e.detail.value
+    this.setData({cellEdit:{...this.data.cellEdit,text,filled:filledBlank.test(text)}})
+  },
+  cellClear(e){
+    const {text,backup}=this.data.cellEdit
+    const value=e.currentTarget.dataset.blank?text.replace(new RegExp(filledBlank,'g'),'$1　　$2'):text?'':backup
+    this.cellValue({detail:{value}})
+  },
+  cellBorder(e){
+    const cell=this.data.cellEdit
+    const sides=cell.sides.map((s,i)=>i===index(e)?{...s,visible:!s.visible,changed:!s.changed}:s)
+    this.setData({cellEdit:{...cell,sides}})
+  },
+  closeCell(){this.setData({cellEdit:null})},
+  applyCell(){
+    const {i,text,sides}=this.data.cellEdit
+    this.closeCell()
+    this.change(row=>{
+      const item=row.items[i]
+      if(item.text!==text){
+        if(!text)item.cellBackup=item.text
+        item.text=text;item.manual=true;item.asText=true;delete item.aiBefore
+      }
+      for(const side of sides)if(side.changed){
+        row.borders={...row.borders,[side.key]:side.visible}
+        for(const g of this.sheet.doc.layout?.groups||[])
+          if(g.source===this.data.selected)g.borders=row.borders
+      }
+    })
   },
   change(fn) {
     const doc=this.sheet.doc,i=this.data.selected

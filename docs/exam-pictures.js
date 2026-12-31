@@ -142,8 +142,8 @@ function detectPictures(doc,input=source) {
       if(/^[^\p{L}\p{N}]{0,3}$/u.test(v.text)) return true
       // A tiny part of an icon can decode as letters in another renderer.
       // Only bridge hidden, uncertain fragments close to a stop.
-      return row.type==='答题区' && !row.keep && !v.manual && v.conf<.8 &&
-        v.h<size*.6 && v.w<size*2 && bottom.items.some(stop=>Math.abs(v.x-stop.x)<size*2)
+      return row.type==='答题区' && !row.keep && !v.manual &&
+        (v.detailOnly && v.h<size*.85 || v.conf<.8 && v.h<size*.6) && v.w<size*2 && bottom.items.some(stop=>Math.abs(v.x-stop.x)<size*2)
     }
     let j=i-1
     while(j>0 && i-j<=2 && !rows[j].clip && !rows[j].grids &&

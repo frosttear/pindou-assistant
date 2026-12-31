@@ -34,10 +34,10 @@ def generate(root):
 const {document,loadImage,inference,font:loadFont,pngBytes,Blob,TextEncoder,structuredClone}=require('../bridge')
 const {dict:chars}=require('../fixtures')
 let source,raw,paper,columns,tile
-const operators='+-−×÷=≠<>≤≥±%√/＋－＊＝*'
+const operators='+-−×÷=≠<>≤≥±%✓√/＋－＊＝*'
 const activeModelEdits=()=>[]
 """,
-        read('fields'), *common,
+        read('fields'), *common, read('rescan'),
         part('', 'function measurePaper','const shapeHint'),
         part('', 'function sideways','let checkDirection'),
         part('columns',end='const pageEditor='),
@@ -78,7 +78,7 @@ const activeModelEdits=()=>[]
           }
           const photo=null
         """,
-        part('pdf','    const file=await PDFLib','  return {recognize,preview').replace('subset:false','subset:true').replace(
+        part('pdf','    const file=await PDFLib','  return {recognize,preview').replace(
             '    const page=file.addPage', "    const PDFLib=require('./pdf-lib.min.js')\n    const page=file.addPage"),
         'return {recognize,typeset,paintSheet,sharePage,pdf,numberPlan,displayed}})()',
         read('docx'),
@@ -93,7 +93,7 @@ const activeModelEdits=()=>[]
         part('practice-book','  async function crops'),
         part('corrections','const reviewInstruction','function collectEntries'),
         part('corrections','function reviewPayload','function validEdit'),
-        """module.exports={nativeExam,examDocx,questions,practiceBook,setSource,sideways,detectPictures,pictureBox,pictureRow,pageGroup,
+        """module.exports={nativeExam,examRescan,examDocx,questions,practiceBook,setSource,sideways,detectPictures,pictureBox,pictureRow,pageGroup,
           examFormat,examTypography,reviewInstruction,reviewPayload,parseReview,equalLengthCorrection}"""
     ]
     js = '\n'.join(code)
