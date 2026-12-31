@@ -1,6 +1,7 @@
 // Re-run the geometry stages on one historical canvas, without invoking OCR,
 // changing the document or collecting the photo, its name or recognized text.
-const baseline=require('./generated/grid-baseline')
+const baseline=require('./grid-v67')
+const normalize=require('./generated/normalize')
 const {nativeExam}=require('./generated/core')
 const {prepare,ruledGrids,sourceGrids,mergeGrids,gridStrokes}=nativeExam
 
@@ -42,7 +43,7 @@ function software(canvas,w,h) {
         (src[a+step]*(1-fx)+src[b+step]*fx)*fy
     }
   }
-  baseline.normalize(frame,w,h)
+  normalize(frame,w,h)
   return sizes(baseline({getImageData:()=>frame},w,h).grids)
 }
 
@@ -75,4 +76,4 @@ function report(canvas,doc,stages) {
     stages?'本次读表/分区/继承后 '+stages.join('/'):''
   ].filter(Boolean).join('\n')
 }
-module.exports={report,baseline:!!baseline}
+module.exports={report}

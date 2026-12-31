@@ -109,7 +109,7 @@ try {
   await page.scan(image)
   const doc=page.sheet.doc
   check(doc.rows.length>3,'OCR')
-  if(page.data.compareTables) {
+  {
     const before=JSON.stringify(doc)
     let summary
     wx.setClipboardData=({data,success})=>{summary=data;success({})}

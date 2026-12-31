@@ -5,10 +5,9 @@ import hashlib
 import json
 from pathlib import Path
 import shutil
-import subprocess
 
 
-def generate(root, compare_v67=False):
+def generate(root):
     docs = root / 'docs'
     target = root / 'wechat-probe/miniprogram/generated'
     target.mkdir(exist_ok=True)
@@ -29,36 +28,11 @@ def generate(root, compare_v67=False):
                  'LICENSE-pdf-lib.txt', 'LICENSE-fontkit.txt', 'LICENSE-pinyin.txt']:
         shutil.copyfile(docs / 'native' / name, target / name)
 
-    # Only the diagnostic archive needs history. Normal builds work from a
-    # shallow clone and always clear the diagnostic module on rebuild.
-    baseline = 'module.exports=null'
-    if compare_v67:
-        rev = 'a9b32e76556eb6d08096e4d48eaeafa10891c6de'
-        old = subprocess.check_output(['git', 'show', rev + ':docs/exam-tables.js'], cwd=root).decode()
-        baseline = old[:old.index('function cellInk')]
-        # Count candidates at each rejection gate, without recording coordinates.
-        for marker, counter in [
-            ('const frames=[]', 'trace.rules=rules.length'),
-            ('const overlap=', 'trace.frames=frames.length'),
-            ('const start=Math.max(0,l-8)', 'trace.sides++'),
-            ('const ys=[t],cuts=[]', 'trace.columns++'),
-            ('ys.push(b)', 'trace.cuts++'),
-        ]:
-            assert baseline.count(marker) == 1
-            baseline = baseline.replace(marker, counter + '\n    ' + marker)
-        baseline += '''
-let trace
-module.exports=(ctx,w,h)=>{
-  trace={rules:0,frames:0,sides:0,columns:0,cuts:0}
-  return {grids:ruledGrids(ctx,w,h),trace}
-}
-'''
-        # The control bypasses native drawImage resizing and putImageData,
-        # keeping the exact contrast normalization from the shared pipeline.
-        baseline += 'module.exports.normalize=function(frame,w,h){const d=frame.data\n'
-        baseline += part('pdf', '    const bg=new Uint8Array(w*h)', '    ctx.putImageData(frame,0,0)')
-        baseline += '}\n'
-    (target / 'grid-baseline.js').write_text(baseline)
+    # Match the shared contrast normalization when testing JS resampling.
+    normalize = 'module.exports=function(frame,w,h){const d=frame.data\n'
+    normalize += part('pdf', '    const bg=new Uint8Array(w*h)', '    ctx.putImageData(frame,0,0)')
+    (target / 'normalize.js').write_text(normalize + '}\n')
+    (target / 'grid-baseline.js').unlink(missing_ok=True)
 
     common = [read(name) for name in 'tables format structure blanks language typography emphasis layout words numbers'.split()]
     code = [

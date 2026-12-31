@@ -10,7 +10,7 @@ from wechat_core import generate
 
 root = Path(__file__).resolve().parents[1]
 project = root / 'wechat-probe'
-generate(root, compare_v67='--compare-v67' in sys.argv)
+generate(root)
 out = Path(sys.argv[1])
 out.mkdir(exist_ok=True, parents=True)
 source = project / 'miniprogram'

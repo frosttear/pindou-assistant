@@ -22,7 +22,7 @@ function itemInfo(row,i) {
 }
 Page({
   data:{
-    compareTables:gridCheck.baseline,screen:'home',tip:'',busy:false,ratio:1.414,history:[],book:[],mode:'print',panel:'text',rows:[],selected:0,
+    screen:'home',tip:'',busy:false,ratio:1.414,history:[],book:[],mode:'print',panel:'text',rows:[],selected:0,
     providers:providers.map(p=>p[0]),provider:0,model:'',ai:false,
     aligns:['自动','左对齐','居中','右对齐'],faces:['自动','黑体','宋体','楷体'],
     tabs:[{id:'text',name:'文字校对'},{id:'style',name:'调整排版'},{id:'choose',name:'选入错题集'}],
@@ -96,7 +96,7 @@ Page({
     else lib.examFormat.measure(doc,scan.ctx.getImageData(0,0,doc.w,doc.h).data)
     lib.examRescan.track(doc)
     const count=rows=>(rows||[]).reduce((total,r)=>total+(r.grids?.length||0),0)
-    const stages=gridCheck.baseline?[count(scan.grids),count(doc.rows)]:null
+    const stages=[count(scan.grids),count(doc.rows)]
     if(!current)return this.edit(shelf.add(path,doc,turn,digest),input,-1,stages)
     if(!doc.rows.some(row=>row.keep))throw Error('没有识别到可用内容，已保留原卷。')
     const previous={...current.doc}
