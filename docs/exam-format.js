@@ -114,5 +114,102 @@ const examFormat=(()=>{
       if(guide.autoAlign!=='left' || heading || body.length>=3) Object.assign(row,guide)
     }
   }
-  return {measure,apply}
+  // Group body lines only. A new marker, column layout, caption or
+  // deliberate paragraph break ends the vote, even on the same baseline.
+  function unify(rows,doc) {
+    if(doc.layout?.style==='uniform') return
+    let group=[]
+    function finish() {
+      const sample=group.filter(r=>r.autoSize && r.ink)
+      if(group.length<2 || !sample.length) return
+      const sizes=sample.map(r=>r.autoSize).sort((a,b)=>a-b)
+      // A handwritten stroke crossing the top of a line inflates its
+      // bounding box. Prefer the lower median of the printed line sizes.
+      const size=sizes[Math.floor((sizes.length-1)/2)]
+      const votes=new Map()
+      for(const r of sample) {
+        const face=r.ink.face||r.autoFace
+        const score=r.ink.face?2:1
+        votes.set(face,(votes.get(face)||0)+score)
+      }
+      const face=[...votes].sort((a,b)=>b[1]-a[1])[0][0]
+      const bold=sample.filter(r=>r.autoBold).length>sample.length/2
+      for(const row of group) {
+        row.autoSize=size
+        row.autoFace=face
+        row.autoBold=bold
+      }
+    }
+    for(const r of rows) {
+      const prev=group.at(-1)
+      const body=r.type==='题干' && !r.grid && !r.pair && !r.columns && !r.clip &&
+        !r.numbering?.letter && !r.letterList && !r.items.some(i=>i.phonetic)
+      const start=r.numbering?.prefixes.some(p=>p.text) || r.paragraph==='plain'
+      if(!body || start || prev && (r.y<=prev.y || prev.space>0 ||
+        r.y-prev.y>Math.max(prev.items[0].h,r.items[0].h)*2.25)) {
+        finish()
+        group=[]
+      }
+      if(body) group.push(r)
+    }
+    finish()
+  }
+
+  // Save only exceptional spacing between digits, not the OCR coordinate
+  // array. Never infer a gap in a decimal, date or time from punctuation.
+  function digitGaps(item) {
+    const {text,positions:p}=item
+    if(p?.length!==text.length || !/[0-9０-９]/.test(text)) return
+    const han=[],digits=[]
+    for(let i=1;i<p.length;i++) {
+      const pair=text.slice(i-1,i+1)
+      if(/[一-龥]{2}/.test(pair)) han.push(p[i]-p[i-1])
+      if(/[0-9０-９]{2}/.test(pair)) digits.push(p[i]-p[i-1])
+    }
+    const em=han.length>=3?median(han):item.h*.84
+    if(!(em>0)) return
+    const pitch=digits.length>=3?Math.max(em*.4,Math.min(em*.75,median(digits))):em*.55
+    const gaps={}
+    for(const m of text.matchAll(/([0-9０-９])( *)(?=[0-9０-９])/g)) {
+      const i=m.index+m[0].length,d=p[i]-p[m.index]
+      if(!m[2] && d>Math.max(em*1.16,pitch*2.1)) gaps[i]=Math.min(8,Math.round((d-pitch)/(em*.32)))
+      else if(m[2]===' ' && d>0 && d<pitch*1.22) gaps[i]=0
+    }
+    if(Object.keys(gaps).length) item.digitGaps={text,gaps}
+  }
+
+  // Map each original character to its displayed offset, so changing
+  // spacing never changes the indices used by the editor or proofreading.
+  function numbers(text,item,offset,mode) {
+    if(mode==='source' || !/[0-9０-９]/.test(text)) return
+    const digit=c=>/[0-9０-９]/.test(c)
+    const han=c=>/[一-龥]/.test(c)
+    const gaps=item.digitGaps?.text===item.text?item.digitGaps.gaps:{}
+    const math=new Set(),units=new Set()
+    for(const m of text.matchAll(/[0-9０-９](?= *(?:mm|cm|dm|km|m|kg|mg|g|ml|mL|L|km\/h|m\/s)(?![a-zA-Z]))/g)) {
+      units.add(m.index+1)
+    }
+    for(const m of text.matchAll(/[0-9０-９)）]\s*([+＋×÷−＝=]|[-－](?!\d{1,2}[-－]\d))(?=\s*[0-9０-９（(])/g)) {
+      if(/[-－]/.test(m[1]) && !/[+×÷=＝]/.test(text) && /\d{2,4}[-－]\d{1,2}[-－]\d{1,2}/.test(text)) continue
+      math.add(m.index+m[0].length-1)
+    }
+    let out=''
+    const starts=[]
+    for(let i=0;i<text.length;i++) {
+      const c=text[i],prev=text[i-1]
+      const single=prev===' ' && mode==='wide'
+      const j=i-(single?2:1),left=text[j]
+      if(j>=0 && !/\s/.test(c+left)) {
+        if(gaps[offset+i]>0) out+=' '.repeat(gaps[offset+i])
+        else if(math.has(i) || math.has(j) || units.has(j+1) ||
+          han(left) && digit(c) || digit(left) && han(c)) out+=mode==='wide' && !single?'  ':' '
+      }
+      starts.push(out.length)
+      if(c===' ' && gaps[offset+i+1]===0) continue
+      out+=c
+    }
+    starts.push(out.length)
+    if(out!==text) return {out,starts}
+  }
+  return {measure,apply,unify,digitGaps,numbers}
 })()

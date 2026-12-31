@@ -84,6 +84,7 @@ const {chromium,webkit}=require('playwright')
       return [pdf.getPageCount(),Math.round(pdf.getPage(0).getWidth())]
     })
     assert.deepEqual(wide,[1,1191])
+    await p.click('#showPrint')
     await p.click('#showLayout')
     await p.getByLabel('字体',{exact:false}).first().selectOption('serif')
     await p.getByLabel('左缩进').selectOption('2')

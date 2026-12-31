@@ -432,6 +432,12 @@ const nativeExam=(()=>{
       return metrics.measureText(printText(text)).width
     })
     numberPlan(groups,h)
+    examFormat.unify(groups,doc)
+    function spacingFor(row,text,item,offset=0) {
+      if(!doc.formatMeasured && !layout?.numberSpacing && !item.digitGaps) return
+      if(!['题干','算式','并列题','选项','补充'].includes(row.type) || row.grid || item.phonetic) return
+      return examFormat.numbers(text,item,offset,layout?.numberSpacing)
+    }
     // Pair only neighbouring groups. Moving or hiding either part leaves
     // the remaining text or diagram independently printable.
     const active=[]
@@ -639,8 +645,8 @@ const nativeExam=(()=>{
         const measured=distance*(row.sourceScale||0)
         return Math.max(0,Math.max(size*2.2,Math.min(size*7,measured+size*.5))*unit-padding)
       })
-      const lengths=parts.map(({item,text},j)=>{
-        const length=examLanguage.useClip(item)?size*unit*1.45*item.w/item.h:metrics.measureText(printText(text)).width
+      const lengths=parts.map(({item,text,offset},j)=>{
+        const length=examLanguage.useClip(item)?size*unit*1.45*item.w/item.h:metrics.measureText(printText(spacingFor(row,text,item,offset)?.out??text)).width
         return length+gaps[j]
       })
       const totalWidth=lengths.reduce((a,b)=>a+b,0)
@@ -696,6 +702,19 @@ const nativeExam=(()=>{
       y+=height/2
       // Both lanes use the same column centre. Manual indents and offsets
       // remain independent and are applied after the automatic fit.
+      // All geometry for a picture moves together. Beside a caption,
+      // reserve a text lane and let it reflow as the picture moves.
+      function pictureLeft(origin,span,onLeft) {
+        let min=4-origin,max=pw-4-span-origin
+        if(row.caption) {
+          const limit=Math.max(0,width*.48-span-18)
+          if(onLeft) max=margin+limit-origin
+          else min=margin+width-span-limit-origin
+        }
+        const value=Math.max(min,Math.min(max,row.pictureMove||0))
+        row.imageRange={min,max,value}
+        return origin+value
+      }
       function cellAt(index,span) {
         const slot=row.unitSlots?.[index]??row.slots?.[index]??index
         const cell=row.unitCells?.[slot]
@@ -750,17 +769,16 @@ const nativeExam=(()=>{
             const offset=Math.max(0,Math.min(width*.4-span,
               (left?row.pictureX:width-row.pictureX)-span/2))
             x+=left?offset:-offset
-            textWidth-=offset
-            if(left) textX+=offset
           }
-          pictures.push({id:row.id,clip:row.clip,x,y:mid-h/2,w:span,h})
-          textWidth-=span+18
-          if(left) textX+=span+18
+          x=pictureLeft(x,span,left)
+          pictures.push({id:row.id,item:items[0],clip:row.clip,x,y:mid-h/2,w:span,h})
+          if(left) textX=x+span+18
+          textWidth=left?margin+width-textX:x-margin-18
         } else if(row.figure) {
           const {strokes,top,bottom,count,onLeft}=row.figure
           const scale=Math.min(width*.32/row.width,height/(bottom-top))
           const span=row.width*scale
-          const origin=caption?(onLeft?margin:margin+width-span):margin+(width-span)/2
+          const origin=pictureLeft(caption?(onLeft?margin:margin+width-span):margin+(width-span)/2,span,onLeft)
           const X=x=>origin+(x-row.left)*scale
           const Y=v=>mid+(v-(top+bottom)/2)*scale
           for(const [x,v,u,z] of strokes) lines.push([X(x),Y(v),X(u),Y(z)])
@@ -778,8 +796,8 @@ const nativeExam=(()=>{
               Object.assign(blocks.at(-1),{text:char,offset:k})
             })
           })
-          textWidth-=span+18
-          if(onLeft) textX+=span+18
+          if(onLeft) textX=origin+span+18
+          textWidth=onLeft?margin+width-textX:origin-margin-18
         }
         if(caption) {
           current=caption
@@ -877,7 +895,7 @@ const nativeExam=(()=>{
           }
         })
       } else if(kind==='示意图') {
-        const span=width*.66,left=(pw-span)/2
+        const span=width*.66,left=pictureLeft((pw-span)/2,span)
         const labels=prev?.type==='示意图'
         const step=span/Math.max(1,items.length-(labels?1:0))
         if(labels) lines.push([left,y-height/2,left+span,y-height/2])
@@ -891,7 +909,10 @@ const nativeExam=(()=>{
         const em=(row.size||row.autoSize||17)*unit
         const pad=kind==='标题'?Math.min(cell*.35,(row.indent??row.autoIndent??0)*em):0
         const rightPad=kind==='标题'?Math.min(cell*.3,(row.rightIndent??row.autoRight??0)*em):0
-        items.forEach((item,j)=>block(item,margin+j*cell+pad,cell-pad-rightPad,kind==='标题'?17:11,true))
+        items.forEach((item,j)=>{
+          block(item,margin+j*cell+pad,cell-pad-rightPad,kind==='标题'?17:11,true)
+          if(kind==='信息栏') blocks.at(-1).text=headerText(item,row)
+        })
       } else {
         const indent=!row.align && !row.autoAlign && !row.paragraph && prev?.type==='题干' && !starts[i]?16:0
         textLine(row,items,pageMargin,pageWidth,0,indent)
@@ -940,11 +961,20 @@ const nativeExam=(()=>{
       if(decorated.some(other=>other!==b && overlaps(other.x,other.y-other.size*.55,other.available,other.size*1.1)) ||
         pictures.some(pic=>overlaps(pic.x,pic.y,pic.w,pic.h))) delete b.badge
     }
+    const byId=new Map(groups.map(r=>[r.id,r]))
+    for(const b of decorated) {
+      const row=byId.get(b.id)
+      if(row) b.spacing=spacingFor(row,b.text,b.item,b.offset)
+    }
     return {pw,ph,blocks:decorated,lines,pictures,rules,edges,groups,checkSymbols}
+  }
+  function displayed(block,end=block.text.length) {
+    const s=block.spacing
+    return printText(s?s.out.slice(0,s.starts[end]):block.text.slice(0,end))
   }
   function preview(doc,canvas) {
     const {pw,ph,blocks,lines,pictures,rules,edges,groups,checkSymbols}=typeset(doc)
-    canvas.formats=new Map(groups.map(r=>[r.id,{autoSize:r.autoSize,autoIndent:r.regionIndent??(r.numbering && !r.numbering.letter?null:r.autoIndent),autoRight:r.autoRight,numbered:!!r.numbering,autoAlign:r.autoAlign,autoBold:r.autoBold,autoFace:r.autoFace}]))
+    canvas.formats=new Map(groups.map(r=>[r.id,{imageRange:r.imageRange,autoSize:r.autoSize,autoIndent:r.regionIndent??(r.numbering && !r.numbering.letter?null:r.autoIndent),autoRight:r.autoRight,numbered:!!r.numbering,autoAlign:r.autoAlign,autoBold:r.autoBold,autoFace:r.autoFace}]))
     if(!canvas.loadingFace) {
       const pending=pendingFaces(blocks)
       if(pending.length) {
@@ -988,18 +1018,18 @@ const nativeExam=(()=>{
     for(const b of blocks) {
       c.font=b.size+'px '+faceName(b.face)+', sans-serif'
       c.textAlign='left'
-      const width=c.measureText(printText(b.text)).width
+      const width=c.measureText(displayed(b)).width
       const scale=Math.min(1,b.available/(width||1))
       const left=b.x+Math.max(0,b.available-width)*(b.center ? .5 : b.right?1:0)
       canvas.regions.push({id:b.id,line:b.line,answerSide:b.answerSide,item:b.editor||b.item,x:left,y:b.y,width:width*scale,size:b.size,...b.cell,sourceY:b.item.y})
       for(let index=0;index<b.text.length;index++) if(operators.includes(b.text[index]) || /[:：]/.test(b.text[index])) {
         const radius=c.measureText(b.text[index]).width*scale/2
-        canvas.symbols.push({item:b.item,index:index+(b.offset||0),x:left+c.measureText(printText(b.text.slice(0,index))).width*scale+radius,y:b.y,radius:Math.max(4,radius)})
+        canvas.symbols.push({item:b.item,index:index+(b.offset||0),x:left+c.measureText(displayed(b,index)).width*scale+radius,y:b.y,radius:Math.max(4,radius)})
       }
       for(const edit of activeModelEdits(doc,b.item)) {
         const pos=Array.from(b.item.text).slice(0,edit.index).join('').length-(b.offset||0)
         if(pos<0 || !b.text.startsWith(edit.to,pos)) continue
-        const x=left+c.measureText(printText(b.text.slice(0,pos))).width*scale
+        const x=left+c.measureText(displayed(b,pos)).width*scale
         c.fillStyle=b.badge?.dark?'#006452':'#80edd0'
         c.fillRect(x,b.y-b.size*.55,c.measureText(edit.to).width*scale,b.size*1.16)
         c.fillStyle='#111'
@@ -1010,9 +1040,9 @@ const nativeExam=(()=>{
       c.font=font
       if(b.bold) {
         c.lineWidth=b.size*.035
-        c.strokeText(printText(b.text),left,b.y+b.size*.36,b.available)
+        c.strokeText(displayed(b),left,b.y+b.size*.36,b.available)
       }
-      examEmphasis.draw(b,s=>c.measureText(printText(s)).width*scale,(x,y,r)=>{
+      examEmphasis.draw(b,s=>c.measureText(displayed(b,s.length)).width*scale,(x,y,r)=>{
         c.beginPath();c.arc(left+x,y,r,0,Math.PI*2);c.fill()
       })
       if(b.badge?.dark) c.fillStyle='white'
@@ -1023,7 +1053,7 @@ const nativeExam=(()=>{
         c.strokeStyle='#111'
         c.stroke()
       }
-      c.fillText(printText(b.text),left,b.y+b.size*.36,b.available)
+      c.fillText(displayed(b),left,b.y+b.size*.36,b.available)
       c.fillStyle='#111'
     }
   }
@@ -1069,18 +1099,34 @@ const nativeExam=(()=>{
     }
     for(const [x,y,u,v,thickness=.7] of lines) page.drawLine({start:{x,y:ph-y},end:{x:u,y:ph-v},thickness})
     for(const b of blocks) {
-      const text=printText(b.text).replace(/[\r\n\t]/g,' ')
+      const text=displayed(b).replace(/[\r\n\t]/g,' ')
       // Keep Latin unit numbers copyable while using CJK glyphs for brackets.
       const heading=latin && text.match(/^([【［\[（(]?)(Unit\s*\d+)([】］\]）)]?)$/i)
       const candidate=embedded[b.face]
-      const body=candidate && Array.from(text).every(c=>candidate.chars.has(c.codePointAt(0)))?candidate.face:font
-      const runs=heading?[[heading[1],font],[heading[2],latin],[heading[3],font]]:[[text,body]]
-      const width=runs.reduce((sum,[s,f])=>sum+(s?f.widthOfTextAtSize(s,b.size):0),0)
+      // The bundled CJK font substitutes wide, non-copyable digit glyphs
+      // in Latin runs (e.g. 520m). Shape those numbers separately. A
+      // missing glyph also falls back locally, never for the whole line.
+      function textRuns(value) {
+        const runs=[]
+        const mixed=/[a-zA-Z]/.test(value) && /[0-9]/.test(value)
+        let numeric
+        for(const c of value) {
+          const f=candidate?.chars.has(c.codePointAt(0))?candidate.face:font
+          const digit=mixed && /[0-9]/.test(c)
+          if(f===runs.at(-1)?.[1] && digit===numeric) runs.at(-1)[0]+=c
+          else runs.push([c,f])
+          numeric=digit
+        }
+        return runs
+      }
+      const runs=heading?[[heading[1],font],[heading[2],latin],[heading[3],font]]:textRuns(text)
+      const measure=parts=>parts.reduce((sum,[s,f])=>sum+(s?f.widthOfTextAtSize(s,b.size):0),0)
+      const width=measure(runs)
       const x=b.x+Math.max(0,b.available-width)*(b.center ? .5 : b.right?1:0)
       if(b.ring) page.drawCircle({x:x+Math.min(width,b.available)/2,y:ph-b.y,size:b.size*.8,
         borderColor:PDFLib.grayscale(0),borderWidth:.65})
       page.pushOperators(PDFLib.pushGraphicsState(),PDFLib.concatTransformationMatrix(Math.min(1,b.available/(width||1)),0,0,1,x,0))
-      if(!heading) examEmphasis.draw(b,s=>body.widthOfTextAtSize(printText(s),b.size),(x,y,r)=>{
+      if(!heading) examEmphasis.draw(b,s=>measure(textRuns(displayed(b,s.length))),(x,y,r)=>{
         page.drawCircle({x,y:ph-y,size:r})
       })
       if(b.bold) page.pushOperators(PDFLib.setLineWidth(b.size*.035),PDFLib.setTextRenderingMode(2))

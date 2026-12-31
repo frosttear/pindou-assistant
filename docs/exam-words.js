@@ -127,10 +127,17 @@ async function wordLayout(groups,lines,w,h,read,progress) {
   const header=lines.filter(l=>l.y<groups[0].unit.y)
   const title=header.find(l=>/单词|词汇|默写/.test(l.text))
   rows.push({type:'标题',keep:true,y:title.y,items:[title]})
-  const fields=header.filter(l=>/班级|姓名|学号/.test(l.text))
+  const fields=header.filter(l=>examHeaderFields(l.text).length)
   if(fields.length) {
     const y=fields[0].y
-    rows.push({type:'信息栏',keep:true,y,items:fields.map(f=>({...f,text:blankHeaderField(f.text,f.text.match(/班级|姓名|学号/)[0]),alternative:null})).sort((a,b)=>a.x-b.x)})
+    const labels=examHeaderFields(fields.slice().sort((a,b)=>a.x-b.x).map(f=>f.text).join(''))
+    let k=0
+    const items=fields.sort((a,b)=>a.x-b.x).flatMap(f=>{
+      const size=examHeaderFields(f.text).length
+      return Array.from({length:size},(_,j)=>({...f,x:f.x+((j+.5)/size-.5)*f.w,w:f.w/size,
+        text:labels[k++],alternative:null,before:null}))
+    })
+    rows.push({type:'信息栏',keep:true,y,items})
   }
   for(const {unit,prompts,columns} of groups) {
     const text=unit.text

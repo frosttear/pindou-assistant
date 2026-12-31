@@ -139,9 +139,31 @@ function readingWidths(text,positions=[]) {
   })
 }
 
-function blankHeaderField(text,label) {
-  const tail=text.slice(text.indexOf(label)+label.length)
-  return label+(tail.match(/^\s*[:：]/)?.[0]||'')+' __________'
+// Only rebuild recognised labels. A missing closing bracket is common
+// when the handwriting touches the printed arc. Never copy the value.
+function examHeaderFields(text) {
+  const compact=text.replace(/班\s+级|姓\s+名|学\s+号/g,s=>s.replace(/\s/g,''))
+  const fields=[...compact.matchAll(/(班级|姓名|学号)([^]*?)(?=班级|姓名|学号|$)/g)]
+  const brackets=fields.some(m=>/[（(）)]/.test(m[2]))
+  return fields.map(([,label,tail])=>{
+    const colon=tail.match(/^\s*[:：]/)?.[0]||''
+    const paired=/[（(）)]/.test(tail) || brackets && !colon && !/[_＿]{2}/.test(tail)
+    return label+colon+(paired?'（　　　）':' __________')
+  })
+}
+
+function headerText(item,row) {
+  const style=row.headerStyle
+  // Old drafts still have the raw heading even when the field was
+  // converted to underscores. Leave freeform edits alone.
+  const fields=examHeaderFields(row.text||'')
+  let text=item.text
+  if(!style && fields.length && text===fields.map(f=>f.replace(/（　　　）/,' __________')).join('     ')) {
+    text=fields.join('     ')
+  }
+  if(!style) return text
+  return text.replace(/(班级|姓名|学号)([:：]?)(?: *[_＿]{2,}| *[（(]\s*[）)])/g,
+    (_,label,colon)=>label+colon+(style==='brackets'?'（　　　）':' __________'))
 }
 
 // Group by physical row before deciding which small fragments are answers.
@@ -385,7 +407,7 @@ function examLayout({lines,w,h,ctx,grids=[]},canvas) {
       for(const item of examples) clearEquationAnswer(item)
     }
   }
-  const header=rows.find(r=>r.y<h*.32 && /姓名|学号|班级/.test(r.text))
+  const header=rows.find(r=>r.y<h*.32 && examHeaderFields(r.text).length)
   const first=rows.find(r=>r.left<w*.22 && r.width>w*.22 && r.conf>.7 && r.y>(header?.y||0))
   const structured=rows.filter(r=>r.left<w*.22 && r.width>w*.47 && /[\u3400-\u9fff]{3}/.test(r.text)).length>=3
   let previous
@@ -399,7 +421,7 @@ function examLayout({lines,w,h,ctx,grids=[]},canvas) {
       (/^[二(（]\d/.test(text) && /[=分]/.test(text)) || (conf<.91 && width>w*.4 && left>w*.16))
     if(row===header) {
       row.type='信息栏'
-      row.items=[{x:w/2,y,w:w*.62,h:24,text:['班级','姓名','学号'].filter(label=>text.includes(label)).map(s=>blankHeaderField(text,s)).join('     '),conf:1}]
+      row.items=[{x:w/2,y,w:w*.62,h:24,text:examHeaderFields(text).join('     '),conf:1}]
     } else if(!row.type) {
       if(blankFragment(text)) row.type='题干'
       else if(y<(header?.y||first?.y||0) && y>h*.025 && chinese>=2 && conf>.68) row.type='标题'

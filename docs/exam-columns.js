@@ -62,6 +62,7 @@ const pageEditor=(()=>{
     return item===part || item?.phonetic?.options?.includes(part)
   }
   function selectedUnit(region) {
+    if(selection?.picture) return region.id===current
     return owns(selection?.item,region.item) && region.answerSide===selectedSide
   }
   function moving(region) {
@@ -73,9 +74,15 @@ const pageEditor=(()=>{
   }
   function offset() {
     if(!selection) return 0
+    if(selection.picture) return paper.formats.get(current)?.imageRange?.value||0
     return (whole?selection.group.lineMoves?.[selectedLine]:itemOffsets()[selection.key])||0
   }
   function setOffset(value) {
+    if(selection.picture) {
+      if(value) selection.group.pictureMove=value
+      else delete selection.group.pictureMove
+      return
+    }
     const moves=whole?(selection.group.lineMoves??={}):itemOffsets()
     const key=whole?selectedLine:selection.key
     if(value) moves[key]=value
@@ -274,6 +281,7 @@ const pageEditor=(()=>{
     })
   }
   function limits() {
+    if(selection?.picture) return paper.formats.get(current)?.imageRange || {min:0,max:0}
     const regions=geometry().filter(moving),start=offset()
     if(!regions.length) return {min:start,max:start}
     return {min:Math.min(start,Math.ceil(start+4-Math.min(...regions.map(r=>r.x)))),
@@ -323,8 +331,8 @@ const pageEditor=(()=>{
       if(!drag?.started) return
       drag.apply(drag.next)
       if(drag.resize && $('ruleWidth')) $('ruleWidth').value=+drag.next.toFixed(1)
-      updateMoveTools()
       refreshPaper()
+      updateMoveTools()
     })
   })
   function endMove(e) {
@@ -460,6 +468,7 @@ const pageEditor=(()=>{
     const active=rows.find(r=>r.id===current) || rows[0]
     current=active?.id??0
     $('paperMargin').value=margin
+    $('numberSpacing').value=draft.layout.numberSpacing||''
     $('paperDirection').value=direction
     $('paperStyle').value=draft.layout.style==='regions'?'':draft.layout.style||''
     $('regionIndent').checked=usesRegionIndent(draft.layout)
@@ -485,13 +494,15 @@ const pageEditor=(()=>{
     })
     if(!bands.has(selectedLine)) selectedLine=bands.keys().next().value??0
     if(!isAnswerLine(selectedLine)) selectedSide=undefined
-    if(!active.clip && !active.figure && !active.grids && !['表格','示意图'].includes(active.type)) {
+    if(active.clip || active.figure || active.type==='示意图') {
+      selection={group:groups[current],picture:true,item:active.items[0]}
+    } else if(!active.grids && active.type!=='表格') {
       const item=active.items.find(i=>owns(i,selectedItem))||bands.get(selectedLine)
       const ref=active.refs.find(([i,j])=>draft.rows[i].items[j]===item)
       if(ref) selection={group:groups[current],key:ref.join(':'),item}
     }
-    updateMoveTools()
     refreshPaper()
+    updateMoveTools()
     Object.assign(active,$('paperPreview').formats.get(current))
     const index=rows.indexOf(active),group=groups[current],next=rows[index+1]
     function move(n) {
@@ -513,7 +524,9 @@ const pageEditor=(()=>{
       if(!group.manualMarker) select('序号段落',[['','自动'],['main','一级题号'],['sub','二级小题'],['third','三级小题'],['fourth','四级小题'],['letter','字母选项'],['continue','接上段正文'],['plain','普通段落']],
         group.paragraph||'',v=>{group.paragraph=v;if(v) delete group.align})
     }
-    if(['标题','题干','大题','单元','补充'].includes(active.type) && !active.grid) {
+    if(active.type==='信息栏') positions.push(select('信息栏格式',[['','自动'],['brackets','括号'],['lines','下划线']],
+      group.headerStyle||'',v=>group.headerStyle=v))
+    if(['标题','信息栏','题干','大题','单元','补充'].includes(active.type) && !active.grid) {
       select('字体',[['',active.autoFace?'自动 · '+({kai:'楷体',serif:'宋体',sans:'黑体'}[active.autoFace]):'自动'],['sans','黑体'],['serif','宋体'],['kai','楷体']],group.face||'',v=>group.face=v)
       select('字重',[['',active.autoBold?'自动 · 加粗':'自动'],['normal','常规'],['bold','加粗']],group.weight||'',v=>group.weight=v)
     }
@@ -616,11 +629,12 @@ const pageEditor=(()=>{
     tools.prepend(...positions)
     const rule=selectedRule()
     if(rule) ruleControls(rule)
-    if(selection) lineControls(rule)
+    if(selection && !selection.picture) lineControls(rule)
     if(active.grids) borderControls(active,group)
     if(center) reveal()
   }
   $('paperMargin').onchange=e=>edit(()=>draft.layout.margin=Number(e.target.value))
+  $('numberSpacing').onchange=e=>edit(()=>draft.layout.numberSpacing=e.target.value)
   $('paperDirection').onchange=e=>edit(()=>draft.layout.direction=e.target.value)
   function setRegionIndent(enabled) {
     if(draft.layout.style==='regions') draft.layout.style=''
