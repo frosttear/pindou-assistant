@@ -5,7 +5,7 @@
 ## 在手机上测试
 
 1. 在电脑上解压 jzx-probe.zip。用微信开发者工具选择「小程序 → 导入」，选中包含 project.config.json 的文件夹。直接从仓库运行时选 wechat-probe 目录。
-2. 使用有开发权限的普通小程序 AppID，或扫码查看[微信小程序测试号](https://developers.weixin.qq.com/sandbox)。配置中的 touristappid 仅作占位。若导入界面不能修改，先在解压目录的 project.config.json 中替换它。请勿使用小游戏 AppID，无需 AppSecret。
+2. 使用有开发权限的普通小程序 AppID，或扫码查看[微信小程序测试号](https://developers.weixin.qq.com/sandbox)。若工程包已预填自己的小程序 AppID，直接导入即可。touristappid 仅作占位。若导入界面不能修改，先在解压目录的 project.config.json 中替换它。请勿使用小游戏 AppID，无需 AppSecret。
 3. 使用新版微信和较新的稳定基础库。点击开发者工具的「预览」，用有权限的手机微信扫码。模拟器和远程调试表现不代表手机本地推理。
 4. 推荐先把 **jzx-models.zip 原文件** 发到自己的文件传输助手。手机点「导入离线包」，选择该 ZIP，等到显示 4 / 4，再点「测试全部模型」。无需解压模型包，也不要放进项目目录。首次导入应预留足够空间供 ZIP 和解压后文件使用。
 5. 保持前台。点「复制测试报告」记录结果。重新打开小程序再测一次，报告中的 source 应为「缓存」。最好各测一台 iPhone 和 Android。若微信意外退出，重新打开后先复制上次报告，再用「单测」排查。
@@ -22,4 +22,4 @@
 
 在仓库根目录运行 `python3 -m http.server 8655 -d docs --bind 127.0.0.1`，另开终端运行 `node tests/wechat-probe.cjs`，需要 Playwright 与 Chromium。测试调用网页实际推理 Worker，再以网页的输出模拟 wx 接口验证流程。它不会执行微信原生推理。
 
-运行 `python3 tools/package-wechat.py /tmp/jzx-release` 生成两个独立 ZIP。可以通过环境变量 WX_APPID 只对导出的本地项目设置 AppID。升级模型时先核对张量名称与分类头，再为上述 Node 命令和打包命令依次添加 `--update` 刷新基准与离线包摘要。模型及字典的许可随包附带。
+运行 `python3 tools/package-wechat.py /tmp/jzx-release` 生成两个独立 ZIP。可在已忽略的 `wechat-probe/.local` 中写一行 `WX_APPID=你的小程序AppID`，仅在打包时生效。环境变量 WX_APPID 优先。公开分享工程包前请检查其中的 AppID。升级模型时先核对张量名称与分类头，再为上述 Node 命令和打包命令依次添加 `--update` 刷新基准与离线包摘要。模型及字典的许可随包附带。
