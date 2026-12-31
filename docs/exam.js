@@ -163,7 +163,7 @@ function renderClean(clean,zone,shapes,{shape=false,ink=true,pencil=true,pen=tru
         crop.getContext('2d').drawImage(source,x,y,width,height,0,0,crop.width,crop.height)
         const k=3*(Math.floor(box.y*h/zone.h/tile)*columns+Math.floor(box.x*w/zone.w/tile))
         const tint='#'+Array.from(paper.subarray(k,k+3),v=>v.toString(16).padStart(2,'0')).join('')
-        cleanGeometry(crop,box,tint,0)
+        cleanGeometry(crop,box,tint,0,constructionMask(box,zone,source))
         ctx.drawImage(crop,x,y,width,height)
       } else ctx.drawImage(source,x,y,width,height,x,y,width,height)
     }

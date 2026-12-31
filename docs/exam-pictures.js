@@ -118,9 +118,9 @@ function picturePreview(doc,box,max,tone) {
   if(box.printInk) return pictureCanvas(doc,box,max)
   const key=[doc.w,doc.h,box.x,box.y,box.w,box.h,box.original,max,tone?.strength,tone?.color].join(',')
   const saved=picturePreviews.get(box)
-  if(saved?.image===paper && saved?.photo===doc.repairPhoto && saved?.key===key) return saved.canvas
+  if(saved?.image===paper && saved?.photo===doc.repairPhoto && saved?.ai===doc.cleanMask && saved?.key===key) return saved.canvas
   const canvas=pictureCanvas(doc,box,max,tone)
-  picturePreviews.set(box,{image:paper,photo:doc.repairPhoto,key,canvas})
+  picturePreviews.set(box,{image:paper,photo:doc.repairPhoto,ai:doc.cleanMask,key,canvas})
   return canvas
 }
 function pictureCanvas(doc,box,max=2200,tone,sheet) {
@@ -151,7 +151,7 @@ function pictureCanvas(doc,box,max=2200,tone,sheet) {
     // Freeze the toned, repaired crop before automatic cleaning. Replay only
     // brush footprints over the result. Other parts retain their clean rays.
     const restore=edits?.some(s=>s.restore)?ctx.createPattern(c,'no-repeat'):null
-    cleanGeometry(c,box,color,tone?.strength??100)
+    cleanGeometry(c,box,color,tone?.strength??100,constructionMask(box,doc,image))
     if(edits?.length) {
       const u=c.width/w,v=c.height/h
       for(const s of edits) {
@@ -537,8 +537,106 @@ function cleanChoiceNoise(frame,scale) {
   }
 }
 
-function cleanGeometry(canvas,box,color,strength) {
-  const {l,t,panels,strokes,squares}=box.geometry
+// Work in OCR coordinates so the photo preview, thumbnails and exports
+// agree even when their output resolutions and paper tones differ.
+const constructionMasks=new WeakMap()
+function constructionMask(box,doc,image) {
+  const ai=doc.cleanMask
+  const {panels,strokes,squares,shaded,l,t}=box.geometry
+  if(!ai || !strokes.length || shaded || squares.length)return
+  const saved=constructionMasks.get(box)
+  if(saved?.ai===ai && saved.image===image)return saved
+  const w=Math.round(box.w),h=Math.round(box.h)
+  const remove=new Uint8Array(w*h)
+  const ink=examHandwriting.unpack(ai)
+  const x0=box.x-box.w/2,y0=box.y-box.h/2
+  const c=document.createElement('canvas')
+  c.width=w;c.height=h
+  const sx=image.width/doc.w,sy=image.height/doc.h
+  c.getContext('2d').drawImage(image,x0*sx,y0*sy,box.w*sx,box.h*sy,0,0,w,h)
+  const pixels=nativeExam.prepare(c,w,h).getImageData(0,0,w,h).data
+  const vertices=[]
+  for(const p of panels) {
+    // Only confirmed outline panels beside a drawing ray. Leave shaded
+    // figures, uncertain rows, endpoint labels and reference strips alone.
+    if(p.filled!==false)continue
+    const x=Math.max(0,p.l-l),y=Math.max(0,p.t-t)
+    const dx=Math.min(p.r-l,w)-x,dy=Math.min(p.b-t,h)-y
+    const min=Math.max(24,Math.round(Math.min(dx,dy)*.32))
+    const dark=(u,v)=>u>=0 && u<dx && v>=0 && v<dy && pixels[4*((y+v)*w+x+u)]<224
+    // Protect straight printed sides even if the model erased most of one.
+    const sides=gridStrokes(dx,dy,dark,min,1)
+    const vertical=gridStrokes(dy,dx,(v,u)=>dark(u,v),min,1)
+    if(!sides.length || !vertical.length || sides.length+vertical.length<3)continue
+    // Intersect supported segments. A short tangent on a compass arc can
+    // look straight, but it doesn't connect two vertices of the polygon.
+    const edges=[...sides.map(line=>({line,u:1,v:line.slope,offset:line.at(0)})),
+      ...vertical.map(line=>({line,u:line.slope,v:1,offset:-line.at(0),transpose:true}))]
+    for(const edge of edges) {
+      const {line,u,v,offset}=edge
+      edge.joints=[]
+      for(const other of edges) {
+        const det=u*other.v-v*other.u
+        if(Math.abs(det)<.25)continue
+        const a=(offset*other.u-other.offset*u)/det
+        const b=(offset*other.v-other.offset*v)/det
+        const along=edge.transpose?b:a,across=other.transpose?b:a
+        if(along>=line.start-6 && along<=line.end+6 &&
+           across>=other.line.start-6 && across<=other.line.end+6)edge.joints.push({other,along})
+      }
+    }
+    let outline=edges
+    while(outline.length>=3) {
+      const connected=outline.filter(edge=>{
+        const ends=edge.joints.filter(j=>outline.includes(j.other)).map(j=>j.along)
+        edge.start=Math.round(Math.min(...ends))
+        edge.end=Math.round(Math.max(...ends))
+        return edge.end-edge.start>min*.55
+      })
+      if(connected.length===outline.length)break
+      outline=connected
+    }
+    if(outline.length<3)continue
+    for(let j=y;j<y+dy;j++)for(let i=x;i<x+dx;i++) {
+      const a=Math.floor((x0+i+.5)*ai.w/doc.w),b=Math.floor((y0+j+.5)*ai.h/doc.h)
+      const k=b*ai.w+a
+      if(ink[k] || ink[k-1] || ink[k+1] || ink[k-ai.w] || ink[k+ai.w])remove[j*w+i]=1
+    }
+    for(const {line,start,end,transpose} of outline) {
+      for(const u of [start,end])vertices.push(transpose?[x+line.at(u),y+u]:[x+u,y+line.at(u)])
+      for(let u=start-2;u<=end+2;u++) {
+        const mid=Math.round(line.at(u))
+        for(let v=mid-3;v<=mid+3;v++) {
+          const i=x+(transpose?v:u),j=y+(transpose?u:v)
+          if(i>=0 && i<w && j>=0 && j<h)remove[j*w+i]=0
+        }
+      }
+    }
+  }
+  // A letter can touch a side or the student's arc. Preserve compact,
+  // dense strokes near vertices without restoring the full passing arc.
+  const radius=Math.round(doc.w*.024)
+  for(const [x,y] of vertices) {
+    for(let j=Math.max(5,Math.ceil(y-radius));j<=Math.min(h-6,y+radius);j++)
+      for(let i=Math.max(5,Math.ceil(x-radius));i<=Math.min(w-6,x+radius);i++) {
+        const k=j*w+i
+        if(pixels[4*k]>=190)continue
+        let dark=0
+        for(let v=k-5*w;v<=k+5*w;v+=w)for(let u=v-5;u<=v+5;u++)if(pixels[4*u]<148)dark++
+        if(dark>=36)for(let v=k-5*w;v<=k+5*w;v+=w)remove.fill(0,v-5,v+6)
+      }
+  }
+  const mask={ai,image,remove,w,h}
+  constructionMasks.set(box,mask)
+  return mask
+}
+
+function cleanGeometry(canvas,box,color,strength,erase) {
+  const {l,t,panels,squares}=box.geometry
+  const strokes=box.geometry.strokes.filter((g,i,all)=>squares.length || g.endY!=null ||
+    !all.some((q,j)=>j!==i && q.endY==null && Math.abs(q.y-g.y)<(g.end-g.x)*.032 &&
+      Math.min(q.end,g.end)-Math.max(q.x,g.x)>(g.end-g.x)*.85 &&
+      (q.end-q.x>g.end-g.x || q.end-q.x===g.end-g.x && j<i)))
   const ctx=canvas.getContext('2d')
   ctx.save()
   ctx.scale(canvas.width/box.w,canvas.height/box.h)
@@ -552,6 +650,24 @@ function cleanGeometry(canvas,box,color,strength) {
     const end=Math.min(canvas.width,Math.ceil((p.r-l)*canvas.width/box.w))
     const bottom=Math.min(canvas.height,Math.ceil((p.b-t)*canvas.height/box.h))
     for(let y=Math.max(0,Math.floor((p.t-t)*canvas.height/box.h));y<bottom;y++)mask.fill(1,y*canvas.width+x,y*canvas.width+end)
+  }
+  // A retained panel can overlap the working part of a reconstructed
+  // ray. Clear that strip before drawing the replacement exactly once.
+  if(!squares.length)for(const g of strokes) {
+    const start=Math.max(0,Math.floor((g.x-l)*canvas.width/box.w))
+    const end=Math.min(canvas.width,Math.ceil((g.end-l)*canvas.width/box.w))
+    const pad=Math.max(4,(g.end-g.x)*.035)
+    const y0=Math.max(0,Math.floor((g.y-t-pad)*canvas.height/box.h))
+    const y1=Math.min(canvas.height,Math.ceil((g.y-t+pad)*canvas.height/box.h))
+    for(let y=y0;y<y1;y++)mask.fill(0,y*canvas.width+start,y*canvas.width+end)
+  }
+  if(erase) {
+    const sx=erase.w/canvas.width,sy=erase.h/canvas.height
+    for(let j=0;j<canvas.height;j++) {
+      const row=Math.floor((j+.5)*sy)*erase.w
+      for(let i=0;i<canvas.width;i++)
+        if(erase.remove[row+Math.floor((i+.5)*sx)])mask[j*canvas.width+i]=0
+    }
   }
   const rgb=[1,3,5].map(j=>parseInt(color.slice(j,j+2),16))
   for(let i=0;i<mask.length;i++)for(let c=0;c<3;c++){

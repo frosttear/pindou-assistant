@@ -112,6 +112,41 @@ const assert=require('node:assert/strict')
     })
     assert.deepEqual(pairs,[[2,true,true,true,true,1,true],[2,true,true,true,true,1,true],
       [1,true,true,false,false,1,true],[1,true,true,true,true,1,true]])
+    const restored=await page.evaluate(()=>{
+      const w=800,h=450
+      loadSheet(w,h,ctx=>{
+        ctx.lineWidth=2;ctx.strokeStyle='#333'
+        ctx.strokeRect(65,140,108,100)
+        ctx.font='18px serif';ctx.fillStyle='#111';ctx.fillText('C',174,257)
+        ctx.beginPath();ctx.arc(174,192,54,0,Math.PI*2);ctx.stroke()
+        ctx.stroke(new Path2D('M300 195 H730 M460 155 V220'))
+      })
+      const clip=pictureBox({w,h},34,100,750,290)
+      clip.geometry={l:34,t:100,panels:[{l:34,t:100,r:268,b:290,filled:false},
+        {l:285,t:170,r:575,b:208}],strokes:[{x:315,y:190,end:730},{x:320,y:195,end:590}],squares:[]}
+      const doc={w,h,rows:[pictureRow(clip)]}
+      let runs=''
+      // The model flags a compass circle, but also cuts the right side
+      // and the corner label. A partial second ray overlaps the first.
+      for(let y=125;y<265;y++)runs+=String.fromCharCode(y+64,112+64,242+64)
+      const original=picturePreview(doc,clip,900)
+      doc.cleanMask={w,h,runs}
+      const preview=picturePreview(doc,clip,900)
+      const exported=pictureCanvas(structuredClone(doc),structuredClone(clip))
+      const sheet=document.createElement('canvas')
+      sheet.width=w;sheet.height=h
+      renderClean(sheet,cleanRegions(doc),fieldShapes(fieldDark(source)))
+      function ink(canvas,x,y,r=2) {
+        const ctx=canvas.getContext('2d')
+        const a=canvas===sheet?x:x-34,b=canvas===sheet?y:y-100
+        return ctx.getImageData(a-r,b-r,2*r+1,2*r+1).data.some((n,k)=>k%4===0&&n<145)
+      }
+      return [ink(original,228,192),...[sheet,preview,exported].map(c=>[
+        ink(c,228,192),ink(c,173,205),ink(c,180,251,6),ink(c,420,190),ink(c,420,195),ink(c,460,200)]),
+        ink(pictureCanvas(doc,{...clip,original:true}),228,192)]
+    })
+    const expected=[false,true,true,true,false,false]
+    assert.deepEqual(restored,[true,expected,expected,expected,true])
     console.log('Geometry groups, 4 choices, restoration, construction line and shading passed')
   } finally {await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})
