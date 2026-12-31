@@ -172,6 +172,7 @@ function refreshPaper(resize) {
     pen.drawImage(preview || (paperView==='original'?source:scanPhoto(draft)),0,0)
     if(paperView==='regions') drawRegions(pen,c)
   }
+  $('whiteOption').hidden=paperView!=='repair' || !draft.cleanMask
   $('editModes').hidden=paperView!=='print'
   $('applyRegions').hidden=paperView!=='regions'
   $('applyRegions').textContent=usesRegionIndent(draft.layout)?'取消分区缩进':'按分区图缩进'
@@ -1031,6 +1032,10 @@ function showProof(show,repair=false) {
 $('showPrint').onclick=()=>{if(paperView!=='print') pageEditor.close('print')}
 $('finishLayout').onclick=()=>{if(pageEditor.active) pageEditor.close('print')}
 $('showCompare').onclick=()=>pageEditor.close('compare')
+$('whitePaper').onchange=()=>{
+  processSheet()
+  refreshPaper()
+}
 $('showRepair').onclick=()=>pageEditor.close('repair')
 $('showOriginal').onclick=()=>pageEditor.close('original')
 $('showSource').onclick=()=>pageEditor.close('regions')
@@ -1047,6 +1052,7 @@ $('closeProof').onclick=()=>{
 $('returnProof').onclick=()=>{
   $('moreTools').open=false
   $('save').click()
+  if(draft && paperView==='repair')refreshPaper()
 }
 $('downloadWord').onclick=()=>downloadPaper(false,true)
 const syncWord=()=>{$('downloadWord').disabled=$('downloadPdf').disabled}

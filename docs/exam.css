@@ -102,6 +102,8 @@ h2{font-size:16px}.bar,.head{font-size:13px}
 .shape-option label{margin:0;font-weight:600;color:#5234ae}
 .shape-option p{margin-top:5px;color:#625a76}
 @media(max-width:800px){.shape-option{margin:0;background:white;border:1px solid #e0d9fa}}
+#whiteOption{font-size:14px;justify-content:center;color:#5234ae;margin:2px 0 6px}
+#whiteOption[hidden]{display:none}
 #extraOptions label{font-size:13px;color:#453b61;margin-top:8px}#tools{flex-wrap:wrap}
 #layoutStatus{margin:6px 0;font-size:12px}
 article[hidden]{display:none}

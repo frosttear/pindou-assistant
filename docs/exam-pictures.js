@@ -495,13 +495,34 @@ function geometryPictures(doc,ctx) {
     if(choices)for(const item of row.items){
       item.text=item.text.replace(/在(里|内|中)(?=画|打|划)/,'在□$1')
     }
+    // The strongest OCR fragment alone can promote a whole row of handwritten
+    // captions to a prompt. Require independent evidence from the drawing:
+    // separate low-confidence captions following a complete question, one
+    // per filled panel, with inconsistent baselines. Never discard the row.
+    if(shaded && prev && /[？?]$/.test(text(prev)) && row.type==='题干' &&
+       row.y-prev.y<w*.05 && clip.y-clip.h/2-row.y<w*.03 &&
+       panels.length>=2 && row.items.length===panels.length) {
+      const labels=[...row.items].sort((a,b)=>a.x-b.x)
+      const aligned=[...panels].sort((a,b)=>a.l-b.l).every((p,j)=>
+        p.filled && Math.abs(labels[j].x-(p.l+p.r)/2)<(p.r-p.l)*.3)
+      const slopes=labels.map(a=>a.slope||0)
+      if(aligned && labels.every(a=>a.conf<.95 && !/[0-9A-Za-z①-⑳]/.test(a.text)) &&
+         labels.some(a=>a.conf<.65) && Math.max(...slopes)-Math.min(...slopes)>.05) {
+        row.type='答题区'
+        row.keep=false
+      }
+    }
     // A detached measurement following a complete instruction is a possible
     // answer. Keep it separately recoverable from the region view.
     if(paired.length && row.items.length>1){
       const last=row.items.at(-1),before=row.items.at(-2)
       if(/[。！？]$/.test(before.text) && last.x-before.x-(before.w+last.w)/2>w*.025 &&
-        /^[（(]?[\d. -]+(?:[cm]?m|m[hｈ]|厘米|毫米)?$/i.test(last.text) && /\d/.test(last.text)){
+        (/^[（(]?[\d. -]+(?:[cm]?m|m[hｈ]|厘米|毫米)?$/i.test(last.text) ||
+         last.conf<.7 && /^\d+(?:[.]\d+)?m[1Il]$/i.test(last.text)) && /\d/.test(last.text)){
         row.items.pop()
+        // The photo cleaner uses detector bounds, even after OCR items split.
+        // Move the detached bounds with their item so it isn't protected twice.
+        if(row.bounds)row.bounds=row.bounds.filter(b=>Math.abs(b.x-last.x)>last.w*.25 || b.w>last.w*1.3)
         added.push({type:'答题区',keep:false,y:last.y,items:[last],left:last.x-last.w/2,width:last.w})
       }
     }
@@ -516,10 +537,10 @@ function geometryPictures(doc,ctx) {
 // Keep connected outlines, labelled vertices and the dots on reference lines.
 function cleanChoiceNoise(frame,scale) {
   const {width:w,height:h,data:d}=frame
-  const span=Math.max(3,Math.round(scale*9))
+  const span=Math.max(3,Math.round(scale*11))
   const seen=new Uint8Array(w*h),queue=new Int32Array(w*h)
   for(let k=0;k<seen.length;k++) {
-    if(seen[k] || d[k*4+1]>235)continue
+    if(seen[k] || d[k*4+1]>224)continue
     let l=w,r=0,t=h,b=0,n=1,peak=255
     queue[0]=k;seen[k]=1
     for(let i=0;i<n;i++) {
@@ -527,12 +548,12 @@ function cleanChoiceNoise(frame,scale) {
       l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y)
       peak=Math.min(peak,d[j*4+1])
       for(let v=j-w;v<=j+w;v+=w)for(let u=v-1;u<=v+1;u++) {
-        if(seen[u]===0 && Math.abs(u%w-x)<=1 && d[u*4+1]<=235) {
+        if(seen[u]===0 && Math.abs(u%w-x)<=1 && d[u*4+1]<=224) {
           seen[u]=1;queue[n++]=u
         }
       }
     }
-    if(r-l>=span || b-t>=span || peak<75 || Math.abs(r-l-(b-t))>span*.45)continue
+    if(r-l>=span || b-t>=span || peak<65 || Math.abs(r-l-(b-t))>span*.65)continue
     for(let i=0;i<n;i++)d.fill(255,queue[i]*4,queue[i]*4+3)
   }
 }
@@ -675,7 +696,8 @@ function cleanGeometry(canvas,box,color,strength,erase) {
     if(!mask[i])frame.data[k]=rgb[c]
     else if(strength && color==='#ffffff'){
       const contrast=255-frame.data[k]
-      const enhanced=box.geometry.shaded?Math.max(0,contrast-5)*1.32:Math.max(0,contrast-14)*1.95
+      const enhanced=box.geometry.shaded?Math.max(0,contrast-5)*1.32:
+        squares.length?Math.max(0,contrast-36)*2.6:Math.max(0,contrast-17)*2
       frame.data[k]=255-contrast-(enhanced-contrast)*Math.min(1,strength/100)
     }
   }

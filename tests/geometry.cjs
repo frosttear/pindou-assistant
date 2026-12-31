@@ -93,7 +93,8 @@ const assert=require('node:assert/strict')
         })
         const row={type:'题干',keep:true,y:100,items:[
           {text:'把图形的边展开到直线上。',x:195,y:100,w:300,h:22},
-          {text:'36mh',x:430,y:100,w:50,h:22}]}
+          {text:lower==='broken'?'36m1':'36mh',conf:.61,x:430,y:100,w:50,h:22}]}
+        row.bounds=structuredClone(row.items)
         const doc={w,h,rows:[row]}
         geometryPictures(doc,nativeExam.prepare(source,w,h))
         const layout=await nativeExam.sharePage(doc)
@@ -106,7 +107,8 @@ const assert=require('node:assert/strict')
           return pen.getImageData(x-2,y-2,5,5).data.some((v,i)=>i%4===0&&v<190)
         }
         return [clip.geometry.strokes.length,ink(125,160),ink(710,175),ink(182,356),
-          ink(710,310),row.items.length,doc.rows.some(r=>!r.keep&&r.items[0].text==='36mh')]
+          ink(710,310),row.items.length,doc.rows.some(r=>!r.keep&&/^36m[h1]$/.test(r.items[0].text)) &&
+          buildRegionMask(doc,source).mask[100*w+430]===2]
       }
       return [await scan(true,'#555'),await scan(true,'#e9e9e9'),await scan(false,'#555'),await scan('broken','#555')]
     })

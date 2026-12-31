@@ -42,18 +42,25 @@ function processSheet() {
   if(structured && (!shapes || (shape && !shapes.mask))) shapes=handwritingMask(source,shape)
   $('shapeTip').textContent=shape?'请核对姓名、学号和题号。叠在一起的笔画可能残留或误擦。':shapeHint
   const cutoff=0.66-Number($('strength').value)*0.0044
-  renderClean(clean,zone,shapes,{shape,ink,pencil,pen,minBlue,identity,ticks,cutoff,boxes:$('boxes').checked})
+  const white=!!zone?.cleanMask && $('whitePaper').checked
+  renderClean(clean,zone,shapes,{white,restore:white?cleanPaper:null,shape,ink,pencil,pen,minBlue,identity,ticks,cutoff,boxes:$('boxes').checked})
+  if(white) {
+    originalPattern=output.createPattern(cleanPaper,'no-repeat')
+    paperPattern='#fff'
+  } else if(paperPattern==='#fff') resetPatterns()
   redraw()
 }
 
 // The editable repair layer and both clean previews share the same second
 // pass. Protect print and diagrams, remove remaining answer regions.
 function renderClean(clean,zone,shapes,{shape=false,ink=true,pencil=true,pen=true,minBlue=10/255,
-  identity=true,ticks=true,cutoff=.462,boxes:fixBoxes=true}={}) {
+  identity=true,ticks=true,cutoff=.462,boxes:fixBoxes=true,white=!!zone?.cleanMask,restore}={}) {
   const {width:w,height:h,data:d}=raw
   const frame=clean.getContext('2d').createImageData(w,h)
   const out=frame.data,structured=shape || !!zone
-  out.set(d)
+  if(white)normalizeSheet(raw,out,zone)
+  else out.set(d)
+  if(restore)restore.getContext('2d').putImageData(frame,0,0)
   const ai=zone?.cleanMask
   const overlay=ai && examHandwriting.unpack(ai)
   // Keep the soft edges of dark print. Colored cores take precedence over
@@ -73,11 +80,11 @@ function renderClean(clean,zone,shapes,{shape=false,ink=true,pencil=true,pen=tru
     const handwritten=shape && shapes.mask[position]
     const region=zone && zone.mask[Math.floor((y+.5)*zone.h/h)*zone.w+Math.floor((x+.5)*zone.w/w)]
     if(zone?.rules) {
-      const tone=region===2 || (r-g>.07 && r-b>.025)?255:255-(1-light-.075)*610
+      const tone=region===2 || (r-g>.07 && r-b>.025)?255:white?out[k]:255-(1-light-.075)*610
       out[k]=out[k+1]=out[k+2]=tone
       continue
     }
-    if(region===2) {marks[i]=2;continue}
+    if(region===2 || (white && region===4)) {marks[i]=2;continue}
     if((region===1 || region===3) && zone.pronunciation) {marks[i]=1;continue}
     if(structured) {
       if(region!==3 && shapes.fields[position]) {
@@ -108,8 +115,13 @@ function renderClean(clean,zone,shapes,{shape=false,ink=true,pencil=true,pen=tru
     const i=y*w+x,k=i*4
     if(marks[i]<2) continue
     if(marks[i]===3 && (marks[i-1]===1 || marks[i+1]===1 || marks[i-w]===1 || marks[i+w]===1)) continue
+    if(white) {out[k]=out[k+1]=out[k+2]=255;continue}
     const t=3*(Math.floor(y/tile)*columns+Math.floor(x/tile))
     out[k]=paper[t];out[k+1]=paper[t+1];out[k+2]=paper[t+2]
+  }
+  if(white) {
+    clearPhotoEdges(frame,zone,d)
+    if(identity)clearRuledFields(frame,zone)
   }
   clean.getContext('2d').putImageData(frame,0,0)
   if(zone?.answerLines?.length || zone?.answerCells?.length) {
@@ -148,7 +160,7 @@ function renderClean(clean,zone,shapes,{shape=false,ink=true,pencil=true,pen=tru
     }):shapes.boxes
     repairBoxes(clean.getContext('2d'),{...shapes,boxes},ticks,(x,y)=>{
       const t=3*(Math.floor(y/tile)*columns+Math.floor(x/tile))
-      return Array.from(paper.subarray(t,t+3))
+      return white?[255,255,255]:Array.from(paper.subarray(t,t+3))
     })
   }
   if(ai) {
@@ -157,7 +169,10 @@ function renderClean(clean,zone,shapes,{shape=false,ink=true,pencil=true,pen=tru
     for(const box of zone.diagrams) {
       const x=(box.x-box.w/2)*w/zone.w,y=(box.y-box.h/2)*h/zone.h
       const width=box.w*w/zone.w,height=box.h*h/zone.h
-      if(box.geometry && !box.original) {
+      if(white) {
+        const crop=pictureCanvas(zone,box,Math.max(width,height),undefined,{source,raw,paper,columns,tile})
+        ctx.drawImage(crop,x,y,width,height)
+      } else if(box.geometry && !box.original) {
         const crop=document.createElement('canvas')
         crop.width=Math.ceil(width);crop.height=Math.ceil(height)
         crop.getContext('2d').drawImage(source,x,y,width,height,0,0,crop.width,crop.height)
@@ -170,10 +185,108 @@ function renderClean(clean,zone,shapes,{shape=false,ink=true,pencil=true,pen=tru
   }
 }
 
+// Estimate illumination on the unmodified page. A sliding window avoids
+// a full-resolution integral image and the seams of per-tile thresholds.
+// Use the local spread to compensate for dark type biasing the mean.
+// Keep continuous tones at stroke edges, especially around thin rules.
+function normalizeSheet({width:w,height:h,data:d},out,zone) {
+  const radius=Math.max(6,Math.round(Math.min(w,h)*.011))
+  const sum=new Float64Array(w),sq=new Float64Array(w)
+  function row(y,sign) {
+    for(let x=0,k=y*w*4;x<w;x++,k+=4) {
+      const g=(d[k]+2*d[k+1]+d[k+2])*.25
+      sum[x]+=sign*g;sq[x]+=sign*g*g
+    }
+  }
+  for(let i=0;i<Math.min(radius,h);i++)row(i,1)
+  for(let y=0;y<h;y++) {
+    if(y+radius<h)row(y+radius,1)
+    if(y>radius)row(y-radius-1,-1)
+    const ny=Math.min(h,y+radius+1)-Math.max(0,y-radius)
+    const line=Math.floor((y+.5)*zone.h/h)*zone.w
+    let total=0,squares=0
+    for(let x=0;x<Math.min(radius,w);x++){total+=sum[x];squares+=sq[x]}
+    for(let x=0,k=4*y*w;x<w;x++,k+=4) {
+      if(x+radius<w){total+=sum[x+radius];squares+=sq[x+radius]}
+      if(x>radius){total-=sum[x-radius-1];squares-=sq[x-radius-1]}
+      const n=ny*(Math.min(w,x+radius+1)-Math.max(0,x-radius))
+      const mean=total/n,sd=Math.sqrt(Math.max(0,squares/n-mean*mean))
+      const light=Math.min(255,mean+.48*sd)
+      const g=(d[k]+2*d[k+1]+d[k+2])*.25
+      const region=zone.mask[line+Math.floor((x+.5)*zone.w/w)]
+      const print=region===1 || region===3
+      const contrast=(light-g)*220/Math.max(100,light)
+      // Sharpen only on the dark side of a confirmed ink edge. A global
+      // unsharp mask would amplify grain and show-through on blank paper.
+      let edge=0
+      if(print && contrast>22 && x>0 && x<w-1 && y>0 && y<h-1) {
+        const near=(d[k-3]+d[k+5]+d[k+1-4*w]+d[k+1+4*w])*.25
+        edge=Math.min(20,Math.max(0,near-g)*.3)
+      }
+      const gain=Math.max(1.16,2.1-sd*.014)
+      const tone=255-(contrast-(print?11:26))*gain-edge
+      out[k]=out[k+1]=out[k+2]=tone
+      out[k+3]=255
+    }
+  }
+}
+
+// Ignore the desk past the top or bottom of a photographed page. Require
+// both a broad dark margin and a clear gutter before any detected content.
+function clearPhotoEdges({data:d,width:w,height:h},zone,photo) {
+  for(const step of [1,-1]) {
+    let outside=false,gap=0
+    for(let n=0;n<h*.14;n++) {
+      const y=step===1?n:h-1-n
+      const row=Math.floor((y+.5)*zone.h/h)*zone.w
+      if(zone.mask.subarray(row,row+zone.w).some(v=>v===1 || v===3))break
+      let dark=0,ink=0
+      for(let k=4*y*w+1;k<4*(y+1)*w;k+=4) {
+        if(photo[k]<75)dark++
+        if(d[k]<205)ink++
+      }
+      if(n<h*.025 && dark>w*.18)outside=true
+      if(n===0 && ink>w*.02 && ink<w*.1)outside=true
+      if(!outside)continue
+      gap=ink===0 && dark<w*.01?gap+1:0
+      if(gap>=Math.max(4,w*.008)){
+        if(step===1)d.fill(255,0,4*y*w)
+        else d.fill(255,4*y*w)
+        break
+      }
+    }
+  }
+}
+
+// A ruled header can include more than the two fields recognised by
+// shape. Start after each OCR label and require an actual long underline.
+// Work above the rule only, leaving the label and the printed line intact.
+function clearRuledFields({data:d,width:w,height:h},zone) {
+  for(const [a,b,labels] of zone.headers||[]) {
+    if(!labels)continue
+    const top=Math.max(0,Math.round(a*h))
+    for(const [l,r,end] of labels) {
+      const size=(r-l)*w
+      const x=Math.ceil(r*w+size*.42),right=Math.min(w,Math.floor(end*w))
+      if(right-x<size)continue
+      for(let y=Math.min(h-1,Math.floor(b*h));y>(a+b)*h/2;y--) {
+        let count=0
+        for(let i=x;i<right;i++)if(d[4*(y*w+i)+1]<204)count++
+        if(count<(right-x)*.8)continue
+        const bottom=y-Math.max(1,Math.round(h/600))
+        for(let j=top;j<bottom;j++)d.fill(255,4*(j*w+x),4*(j*w+right))
+        break
+      }
+    }
+  }
+}
+
 function cleanRegions(doc) {
   const zone=buildRegionMask(doc,source)
   if(zone && doc.cleanMask) {
     zone.cleanMask=doc.cleanMask
+    zone.headers=(doc.privacyBands||[]).filter(([a,b])=>doc.rows.some(row=>
+      row.keep && row.type==='信息栏' && row.y/doc.h>=a && row.y/doc.h<=b))
     zone.diagrams=doc.rows.filter(r=>r.keep && r.clip).map(r=>r.clip)
   }
   return zone
@@ -213,6 +326,15 @@ function redraw() {
   for(const s of strokes) s.points.forEach((p,i)=>paint(s,s.points[i-1]||p,p))
   $('undo').disabled=$('clear').disabled=!strokes.length
 }
+function resetPatterns() {
+  const background=cleanPaper.getContext('2d')
+  for(let i=0;i<paper.length;i+=3) {
+    background.fillStyle='rgb('+paper.slice(i,i+3).join(',')+')'
+    background.fillRect((i/3%columns)*tile,Math.floor(i/3/columns)*tile,tile,tile)
+  }
+  originalPattern=output.createPattern(source,'no-repeat')
+  paperPattern=output.createPattern(cleanPaper,'no-repeat')
+}
 function loadSheet(w,h,draw) {
   for(const canvas of [source,result,clean,cleanPaper]) {
     canvas.width=w
@@ -225,13 +347,7 @@ function loadSheet(w,h,draw) {
   regionsMask=null
   shapes=null
   ;({tile,columns,paper}=measurePaper(raw))
-  const background=cleanPaper.getContext('2d')
-  for(let i=0;i<paper.length;i+=3) {
-    background.fillStyle='rgb('+paper.slice(i,i+3).join(',')+')'
-    background.fillRect((i/3%columns)*tile,Math.floor(i/3/columns)*tile,tile,tile)
-  }
-  originalPattern=output.createPattern(source,'no-repeat')
-  paperPattern=output.createPattern(cleanPaper,'no-repeat')
+  resetPatterns()
   strokes=[]
   drag=null
   processSheet()

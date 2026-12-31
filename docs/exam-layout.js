@@ -585,6 +585,13 @@ function buildRegionMask(doc,canvas) {
     }
     return {w,h,mask,rules}
   }
+  // A cropped construction can leave fragments of a compass arc just
+  // outside the working span. Mark this gutter before the other regions
+  // so text, restored answers and neighbouring diagrams take priority.
+  if(doc.cleanMask)for(const {keep,clip} of rows) {
+    if(!keep || !clip?.geometry || clip.original)continue
+    rect(clip.x,clip.y,clip.w+w*.034,clip.h+w*.034,4)
+  }
   const cells=[]
   // Clean answer strokes first. A printed question at an overlapping
   // boundary takes priority, even when its OCR box is slightly tilted.
@@ -601,6 +608,7 @@ function buildRegionMask(doc,canvas) {
     }
   }
   for(const row of rows) if(row.keep) {
+    if(doc.cleanMask && row.clip?.geometry && !row.clip.original)continue
     const items=row.bounds||row.items
     for(const item of row.items) for(const mark of item.emphasis||[]) {
       if(mark.x!=null) rect(mark.x,mark.y,mark.size+3,mark.size+3,1)
