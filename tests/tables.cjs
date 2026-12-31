@@ -5,6 +5,17 @@ const {chromium}=require('playwright')
   try {
     const p=await browser.newPage({viewport:{width:390,height:844}})
     await p.goto(process.argv[2]||'http://127.0.0.1:8314/exam.html')
+    assert.deepEqual(await p.evaluate(async()=>{
+      const c=document.createElement('canvas')
+      c.width=300;c.height=80
+      const ctx=c.getContext('2d')
+      ctx.fillStyle='white';ctx.fillRect(0,0,300,80)
+      const grid={xs:[15,145,275],ys:[15,65],cuts:[[true,true]]}
+      const lines=[80,210].map(x=>({x,y:40,w:50,h:20,text:'5×（',conf:.99}))
+      const raw=async box=>({text:box.x<145?'5×(  )':'5×（39）'})
+      const out=await readGrids([grid],lines,ctx,null,()=>{},raw)
+      return out.grids[0].items.map(i=>i.text)
+    }),['5×（　　）','5×（'])
     const result=await p.evaluate(async()=>{
       const canvas=document.createElement('canvas')
       const w=canvas.width=960,h=canvas.height=1200

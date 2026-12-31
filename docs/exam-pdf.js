@@ -370,11 +370,11 @@ const nativeExam=(()=>{
       }
       // Recover thin rules and diagram strokes independently of the ink mask.
       const reference=cleanMask?prepare(original,w,h):ctx
+      const originalPrompt=cleanMask?box=>read(box,false,false,reference):null
       const tables=mergeGrids(ruledGrids(reference,w,h),plan.grids)
       const grid=!tables.length && wordGrid(lines,w,h,reference)
       if(grid) {
         const privacyBands=identityBands(lines,h,w)
-        const originalPrompt=cleanMask?box=>read(box,false,false,reference):null
         const words=await wordLayout(grid,lines,w,h,read,progress,originalPrompt)
         return result({ctx,words,privacyBands})
       }
@@ -393,7 +393,7 @@ const nativeExam=(()=>{
         line.text=trimmed
         delete line.scores
       }
-      const scan={w,h,ctx,privacyBands:identityBands(lines,h,w),...await readGrids(tables,lines,ctx,read,progress)}
+      const scan={w,h,ctx,privacyBands:identityBands(lines,h,w),...await readGrids(tables,lines,ctx,read,progress,originalPrompt)}
       const layout=examLayout(scan,canvas,!!cleanMask)
       let loaded=false
       try {

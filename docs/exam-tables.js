@@ -336,7 +336,7 @@ function screenGridNumbers(numbers,templates) {
   }
 }
 
-async function readGrids(grids,lines,ctx,read,progress) {
+async function readGrids(grids,lines,ctx,read,progress,originalPrompt) {
   const used=new Set(),rows=[]
   let templates
   for(const grid of grids.sort((a,b)=>a.xs[0]-b.xs[0])) {
@@ -387,6 +387,12 @@ async function readGrids(grids,lines,ctx,read,progress) {
         }
         const item={...result,...box,text:result?.text.trim()||'',conf:result?.conf??1,label:j?i+' 行 '+j+' 列':'行标'}
         if(labelled) item.text=item.text.replace(/([0-9）)])[Xx](?=[（(])/g,'$1×').replace(/^（[Xx×]（/,'（）×（')
+        // A thin closing parenthesis can disappear with an adjacent mark.
+        // Only restore an empty pair confirmed by the unmasked cell.
+        if(originalPrompt && /[（(]$/.test(item.text)) {
+          const raw=await originalPrompt(box)
+          if(/[（(]\s*[）)]\s*$/.test(raw.text))item.text+='）'
+        }
         item.text=item.text.replace(/[（(]\s*[）)]/g,'（　　）')
         delete item.scores
         items.push(item)
