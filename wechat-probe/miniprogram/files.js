@@ -1,6 +1,6 @@
 const {models}=require('./fixtures')
 const zipDigest=require('./bundle')
-const base='https://frosttear.github.io/pindou-assistant/native/'
+const base='https://paper-novo.frosttear.fun/native/'
 const fs=wx.getFileSystemManager()
 const folder=wx.env.USER_DATA_PATH+'/jzx-probe'
 const pathFor=m=>folder+'/'+m.file

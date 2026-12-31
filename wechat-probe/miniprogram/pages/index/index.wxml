@@ -5,7 +5,7 @@
       <view class="title">原生推理验证</view>
       <view class="meta">{{env.model}} · {{env.system}}</view>
     </view>
-    <text class="version">v1.0</text>
+    <text class="version">v1.1</text>
   </view>
   <view class="panel">
     <view class="row">

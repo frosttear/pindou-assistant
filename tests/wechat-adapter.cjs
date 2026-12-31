@@ -36,6 +36,7 @@ module.exports=async function testAdapter(outputs) {
     base64ToArrayBuffer:str=>Uint8Array.from(Buffer.from(str,'base64')).buffer,
     downloadFile({url,success,fail}) {
       downloads++
+      assert.equal(url,'https://paper-novo.frosttear.fun/native/'+path.basename(url))
       if(mode==='offline') fail({errMsg:'offline'})
       else success({statusCode:200,tempFilePath:'docs/native/'+path.basename(url)})
       return {onProgressUpdate:()=>{}}

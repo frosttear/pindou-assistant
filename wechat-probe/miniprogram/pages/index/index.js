@@ -39,7 +39,7 @@ Page({
     const id=e.currentTarget.dataset.id
     const selected=models.filter(m=>!id || m.id===id)
     const lines=rows()
-    const report=this.report={version:1,bundle:digest,env:this.data.env,
+    const report=this.report={version:'1.1',bundle:digest,env:this.data.env,
       date:new Date().toISOString(),precisionLevel:4,allowNPU:false,allowQuantize:false,results:[]}
     this.setData({rows:lines,busy:true,canCopy:false,passed:0,done:0,tip:'请保持小程序在前台'})
     let passed=0
