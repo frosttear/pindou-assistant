@@ -61,7 +61,7 @@ aside{padding:16px}
 button,.group button,.zoom button{padding:6px 8px}
 }
 @media(max-width:800px){
-nav{gap:8px;height:58px}a{font-size:18px;gap:4px}a svg{width:25px}
+nav{gap:8px;height:58px}a{font-size:18px;gap:4px}#examLogo{width:24px;height:24px}
 nav h1{font-size:14px;gap:6px}.primary,.back{font-size:12px}.primary{padding:9px;gap:4px}
 main{display:flex;flex-direction:column;margin:12px auto}
 aside,article{width:100%}

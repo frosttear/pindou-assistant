@@ -17,6 +17,8 @@ const {execFileSync}=require('node:child_process')
     assert.match(await p.title(),/卷知新 v\d+ · 旧卷焕新，错题再练。/)
     assert.equal(await p.textContent('#examSlogan'),'旧卷焕新，错题再练。')
     assert.equal(await p.textContent('#examBrand'),'卷知新')
+    assert.ok(await p.evaluate(()=>$('examLogo').naturalWidth>0 &&
+      document.querySelector('link[rel="icon"]').href===$('examLogo').src))
     await p.evaluate(async()=>{
       Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>false})
       loadSheet(500,700,c=>{
@@ -78,6 +80,14 @@ print(cv2.QRCodeDetector().detectAndDecode(image)[0])
       assert.equal(url.trim(),enabled?'https://frosttear.github.io/pindou-assistant/exam.html':'')
     }
     await checkFooter()
+    // The document icon must survive canvas rendering, including on WebKit.
+    assert.ok(await p.evaluate(()=>{
+      const ctx=$('sharePreview').getContext('2d')
+      const pixels=ctx.getImageData(35,30,67,67).data
+      let purple=0
+      for(let i=0;i<pixels.length;i+=4) if(pixels[i]<170 && pixels[i+2]>190 && pixels[i+1]<125) purple++
+      return purple>1200
+    }))
     const before=await pixels()
     const box=await p.locator('#sharePreview').boundingBox()
     await p.mouse.move(box.x+box.width/2,box.y+box.height*.25)

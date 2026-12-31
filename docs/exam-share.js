@@ -2,6 +2,19 @@
 // Each panel has its own centre: OCR reflow and paper margins change the
 // position of the same question. Keep centres in page coordinates.
 ;(()=>{
+  // Rasterize once at the largest export size. Repeated SVG draws at
+  // alternating preview/export scales can round differently on WebKit.
+  let logo
+  async function loadLogo() {
+    if(logo) return
+    const image=$('examLogo')
+    await image.decode().catch(()=>{})
+    if(!image.naturalWidth) return
+    const tile=document.createElement('canvas')
+    tile.width=tile.height=108
+    tile.getContext('2d').drawImage(image,0,0,108,108)
+    logo=tile
+  }
   const brand=$('examBrand').textContent.trim()
   const slogan=$('examSlogan').textContent.trim()
   const dialog=$('shareDialog'),preview=$('sharePreview'),anchor=$('shareAnchor')
@@ -202,11 +215,8 @@
     const bg=c.createLinearGradient(0,0,w,h)
     bg.addColorStop(0,'#f1edff');bg.addColorStop(1,'#ded8ff')
     c.fillStyle=bg;c.fillRect(0,0,w,h)
-    c.save()
-    c.translate(pad+2,31);c.scale(4,4);c.fillStyle=purple
-    c.fill(new Path2D($('examBrand').querySelector('svg path').getAttribute('d')))
-    c.restore()
-    text(brand,pad+68,67,40)
+    if(logo) c.drawImage(logo,pad,24,54,54)
+    text(brand,logo?pad+66:pad,67,40)
     text(slogan,w-pad,64,30,purple,650,'right')
     for(const [i,p] of panels.entries()) {
       c.save()
@@ -278,7 +288,7 @@
     preview.hidden=true
     dialog.showModal()
     try {
-      const layout=await nativeExam.sharePage(doc)
+      const [layout]=await Promise.all([nativeExam.sharePage(doc),loadLogo()])
       if(id!==revision || doc!==draft) return
       $('shareModes').hidden=false
       prepare(doc,layout)
