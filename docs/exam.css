@@ -396,3 +396,36 @@ nav h1 small{font-size:12px;font-weight:600;color:#603bc6;background:#f0ebff;bor
 #shareDialog .share-actions button{font-size:13px;padding:9px 6px}
 #shareStatus{font-size:12px}
 }
+
+/* Question selection and the reflowed print preview scroll independently. */
+#openPractice{color:#572fc6;background:#f3efff;border:1px solid #d9cefa;font-size:13px;padding:6px 12px}
+#proof:has(#proofBody[hidden]) #openPractice,#practiceDialog [hidden]{display:none}
+#proof:has(#downloadPdf:disabled) #openPractice{opacity:.5;pointer-events:none}
+#practiceDialog{width:min(950px,96vw);height:min(850px,94dvh);max-width:96vw;max-height:94dvh;border:0;border-radius:18px;padding:16px;color:inherit;overscroll-behavior:contain}
+#practiceDialog[open],.practice-choose{display:flex;flex-direction:column;gap:8px}
+#practiceDialog::backdrop{background:#19153199}
+.practice-body{display:grid;grid-template-columns:1fr 1.25fr;gap:12px;min-height:0;flex:1}
+.practice-choose,.practice-view,#practiceList{min-width:0;min-height:0}
+.practice-tools{display:flex;align-items:center;gap:8px}
+.practice-tools label,#practiceCount{margin:0 auto 0 0}
+.practice-tools select{font:inherit;color:inherit;background:white;padding:6px;border:1px solid var(--border);border-radius:8px}
+.practice-choose button{color:var(--accent);padding:7px 9px;background:#f4f1ff}
+#practiceList,.practice-view{overflow:auto;overscroll-behavior:contain}
+#practiceList h3{font-size:14px;margin:10px 2px}
+#practiceList>div{border:1px solid var(--border);border-radius:10px;margin-bottom:7px}
+#practiceList>div:has(input:checked){border-color:#c9b9fa;background:#faf9ff}
+#practiceList label{cursor:pointer;align-items:flex-start;margin:0;padding:10px;overflow-wrap:anywhere}
+#practiceList input{flex:none;margin-top:3px}
+#practiceList details{padding:0 10px 6px 35px;font-size:13px}
+#practiceList details label{padding:7px 0}
+#practiceList summary{cursor:pointer;color:#5c35c3;padding:4px 0}
+.practice-view{background:#eeedf6;border-radius:12px;position:relative;padding:9px}
+#practicePreview{display:block;width:100%;touch-action:auto;cursor:auto}
+#practiceStatus:not(:empty){position:sticky;bottom:0;background:#f7f5ff;color:#534683;border-radius:8px;padding:10px;text-align:center}
+@media(max-width:700px){
+  #practiceDialog{padding:11px}
+  .practice-body{grid-template-columns:1fr;grid-template-rows:1.25fr 1fr;gap:6px}
+  .practice-tools select{font-size:16px}
+  #savePractice{padding:10px;font-size:13px}
+  .practice-choose{gap:5px}
+}

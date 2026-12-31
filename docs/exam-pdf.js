@@ -1226,5 +1226,5 @@ const nativeExam=(()=>{
     }
     return new Blob([await file.save()],{type:'application/pdf'})
   }
-  return {recognize,preview,sharePage,pdf,fonts,prepare}
+  return {recognize,preview,sharePage,pdf,fonts,prepare,numberPlan}
 })()

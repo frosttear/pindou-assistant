@@ -9,6 +9,7 @@ function setScanning(active) {
   $('closeProof').disabled=$('rescanOriginal').disabled=active
 }
 function resetLayout() {
+  $('practiceDialog').close()
   $('scanDialog').close()
   $('cellPicker').close()
   pageEditor.clear()
@@ -973,7 +974,8 @@ function chooseScan(repair) {
   $('scanTitle').textContent=repair?'用修补后的照片重新识别':'用原图重新识别'
   $('keepScan').checked=true
   $('confirmScan').onclick=()=>{
-    $('scanDialog').close()
+    $('practiceDialog').close()
+  $('scanDialog').close()
     rescan(repair,$('keepScan').checked)
   }
   $('scanDialog').showModal()
@@ -1021,6 +1023,15 @@ $('returnProof').onclick=()=>{
 }
 $('downloadPdf').onclick=()=>downloadPaper(false)
 $('comparePdf').onclick=()=>downloadPaper(true)
+function downloadExamBlob(blob,suffix) {
+  const a=document.createElement('a')
+  a.target='_blank'
+  a.rel='noopener'
+  a.download=fileName+suffix
+  a.href=URL.createObjectURL(blob)
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+}
 async function downloadPaper(compare) {
   const button=$('downloadPdf')
   if(button.disabled) return
@@ -1032,13 +1043,7 @@ async function downloadPaper(compare) {
     if(current!==draft) return
     const saved=await recentExams.save()
     if(current!==draft) return
-    const a=document.createElement('a')
-    a.target='_blank'
-    a.rel='noopener'
-    a.download=fileName+(compare?'-原版对照.pdf':'-电子试卷.pdf')
-    a.href=URL.createObjectURL(blob)
-    a.click()
-    setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+    downloadExamBlob(blob,compare?'-原版对照.pdf':'-电子试卷.pdf')
     $('proofStatus').textContent=saved?'已生成 PDF，进度已保存到最近试卷。':'已生成电子试卷。修改文字后可重新下载。'
   } catch(e) {
     $('proofStatus').textContent='导出失败，请检查已勾选的文字和网络连接后重试。'

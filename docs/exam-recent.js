@@ -69,7 +69,7 @@ const recentExams=(()=>{
   // Deliberately exclude previousVersion here. A paper has only one backup.
   function snapshot() {
     const pane=$('paperPreview').parentElement
-    return {turn:sheetTurn,draft,strokes:structuredClone(strokes),paperView,scale:$('paperScale').value,
+    return {turn:sheetTurn,draft,practice:practiceSet.snapshot(draft),strokes:structuredClone(strokes),paperView,scale:$('paperScale').value,
       left:pane.scrollLeft,top:pane.scrollTop,proofTop:$('proofList').scrollTop,
       block:pageEditor.active?$('pageBlock').value:null,
       options:controls.map(id=>[id,$(id).type==='checkbox'?$(id).checked:$(id).value])}
@@ -112,6 +112,7 @@ const recentExams=(()=>{
       layoutMessage('已恢复照片处理记录。')
       return
     }
+    practiceSet.restore(draft,data.practice)
     restoreAnswerPositions(draft)
     // Existing edits take priority when opening a pre-crop draft.
     if(!draft.picturesChecked) {
