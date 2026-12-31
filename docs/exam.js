@@ -1,4 +1,5 @@
 'use strict'
+const questionFrame=window.frameElement?.id==='practiceEditor'
 const $ = id => document.getElementById(id)
 document.querySelectorAll('[data-i]').forEach(el => el.insertAdjacentHTML('afterbegin',icons[el.dataset.i]))
 const source = $('source'), result = $('result')
@@ -352,7 +353,7 @@ function settings() {
   $('value').textContent=$('strength').value+'%'
   $('strength').disabled=shape || !$('pencil').checked
   clearTimeout(pending)
-  pending=setTimeout(processSheet,120)
+  if(!questionFrame) pending=setTimeout(processSheet,120)
 }
 for(const id of ['shape','identity','ticks','boxes','ink','pen','sensitivity','pencil','strength']) $(id).oninput=settings
 $('width').oninput=()=>$('pixels').textContent=$('width').value+' px'
@@ -444,7 +445,7 @@ for(const canvas of [source,result]) {
 $('undo').onclick=()=>{strokes.pop();redraw()}
 $('clear').onclick=()=>{strokes=[];redraw()}
 // The example goes through the same pixel processing as an uploaded photo.
-loadSheet(1000,1380,c=>{
+if(!questionFrame) loadSheet(1000,1380,c=>{
   function print(text,x,y,size=34,bold=false) {
     c.fillStyle='#222222'
     c.font=(bold?'bold ':'')+size+'px "Noto Sans CJK SC",serif'

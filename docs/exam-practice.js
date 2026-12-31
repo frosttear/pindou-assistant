@@ -4,6 +4,8 @@
 const practiceSet=(()=>{
   const dialog=$('practiceDialog'),list=$('practiceList'),preview=$('practicePreview')
   const save=$('savePractice'),status=$('practiceStatus')
+  const word=$('savePracticeWord')
+  new MutationObserver(()=>{word.disabled=save.disabled}).observe(save,{attributes:true,attributeFilter:['disabled']})
   const choices=new WeakMap()
   const key=ref=>ref.join(':')
   const picture=r=>r.clip || r.figure || r.type==='示意图'
@@ -113,7 +115,9 @@ const practiceSet=(()=>{
       for(const q of sheet.groups) {
         if(!q.refs.some(r=>keys.has(key(r)))) continue
         const id=sheet.id+'/'+key(q.refs[0])
-        result.push({id,sheet,q,keys,style:settings.styles[id]||{}})
+        const selection=q.refs.map(key).filter(k=>keys.has(k)).join(',')
+        const style=settings.styles[id]||{}
+        result.push({id,sheet,q,keys,style,selection,edited:style.edits?.[selection]})
         sheet.count++
       }
       if(sheet.count) count++
@@ -192,6 +196,22 @@ const practiceSet=(()=>{
   }
   $('practicePick').onclick=()=>editLayout(false)
   $('practiceLayout').onclick=()=>editLayout(true)
+  function editQuestion(entry) {
+    if(!entry) return
+    questionEditor.open(entry,settings,doc=>{
+      const {id,style,selection}=entry
+      settings.styles[id]=style
+      style.edits??={}
+      style.edits[selection]=doc
+      update(true,id)
+    })
+  }
+  preview.onclick=e=>{
+    if(!output) return
+    const rect=preview.getBoundingClientRect()
+    const y=(e.clientY-rect.top)*output.practicePages[page].ph/rect.height
+    editQuestion(entries.find(entry=>entry.page===page && y>=entry.top-2 && y<=entry.bottom+2))
+  }
   function renderOrder() {
     order.replaceChildren()
     if(!entries.length) order.textContent='请先选题，再调整顺序和每题的排版。'
@@ -200,7 +220,8 @@ const practiceSet=(()=>{
       const card=document.createElement('div'),info=document.createElement('small')
       info.textContent=(index+1)+' · '+(sheet.title||sheet.name)
       const text=document.createElement('p')
-      text.textContent=text.title=q.text
+      const edited=entry.edited?.rows.find(r=>r.keep && !r.practiceHeading && !r.clip && r.items.length)
+      text.textContent=text.title=edited?edited.items.map(i=>i.text).join(' '):q.text
       const bar=document.createElement('div')
       bar.className='practice-tools'
       function button(name,action,disabled=false) {
@@ -218,6 +239,7 @@ const practiceSet=(()=>{
         update(true,id)
         order.children[to].scrollIntoView({block:'nearest'})
       }
+      button('编辑本题',()=>editQuestion(entry))
       button('上移',()=>move(index-1),index===0)
       button('下移',()=>move(index+1),index===entries.length-1)
       button('定位',()=>{if(output) draw(entry.page,entry.top)})
@@ -245,6 +267,17 @@ const practiceSet=(()=>{
       field('字号','size',[10,12,14,16,18].map(n=>[n,n+' pt']))
       field('字体','face',[['sans','黑体'],['serif','宋体'],['kai','楷体']],false)
       field('缩进','indent',[0,1,2,3,4].map(n=>[n,n+' 字']))
+      if(entry.edited) {
+        info.textContent+=' · 已编辑'
+        const reset=document.createElement('button')
+        reset.textContent='撤销本题校对和版面修改'
+        reset.onclick=()=>{
+          if(!confirm('恢复这道题在原卷中的文字和版面？')) return
+          delete style.edits[entry.selection]
+          update(true,id)
+        }
+        details.append(reset)
+      }
       card.append(info,text,bar,details)
       order.append(card)
     }
@@ -294,7 +327,7 @@ const practiceSet=(()=>{
     save.disabled=true
     if(!entries.length) {
       $('practicePages').hidden=$('practiceZoom').disabled=preview.hidden=true
-      status.textContent='勾选题目后可切换试卷继续添加。展开「细选」可单选小题、配图或算式。'
+      status.textContent='勾选后可切换试卷继续添加。展开「细选」选择小题，点预览中的题目可改文字和版面。'
       return
     }
     status.textContent='正在排版…'
@@ -384,19 +417,22 @@ const practiceSet=(()=>{
     list.replaceChildren()
     preview.width=preview.height=1
   }
-  save.onclick=async()=>{
+  save.onclick=()=>download(false)
+  word.onclick=()=>download(true)
+  async function download(asWord) {
     if(!output || current!==draft || save.disabled) return
     const id=revision,doc=current,subset=output
     save.disabled=true
-    status.textContent='正在生成 PDF…'
+    const ext=asWord?'.docx':'.pdf'
+    status.textContent=asWord?'正在生成 Word 文档…':'正在生成 PDF…'
     try {
-      const blob=await nativeExam.pdf(subset)
+      const blob=asWord?await examDocx(subset):await nativeExam.pdf(subset)
       if(id!==revision || doc!==draft || !dialog.open) return
       await recentExams.save()
       if(id!==revision || doc!==draft || !dialog.open) return
-      if(sheets.slice(1).some(s=>s.count)) downloadExamBlob(blob,'.pdf',settings.title.trim()||'错题集')
-      else downloadExamBlob(blob,'-错题集.pdf')
-      status.textContent='错题集 PDF 已生成。'
+      if(sheets.slice(1).some(s=>s.count)) downloadExamBlob(blob,ext,settings.title.trim()||'错题集')
+      else downloadExamBlob(blob,'-错题集'+ext)
+      status.textContent=asWord?'错题集 Word 已生成，字体和分页可能随设备略有变化。':'错题集 PDF 已生成。'
     } catch {
       if(id===revision) status.textContent='生成失败，请检查网络后重试。'
     } finally {if(id===revision) save.disabled=false}

@@ -255,5 +255,7 @@ const recentExams=(()=>{
   window.addEventListener('pagehide',()=>{if(timer) save()})
   return {practicePapers,practicePhoto,paperTitle,matches:id=>current?.id===id,attach,snapshot,setBackup,read,digest,restoreOptions,restore,save,changed,refresh,unavailable}
 })()
-recentExams.refresh()
-if(history.state?.examId) openFile(null,history.state.examId)
+if(!questionFrame) {
+  recentExams.refresh()
+  if(history.state?.examId) openFile(null,history.state.examId)
+}

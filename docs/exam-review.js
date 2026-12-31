@@ -27,6 +27,7 @@ function resetLayout() {
   $('retryScan').hidden=true
 }
 function syncRegions() {
+  if(questionFrame) return
   regionsMask=draft?buildRegionMask(draft,source):null
   processSheet()
 }
@@ -1022,6 +1023,9 @@ $('returnProof').onclick=()=>{
   $('moreTools').open=false
   $('autoLayout').click()
 }
+$('downloadWord').onclick=()=>downloadPaper(false,true)
+const syncWord=()=>{$('downloadWord').disabled=$('downloadPdf').disabled}
+new MutationObserver(syncWord).observe($('downloadPdf'),{attributes:true,attributeFilter:['disabled']})
 $('downloadPdf').onclick=()=>downloadPaper(false)
 $('comparePdf').onclick=()=>downloadPaper(true)
 function downloadExamBlob(blob,suffix,base=fileName) {
@@ -1033,19 +1037,20 @@ function downloadExamBlob(blob,suffix,base=fileName) {
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),60000)
 }
-async function downloadPaper(compare) {
+async function downloadPaper(compare,word=false) {
   const button=$('downloadPdf')
   if(button.disabled) return
   button.disabled=true
   const current=draft
-  $('proofStatus').textContent='正在生成可选中文字的 PDF…'
+  $('proofStatus').textContent=word?'正在生成可编辑的 Word 文档…':'正在生成可选中文字的 PDF…'
   try {
-    const blob=await nativeExam.pdf(JSON.parse(JSON.stringify(current)),compare?source:null)
+    const doc=structuredClone(current)
+    const blob=word?await examDocx(doc):await nativeExam.pdf(doc,compare?source:null)
     if(current!==draft) return
     const saved=await recentExams.save()
     if(current!==draft) return
-    downloadExamBlob(blob,compare?'-原版对照.pdf':'-电子试卷.pdf')
-    $('proofStatus').textContent=saved?'已生成 PDF，进度已保存到最近试卷。':'已生成电子试卷。修改文字后可重新下载。'
+    downloadExamBlob(blob,word?'-电子试卷.docx':compare?'-原版对照.pdf':'-电子试卷.pdf')
+    $('proofStatus').textContent=word?'已生成 Word 文档。字体和分页可能随设备略有变化。':saved?'已生成 PDF，进度已保存到最近试卷。':'已生成电子试卷。修改文字后可重新下载。'
   } catch(e) {
     $('proofStatus').textContent='导出失败，请检查已勾选的文字和网络连接后重试。'
     console.error(e)

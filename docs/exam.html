@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>卷如初 v60 · 试卷去手写</title>
-<link rel="stylesheet" href="exam.css?v=60">
+<title>卷如初 v61 · 试卷去手写</title>
+<link rel="stylesheet" href="exam.css?v=61">
 </head>
 <body>
 <header><nav>
 <a id="examBrand" href="index.html"><svg viewBox="0 0 13 11" width="34"><path fill="#794cff" d="M2 0h3v1h1v1h1V1h1V0h3v1h1v1h1v3h-1v1h-1v1h-1v1H9v1H8v1H7v1H6v-1H5V9H4V8H3V7H2V6H1V5H0V2h1V1h1"/><path fill="white" d="M2 2h2v1H3v1H2z"/></svg>卷如初</a>
-<h1>试卷去手写 <small>v60</small></h1><a class="back" href="index.html">拼豆图纸</a>
+<h1>试卷去手写 <small>v61</small></h1><a class="back" href="index.html">拼豆图纸</a>
 <button class="primary" id="save" data-i="download">排版 PDF</button>
 </nav></header>
 <main>
@@ -90,7 +90,7 @@
 </div>
 </article>
 <article hidden id="proof" aria-labelledby="proofTitle">
-<div class="proof-head"><h2 id="proofTitle">电子试卷</h2><button id="rescanOriginal" aria-haspopup="dialog">用原图重新识别</button><button id="shareCompare" aria-haspopup="dialog">分享对比</button><button class="primary" id="downloadPdf" disabled>下载 PDF</button></div>
+<div class="proof-head"><h2 id="proofTitle">电子试卷</h2><button id="rescanOriginal" aria-haspopup="dialog">用原图重新识别</button><button id="shareCompare" aria-haspopup="dialog">分享对比</button><button id="downloadWord" disabled>下载 Word</button><button class="primary" id="downloadPdf" disabled>下载 PDF</button></div>
 <div class="scan-info"><p id="proofStatus" role="status"></p><button id="openPractice" aria-haspopup="dialog">错题集</button><button id="undoScan" hidden>回退到上一版</button></div>
 <button id="stopScan" hidden>停止识别</button><button id="retryScan" hidden>用原图重试</button>
 <div id="proofBody" hidden>
@@ -119,7 +119,7 @@
 <label>纸张方向<select id="paperDirection"><option value="">自动</option><option value="portrait">纵向</option><option value="landscape">横向</option></select></label>
 <label>页边距<select id="paperMargin"><option value="24">窄</option><option value="42">标准</option><option value="60">宽</option></select></label>
 </div>
-<p><span id="detectedLayout"></span>点选横线可取消，点表格线可隐藏，点虚线可补回。点选题干或配图后展开「标题序号」可设置一至四级编号。选中配图后拖四角缩放。文字和配图可左右拖动、吸附对齐，键盘 ← → 每次微调 1 pt。选中填空横线后可拖动右端调长度。修改会同步到 PDF。</p>
+<p><span id="detectedLayout"></span>点选横线可取消，点表格线可隐藏，点虚线可补回。点选题干或配图后展开「标题序号」可设置一至四级编号。选中配图后拖四角缩放。文字和配图可左右拖动、吸附对齐，键盘 ← → 每次微调 1 pt。选中填空横线后可拖动右端调长度。修改会同步到 PDF 和 Word。</p>
 <select id="pageBlock" aria-label="选择排版区域"></select>
 <div id="blockTools"></div>
 </div>
@@ -150,7 +150,7 @@
 </main>
 <dialog id="practiceDialog" aria-labelledby="practiceTitle">
 <div class="share-head"><h2 id="practiceTitle">生成错题集</h2><button id="practiceZoom" aria-pressed="false" disabled>放大预览</button><button id="closePractice" autofocus>返回原卷</button></div>
-<div class="practice-tools practice-tabs"><button id="practicePick" aria-pressed="true">选题</button><button id="practiceLayout" aria-pressed="false">调整排版</button><strong id="practiceTotal" aria-live="polite"></strong></div>
+<div class="practice-tools practice-tabs"><button id="practicePick" aria-pressed="true">选题</button><button id="practiceLayout" aria-pressed="false">文字与排版</button><strong id="practiceTotal" aria-live="polite"></strong></div>
 <p id="practiceNotice" role="status" hidden></p>
 <div class="practice-body">
 <div class="practice-choose" id="practiceChoose">
@@ -172,12 +172,16 @@
 <div id="practiceOrder"></div>
 </div>
 <div class="practice-output">
-<div class="practice-view"><canvas id="practicePreview" hidden aria-label="错题集 PDF 预览"></canvas><p id="practiceStatus" role="status"></p></div>
+<div class="practice-view"><canvas id="practicePreview" hidden aria-label="错题集预览，点击题目可编辑文字和版面" title="点击题目可编辑文字和版面"></canvas><p id="practiceStatus" role="status"></p></div>
 <div class="practice-tools" id="practicePages" hidden><button id="practicePrev">上一页</button><span id="practicePage"></span><button id="practiceNext">下一页</button></div>
 </div>
 </div>
 <div class="practice-tools"><label>题后留白<select id="practiceGap"><option value="8">紧凑</option><option value="36" selected>标准</option><option value="80">宽松</option></select></label>
-<button class="primary" id="savePractice" disabled>下载错题集 PDF</button></div>
+<button id="savePracticeWord" disabled>下载 Word</button><button class="primary" id="savePractice" disabled>下载 PDF</button></div>
+</dialog>
+<dialog id="questionDialog" aria-labelledby="questionTitle">
+<div class="share-head"><h2 id="questionTitle">编辑本题</h2><button id="cancelQuestion">取消</button><button class="primary" id="applyQuestion" disabled>应用到错题集</button></div>
+<p role="status" id="questionStatus"></p>
 </dialog>
 <dialog id="scanDialog" aria-labelledby="scanTitle">
 <h2 id="scanTitle">重新识别</h2>
@@ -286,17 +290,19 @@
 <script src="exam-layout.js?v=47"></script>
 <script src="exam-words.js?v=47"></script>
 <script src="exam-numbers.js?v=43"></script>
-<script src="exam-pdf.js?v=60"></script>
-<script src="exam.js?v=60"></script>
+<script src="exam-pdf.js?v=61"></script>
+<script src="exam.js?v=61"></script>
 <script src="exam-columns.js?v=58"></script>
-<script src="exam-pictures.js?v=60"></script>
+<script src="exam-pictures.js?v=61"></script>
 <script src="exam-compare.js?v=34"></script>
 <script src="exam-rescan.js?v=57"></script>
-<script src="exam-review.js?v=60"></script>
+<script src="exam-review.js?v=61"></script>
 <script src="exam-share.js?v=57"></script>
 <script src="exam-corrections.js?v=57"></script>
 <script src="exam-api.js?v=57"></script>
-<script src="exam-practice-book.js?v=60"></script>
-<script src="exam-practice.js?v=60"></script>
-<script src="exam-recent.js?v=60"></script>
+<script src="exam-practice-book.js?v=61"></script>
+<script src="exam-docx.js?v=61"></script>
+<script src="exam-practice-editor.js?v=61"></script>
+<script src="exam-practice.js?v=61"></script>
+<script src="exam-recent.js?v=61"></script>
 </body></html>

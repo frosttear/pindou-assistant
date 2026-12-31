@@ -452,3 +452,25 @@ nav h1 small{font-size:12px;font-weight:600;color:#603bc6;background:#f0ebff;bor
 #practiceOrder .practice-tools{gap:5px;flex-wrap:wrap}
 #practiceOrder .practice-tools button:last-child{margin-left:auto;color:#a44052;background:#fff4f5}
 #practiceNotice{color:#8a5014;background:#fff5e4;padding:6px 10px;border-radius:8px}
+#downloadWord,#savePracticeWord{color:#5433a6;background:#f3efff;border:1px solid #d9cefa}
+#practiceOrder .practice-tools button:first-child{background:#7044e8;color:white}
+#practicePreview{cursor:pointer}
+#questionDialog{width:min(1280px,98vw);height:96dvh;max-width:98vw;max-height:96dvh;border:0;border-radius:16px;color:inherit;padding:10px;overscroll-behavior:contain}
+#questionDialog[open]{display:flex;flex-direction:column}
+#questionDialog::backdrop{background:#19153199}
+#questionStatus{color:#645588;font-size:13px}
+#practiceEditor{width:100%;flex:1;border:none;min-height:0}
+.question-frame :is(header,aside,.proof-head,.scan-info,.model-tools,#assist,#comparePdf,.page-fields label:has(#paperDirection),.page-fields label:has(#paperMargin)){display:none}
+.question-frame main{width:100%;display:block;margin:0}
+.question-frame #proof{border:0;padding:6px}
+.question-frame #proofBody:not([hidden]){height:calc(100dvh - 16px)}
+@media(max-width:540px){
+  .proof-head{display:grid;grid-template-columns:1fr auto auto}
+  #proofTitle{grid-column:1/3}
+  #rescanOriginal{grid-row:2}
+  #practiceDialog>.practice-tools:last-child{gap:5px}
+  #practiceGap,#practiceDialog>.practice-tools:last-child button{padding:7px 6px;font-size:13px;white-space:nowrap}
+  #practiceDialog>.practice-tools:last-child label{gap:4px}
+  #questionDialog button{padding:8px}
+  #questionTitle{font-size:15px}
+}

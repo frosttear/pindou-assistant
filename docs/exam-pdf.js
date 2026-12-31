@@ -746,9 +746,12 @@ const nativeExam=(()=>{
       const pad=left+(row.imageMarker?.gutter||0)*scale
       return [pad,span-pad-Math.min(span*.3,(row.rightIndent||0)*em)]
     }
+    // Keep Word cells and runs before PDF-specific vector decoration.
+    const tables=[],tableLines=new Set()
     const pageMargin=margin,pageWidth=width
     for(const [i,row] of active.entries()) {
       const prev=active[i-1],kind=row.type,items=row.items
+      const lineStart=lines.length
       const [pad,width]=kind==='标题' || row.pair && !row.figure && !row.clip?[0,pageWidth]:inset(row,pageWidth)
       const margin=pageMargin+pad
       current=row
@@ -933,6 +936,14 @@ const nativeExam=(()=>{
           for(let i=0;i<ys.length;i++) stroke(xs.slice(1).map((_,j)=>edge('h',i,j)))
           // Labels outside multiplication grids are separate from their cells.
           const labelled=top<ys[0]
+          const columns=xs.map(X),heights=ys.map(Y)
+          if(labelled) {
+            const left=items[offset+cols]
+            columns.unshift(left?Math.min(columns[0]-12,X(left.x-left.w/2)):columns[0]-12)
+            heights.unshift(Y(top))
+          }
+          const cells=labelled?[null]:[]
+          tables.push({columns,heights,cells})
           for(const [k,item] of items.slice(offset,offset+count).entries()) {
             const pos=k-(labelled?cols:0),stride=cols+Number(labelled)
             const i=Math.floor(pos/stride),j=pos%stride-Number(labelled)
@@ -941,6 +952,7 @@ const nativeExam=(()=>{
             const span=Math.max(1,item.w*scale-2)
             block(item,X(item.x)-span/2,span,10.5,true)
             // Empty cells must remain selectable across the whole interior.
+            cells.push(blocks.at(-1))
             blocks.at(-1).cell={sides,table,x:X(item.x)-span/2,width:span,size:Y(item.y+item.h/2)-Y(item.y-item.h/2)}
           }
         }
@@ -948,12 +960,14 @@ const nativeExam=(()=>{
       } else if(kind==='表格') {
         const cell=width/items.length
         const top=y-height/2,bottom=y+height/2
+        const cells=[]
+        tables.push({columns:Array.from({length:items.length+1},(_,j)=>margin+j*cell),heights:[top,bottom],cells})
         if(prev?.type!=='表格' || starts[i]) lines.push([margin,top,pw-margin,top])
         lines.push([margin,bottom,pw-margin,bottom])
         for(let j=0;j<=items.length;j++) {
           const x=margin+j*cell
           lines.push([x,top,x,bottom])
-          if(j<items.length) block(items[j],x+4,cell-8,10.5,true)
+          if(j<items.length) {block(items[j],x+4,cell-8,10.5,true);cells.push(blocks.at(-1))}
         }
       } else if(kind==='算式' || kind==='并列题' || kind==='选项' || row.grid) {
         items.forEach((item,j)=>{
@@ -990,9 +1004,11 @@ const nativeExam=(()=>{
         const indent=!row.align && !row.autoAlign && !row.paragraph && prev?.type==='题干' && !starts[i]?16:0
         textLine(row,items,pageMargin,pageWidth,0,indent)
       }
+      if(row.grids || kind==='表格') for(let j=lineStart;j<lines.length;j++) tableLines.add(lines[j])
       y+=height/2+work(row,i)*unit
     }
     // Split at visual boundaries only. Source offsets stay valid for editing.
+    const word={blocks,tables,lines:lines.filter(line=>!tableLines.has(line))}
     const decorated=[],checkSymbols=[]
     for(const b of blocks) {
       const {item,text,size,offset=0}=b
@@ -1039,7 +1055,7 @@ const nativeExam=(()=>{
       const row=byId.get(b.id)
       if(row) b.spacing=spacingFor(row,b.text,b.item,b.offset)
     }
-    return {pw,ph,bottom:y,blocks:decorated,lines,pictures,rules,edges,groups,checkSymbols}
+    return {pw,ph,bottom:y,word,blocks:decorated,lines,pictures,rules,edges,groups,checkSymbols}
   }
   function displayed(block,end=block.text.length) {
     const s=block.spacing
@@ -1230,5 +1246,5 @@ const nativeExam=(()=>{
       page.pushOperators(PDFLib.popGraphicsState())
     }
   }
-  return {recognize,preview,sharePage,pdf,fonts,prepare,numberPlan}
+  return {recognize,preview,sharePage,pdf,fonts,prepare,numberPlan,displayed}
 })()

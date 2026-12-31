@@ -2,8 +2,8 @@
 // Lay out each question in its own OCR coordinate system, then stack the
 // resulting text and drawing commands in PDF points. No page is rasterized.
 const practiceBook=(()=>{
-  function questionDoc(entry,settings,heading,reserveTop) {
-    const {sheet,q,keys,style}=entry,doc=sheet.doc
+  function originalGroups(entry,heading) {
+    const {sheet,q,keys}=entry,doc=sheet.doc
     const groups=[],selected=new Map()
     for(const part of q.items) {
       const refs=part.refs.filter(ref=>keys.has(ref.join(':')))
@@ -18,24 +18,67 @@ const practiceBook=(()=>{
       // Discard the distance across omitted questions, retaining intentional
       // work areas inside a question and all source-relative adjustments.
       g.space??=row.workSpace?96:0
-      if(!row.clip || row.redraw) {
-        if(style.face || settings.face) g.face=style.face||settings.face
-        if(style.size || settings.size) g.size=Number(style.size||settings.size)
-        if(style.weight) g.weight=style.weight
-      }
-      if(style.indent!=null) g.indent=style.indent
       groups.push(g)
     }
-    if(heading) add(q.heading,q.heading.refs)
+    if(heading && q.heading) add(q.heading,q.heading.refs)
     for(const [row,refs] of selected) add(row,refs)
-    const last=groups.at(-1)
-    last.space=style.space??Math.max(settings.space,last.space)
+    return groups
+  }
+
+  function defaults({style},settings) {
+    return {face:style.face||settings.face,size:style.size||settings.size,indent:style.indent,space:style.space??settings.space}
+  }
+  function questionDoc(entry,settings,heading,reserveTop) {
+    const {sheet,style,edited}=entry,doc=edited||sheet.doc
+    const plan=edited?(edited.layout?.groups||edited.rows.map(pageGroup))
+      .filter(g=>heading || !doc.rows[g.source].practiceHeading):originalGroups(entry,heading)
+    // Do not reapply the book defaults over changes made in the full editor.
+    const values=defaults(entry,settings),prior=edited?.practiceDefaults
+    const groups=plan.map(group=>{
+      const g={...group},row=doc.rows[g.source]
+      if(!row.clip || row.redraw) {
+        if(values.face && values.face!==prior?.face) g.face=values.face
+        if(values.size && values.size!==prior?.size) g.size=Number(values.size)
+      }
+      if(values.indent!=null && values.indent!==prior?.indent) g.indent=values.indent
+      g.space??=row.workSpace?96:0
+      return g
+    })
+    const last=groups.findLast(g=>g.refs.some(([i])=>doc.rows[i].keep))
+    if(last && values.space!==prior?.space) last.space=edited?values.space:style.space??Math.max(settings.space,last.space)
     return {...doc,layout:{...doc.layout,groups,reserveTop,margin:settings.margin,direction:settings.direction}}
+  }
+  // Compact only the chosen OCR references. Preserve coordinates for crops,
+  // manual offsets and comparison against the original photograph.
+  function editable(entry,settings) {
+    const doc=questionDoc(entry,settings,true,0)
+    const practiceDefaults=defaults(entry,settings)
+    if(entry.edited) return structuredClone({...doc,practiceDefaults})
+    const {layout,w,h,vocabulary,formatMeasured}=doc
+    const rows=[],indices=new Map(),refs=new Map()
+    for(const group of layout.groups) for(const [i,j] of group.refs) {
+      if(!indices.has(i)) {
+        indices.set(i,rows.length)
+        rows.push({...doc.rows[i],items:[],practiceHeading:entry.q.heading?.source===i})
+      }
+      const index=indices.get(i),row=rows[index]
+      refs.set([i,j].join(':'),[index,row.items.length])
+      row.items.push(doc.rows[i].items[j])
+    }
+    for(const group of layout.groups) {
+      group.source=indices.get(group.source)??indices.get(group.refs[0][0])
+      group.refs=group.refs.map(r=>refs.get(r.join(':')))
+    }
+    for(const prop of ['itemMoves','answerMoves','rightAnswerMoves','ruleWidths','hiddenRules']) {
+      if(layout[prop]) layout[prop]=Object.fromEntries(Object.entries(layout[prop]).filter(([key])=>refs.has(key))
+        .map(([key,v])=>[refs.get(key).join(':'),v]))
+    }
+    return structuredClone({rows,layout,w,h,vocabulary,formatMeasured,practiceDefaults})
   }
 
   // Decode one historical sheet at a time, only if an actual crop is
   // needed. The editor's image, rotation and paper sampler stay untouched.
-  async function decode(sheet) {
+  async function decode(sheet,canvasOnly=false) {
     const url=URL.createObjectURL(await recentExams.practicePhoto(sheet.id))
     const img=new Image()
     try {
@@ -49,6 +92,7 @@ const practiceBook=(()=>{
       c.fillStyle='white'
       c.fillRect(0,0,source.width,source.height)
       drawTurn(c,img,w,h,turn===3?-1:turn)
+      if(canvasOnly) return source
       const raw=c.getImageData(0,0,source.width,source.height)
       return {source,raw,...measurePaper(raw)}
     } finally {URL.revokeObjectURL(url)}
@@ -72,9 +116,10 @@ const practiceBook=(()=>{
     }
   }
   function label(page,text,x,y,size,center=false) {
-    page.blocks.push({item:{text},text,x,y,size,available:page.pw-2*x,center,bold:size>10})
+    page.blocks.push({bookLabel:true,item:{text},text,x,y,size,available:page.pw-2*x,center,bold:size>10})
   }
   function append(page,part,dy,pictures) {
+    page.wordParts.push({word:part.word,dy})
     page.groups.push(...part.groups)
     for(const b of part.blocks) page.blocks.push({...b,y:b.y+dy})
     for(const [x,y,u,v,t] of part.lines) page.lines.push([x,y+dy,u,v+dy,t])
@@ -109,7 +154,7 @@ const practiceBook=(()=>{
         if(!active()) return
       }
       if(!page) {
-        page={pw:part.pw,ph:part.ph,blocks:[],lines:[],pictures:[],groups:[],bottom:margin+top}
+        page={pw:part.pw,ph:part.ph,wordParts:[],blocks:[],lines:[],pictures:[],groups:[],bottom:margin+top}
         pages.push(page)
         label(page,settings.title.trim()||'错题集',margin,margin+13,18,true)
       }
@@ -121,6 +166,8 @@ const practiceBook=(()=>{
       entry.page=pages.length-1
       entry.top=page.bottom
       append(page,part,page.bottom-margin,pictures.get(sheet))
+      entry.bottom=Math.max(entry.top+12,...part.blocks.map(b=>b.y+b.size*.7+entry.top-margin),
+        ...part.pictures.map(p=>p.y+p.h+entry.top-margin),...part.lines.map(l=>Math.max(l[1],l[3])+entry.top-margin))
       previous=entry
     }
     if(pages.length>1) pages.forEach((p,i)=>label(p,(i+1)+' / '+pages.length,margin,p.ph-12,9,true))
@@ -130,5 +177,8 @@ const practiceBook=(()=>{
     }
     return {practicePages:pages,layout:{direction,margin},vocabulary:sheets.some(s=>s.doc.vocabulary)}
   }
-  return {build}
+  async function editorSource(sheet) {
+    return sheet.current?source:decode(sheet,true)
+  }
+  return {build,editable,editorSource}
 })()
