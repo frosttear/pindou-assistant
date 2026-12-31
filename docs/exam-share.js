@@ -15,7 +15,9 @@
     tile.getContext('2d').drawImage(image,0,0,108,108)
     logo=tile
   }
-  const brand=$('examBrand').textContent.trim()
+  const brand=$('examName').textContent
+  const english=$('examEnglish').textContent
+  const tagline=$('examEnglishSlogan').textContent
   const slogan=$('examSlogan').textContent.trim()
   const dialog=$('shareDialog'),preview=$('sharePreview'),anchor=$('shareAnchor')
   const zoom=$('shareZoom'),mask=$('shareMask'),status=$('shareStatus')
@@ -208,16 +210,19 @@
     c.scale(scale,scale)
     c.imageSmoothingQuality='high'
     const ink='#241943',purple='#643ade'
-    const text=(str,x,y,size,color=ink,weight=650,align='left')=>{
+    const text=(str,x,y,size,color=ink,weight=650,align='left',limit=w)=>{
       c.font=weight+' '+size+'px system-ui, "Noto Sans CJK SC", sans-serif'
-      c.textAlign=align;c.fillStyle=color;c.fillText(str,x,y)
+      c.textAlign=align;c.fillStyle=color;c.fillText(str,x,y,limit)
     }
     const bg=c.createLinearGradient(0,0,w,h)
     bg.addColorStop(0,'#f1edff');bg.addColorStop(1,'#ded8ff')
     c.fillStyle=bg;c.fillRect(0,0,w,h)
     if(logo) c.drawImage(logo,pad,24,54,54)
-    text(brand,logo?pad+66:pad,67,40)
-    text(slogan,w-pad,64,30,purple,650,'right')
+    const left=logo?pad+66:pad
+    text(brand,left,66,38)
+    text(english,left+c.measureText(brand).width+12,65,29,purple,700,'left',184)
+    text(slogan,w-pad,45,28,purple,650,'right')
+    text(tagline,w-pad,76,21,'#5a498e',500,'right',456)
     for(const [i,p] of panels.entries()) {
       c.save()
       c.translate(p.left,p.top)
@@ -357,7 +362,7 @@
   }
   send.onclick=async()=>{
     if(!file) return
-    try {await navigator.share({files:[file]})}
+    try {await navigator.share({files:[file],title:brand+' '+english,text:slogan+' '+tagline})}
     catch(error) {
       if(error.name!=='AbortError') status.textContent='分享不可用，请保存后发送。'
     }

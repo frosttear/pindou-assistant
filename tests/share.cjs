@@ -14,9 +14,9 @@ const {execFileSync}=require('node:child_process')
       identityLabel({text:'Name: Test'}),identityLabel({before:'学 号：123'}),
       identityLabel({text:'My name is Alex.'}),identityLabel({text:'请写出作者的姓名。'})
     ]),[true,true,false,false])
-    assert.match(await p.title(),/卷知新 v\d+ · 旧卷焕新，错题再练。/)
+    assert.match(await p.title(),/卷知新 PaperNovo v\d+ · 旧卷焕新，错题再练。 Refresh your papers\. Renew your learning\./)
     assert.equal(await p.textContent('#examSlogan'),'旧卷焕新，错题再练。')
-    assert.equal(await p.textContent('#examBrand'),'卷知新')
+    assert.equal(await p.textContent('#examBrand'),'卷知新 PaperNovo')
     assert.ok(await p.evaluate(()=>$('examLogo').naturalWidth>0 &&
       document.querySelector('link[rel="icon"]').href===$('examLogo').src))
     await p.evaluate(async()=>{
@@ -65,7 +65,7 @@ const {execFileSync}=require('node:child_process')
     assert.ok(await p.evaluate(()=>painted.join('').includes('计算下列各题')))
     // CHECK_QR=1 uses OpenCV to read the actual PNGs, not a mock of the drawing API.
     async function checkFooter(download,enabled=true) {
-      assert.ok(await p.evaluate(()=>painted.includes('卷知新') && painted.includes('旧卷焕新，错题再练。')))
+      assert.ok(await p.evaluate(()=>painted.includes('PaperNovo') && painted.includes('Refresh your papers. Renew your learning.') && painted.includes('卷知新') && painted.includes('旧卷焕新，错题再练。')))
       assert.equal(await p.isChecked('#shareQr'),enabled)
       assert.equal(await p.evaluate(()=>painted.includes('扫码打开卷知新')),enabled)
       assert.ok(await p.evaluate(()=>!painted.some(s=>s.includes('github.io'))))
@@ -151,7 +151,8 @@ print(cv2.QRCodeDetector().detectAndDecode(image)[0])
     assert.ok(data.readUInt32BE(20)>5000)
     await p.evaluate(()=>{
       Object.defineProperty(navigator,'canShare',{configurable:true,value:data=>data.files.length===1})
-      Object.defineProperty(navigator,'share',{configurable:true,value:async({files})=>{
+      Object.defineProperty(navigator,'share',{configurable:true,value:async({files,title,text})=>{
+        window.caption=[title,text]
         const file=files[0],view=new DataView(await file.arrayBuffer())
         window.sent=[file.type,view.getUint32(16),view.getUint32(20)]
       }})
@@ -162,6 +163,7 @@ print(cv2.QRCodeDetector().detectAndDecode(image)[0])
     await p.click('#sendShare')
     await p.waitForFunction(()=>window.sent)
     const [mime,width,height]=await p.evaluate(()=>sent)
+    assert.deepEqual(await p.evaluate(()=>caption),['卷知新 PaperNovo','旧卷焕新，错题再练。 Refresh your papers. Renew your learning.'])
     assert.equal(mime,'image/png')
     assert.ok(width>3000 && height>2000 && width*height<=12010000)
     await p.evaluate(()=>{painted.length=0;window.sent=null})
