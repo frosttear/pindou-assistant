@@ -526,10 +526,13 @@ const nativeExam=(()=>{
       const offsets=side===1?rightMoves:side===0?answerMoves:moves
       return (current.lineMoves?.[current.line??0]||0)+(offsets.get(item)||0)
     }
+    function typeStyle() {
+      return {face:current.face||current.autoFace,bold:current.weight?current.weight==='bold':current.autoBold}
+    }
     function block(item,x,available,size,center=false,answerSide) {
       x+=dx(item,answerSide)
       const align=current.align || current.autoAlign || (center?'center':'left')
-      blocks.push({id:current.id,line:current.line??0,answerSide,item,text:item.text,x,available,y,face:current.face||current.autoFace,bold:current.weight?current.weight==='bold':current.autoBold,size:(current.size||current.autoSize||size)*unit,center:align==='center',right:align==='right'})
+      blocks.push({id:current.id,line:current.line??0,answerSide,item,text:item.text,x,available,y,...typeStyle(),size:(current.size||current.autoSize||size)*unit,center:align==='center',right:align==='right'})
     }
     function pronunciation(item,x,span,size,center) {
       x+=dx(item)
@@ -565,7 +568,7 @@ const nativeExam=(()=>{
         crop(from,o.from)
         const room=at(o.to)-at(o.from)
         blocks.push({id:current.id,line:current.line??0,item:{text:o.value,y:o.y},editor:o,text:o.value,x:at(o.from)+room*.05,available:room*.90,
-          y,face:'sans',center:true,size:Math.min(size*unit,height*.79)})
+          y,...typeStyle(),center:true,size:Math.min(size*unit,height*.79)})
         from=o.to
       }
       crop(from,pixels)
@@ -1183,7 +1186,7 @@ const nativeExam=(()=>{
     for(const b of blocks) {
       const text=displayed(b).replace(/[\r\n\t]/g,' ')
       // Keep Latin unit numbers copyable while using CJK glyphs for brackets.
-      const heading=latin && text.match(/^([【［\[（(]?)(Unit\s*\d+)([】］\]）)]?)$/i)
+      const heading=latin && !embedded[b.face] && text.match(/^([【［\[（(]?)(Unit\s*\d+)([】］\]）)]?)$/i)
       const candidate=embedded[b.face]
       // The bundled CJK font substitutes wide, non-copyable digit glyphs
       // in Latin runs (e.g. 520m). Shape those numbers separately. A

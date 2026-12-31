@@ -288,6 +288,13 @@ function locateField(target,focus=true) {
   // Leave touch keyboards closed until the user taps the highlighted field.
   if(focus && field.matches('input') && matchMedia('(pointer:fine)').matches) field.focus({preventScroll:true})
 }
+// Only an explicit tap starts manual editing. Restoring a draft, moving
+// a block or switching tabs can locate the same field without editing it.
+function editReading(target,fraction=0) {
+  const field=tokenViews.get(target.item)
+  if(target.answerSide==null && !field?.matches(':disabled')) field?.editReading?.(fraction)
+  locateField(target)
+}
 $('paperPreview').onclick=e=>{
   const c=e.currentTarget,r=c.getBoundingClientRect()
   if(paperView==='regions') {
@@ -335,7 +342,7 @@ $('paperPreview').onclick=e=>{
   if(target && tokenViews.has(target.item)) return chooseOperator(tokenViews.get(target.item),target.index)
   if(region) {
     pageEditor.pick(region)
-    locateField(region)
+    editReading(region,(x-region.x)/(region.width||1))
   }
 }
 // Align insertions and omissions so one missing character does not mark the rest of the line.
@@ -520,7 +527,7 @@ $('parts').addEventListener('focusin',event=>{
     if(!panel.contains(event.target) && event.target!==panel.field) panel.hidden=true
   }
 })
-function toneEditor(parent,input,onChoose,visible=()=>true,inline=false) {
+function toneEditor(parent,input,{onChoose,visible=()=>true,inline=false,enable}={}) {
   const panel=document.createElement('section'),tokens=document.createElement('div'),choices=document.createElement('div')
   panel.className=inline?'toneEditor inlineTones':'toneEditor'
   tokens.className='toneTokens'
@@ -558,6 +565,22 @@ function toneEditor(parent,input,onChoose,visible=()=>true,inline=false) {
       choices.append(button)
     })
   }
+  if(!inline) input.editReading=fraction=>{
+    if(!visible()) return
+    // A single OCR box may contain several syllables. Select the one at
+    // the tap, retaining the exact spaces on both sides of the edit.
+    if(!readings.length) {
+      input.focus({preventScroll:true})
+      return
+    }
+    const at=fraction*input.value.length
+    const distance=r=>Math.max(0,r.start-at,at-r.end)
+    const reading=readings.reduce((a,b)=>distance(a)<=distance(b)?a:b)
+    const index=readings.indexOf(reading)
+    enable?.()
+    input.setSelectionRange(reading.start,reading.end)
+    show(index)
+  }
   function follow() {
     if(document.activeElement!==input || composing) return
     const start=input.selectionStart,end=input.selectionEnd
@@ -583,7 +606,10 @@ function toneEditor(parent,input,onChoose,visible=()=>true,inline=false) {
       button.type='button'
       button.textContent=reading.raw
       button.setAttribute('aria-expanded','false')
-      button.onclick=()=>show(current===index?-1:index)
+      button.onclick=()=>{
+        if(current!==index) enable?.()
+        show(current===index?-1:index)
+      }
       tokens.append(button)
     }
     if(document.activeElement===input) follow()
@@ -630,7 +656,9 @@ function optionEditor(group,item,input) {
     }
     row.append(check,'选项 '+(i+1),value)
     field.append(row)
-    toneEditor(field,value)
+    toneEditor(field,value,{enable:()=>{
+      if(!check.checked && !check.disabled) check.click()
+    }})
     const alternatives=document.createElement('div')
     alternatives.className='toneEditor toneTokens'
     field.append(alternatives)
@@ -827,7 +855,9 @@ function renderParts() {
       bar.className='formula'
       tokenViews.set(item,input)
       equationBar(input,bar)
+      const pronunciation=!!item.phonetic || row.type==='拼音选择' || row.type==='拼音填空'
       input.onselect=()=>{
+        if(pronunciation && /[a-z]/i.test(input.value[input.selectionStart]||'')) return
         if(!input.dataset.cell && input.selectionEnd===input.selectionStart+1 && !$('operatorPicker').open)
           chooseOperator(input,input.selectionStart)
       }
@@ -863,6 +893,7 @@ function renderParts() {
         }
         group.append(label)
       }
+      let enableReading
       if(item.phonetic) {
         const caption=document.createElement('label'),box=document.createElement('input')
         box.type='checkbox'
@@ -876,6 +907,11 @@ function renderParts() {
             input.dispatchEvent(new Event('input',{bubbles:true}))
           }
           refreshPaper()
+        }
+        enableReading=()=>{
+          // Never replace a Chinese prompt and all of its options when
+          // the user only tapped one reading or its surrounding label.
+          if(!box.checked && !item.phonetic.options && !/[一-龥]/.test(input.value)) box.click()
         }
         input.addEventListener('input',()=>{box.checked=!examLanguage.useClip(item)})
         group.append(caption)
@@ -893,8 +929,11 @@ function renderParts() {
       }
       const updateOptions=optionEditor(group,item,input)
       group.append(bar,input)
-      const updateTones=toneEditor(group,input,()=>{if(item.phonetic) item.asText=true},
-        ()=>!item.phonetic?.options || !examLanguage.useClip(item),!item.phonetic)
+      const updateTones=toneEditor(group,input,{
+        onChoose:()=>{if(item.phonetic) item.asText=true},
+        visible:()=>!item.phonetic?.options || !examLanguage.useClip(item),
+        inline:!pronunciation,enable:enableReading
+      })
       const updateDots=emphasisEditor(group,input,item)
       modelReview.highlight(item,input)
       if(item===row.items[0] && ['单元','标题','题干','补充','大题'].includes(row.type)) {

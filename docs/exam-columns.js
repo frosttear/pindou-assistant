@@ -728,10 +728,6 @@ const pageEditor=(()=>{
     }
     if(active.type==='信息栏') positions.push(select('信息栏格式',[['','自动'],['brackets','括号'],['lines','下划线']],
       group.headerStyle||'',v=>group.headerStyle=v))
-    if(['标题','信息栏','题干','大题','单元','补充'].includes(active.type) && !active.grid) {
-      select('字体',[['',active.autoFace?'自动 · '+({kai:'楷体',serif:'宋体',sans:'黑体'}[active.autoFace]):'自动'],['sans','黑体'],['serif','宋体'],['kai','楷体']],group.face||'',v=>group.face=v)
-      select('字重',[['',active.autoBold?'自动 · 加粗':'自动'],['normal','常规'],['bold','加粗']],group.weight||'',v=>group.weight=v)
-    }
     const multi=bands.size>1
     if(multi) {
       if(hasAnswerLine(active)) {
@@ -798,7 +794,27 @@ const pageEditor=(()=>{
     }
     if(active.clip && !active.redraw) {
       positions.unshift(sizeControls(group),pictureControlsForLayout(group))
-    } else select('字号',[['',active.autoSize?'自动 · '+active.autoSize+' pt':'自动'],[9,'9 pt'],[11,'11 pt'],[12,'12 pt'],[14,'14 pt'],[16,'16 pt'],[18,'18 pt'],[22,'22 pt'],[26,'26 pt'],[30,'30 pt']],group.size||'',v=>group.size=Number(v))
+    } else {
+      // Typography follows the printable text, including reflowed grids.
+      select('字体',[['',active.autoFace?'自动 · '+({kai:'楷体',serif:'宋体',sans:'黑体'}[active.autoFace]):'自动'],['sans','黑体'],['serif','宋体'],['kai','楷体']],group.face||'',v=>group.face=v)
+      select('字重',[['',active.autoBold?'自动 · 加粗':'自动'],['normal','常规'],['bold','加粗']],group.weight||'',v=>group.weight=v)
+      select('字号',[['',active.autoSize?'自动 · '+active.autoSize+' pt':'自动'],[9,'9 pt'],[11,'11 pt'],[12,'12 pt'],[14,'14 pt'],[16,'16 pt'],[18,'18 pt'],[22,'22 pt'],[26,'26 pt'],[30,'30 pt']],group.size||'',v=>group.size=Number(v))
+      const original=active.items.filter(examLanguage.useClip)
+      if(original.length) {
+        const note=document.createElement('p'),correct=document.createElement('button')
+        note.textContent='原图片段转成文字后才能换字体。'
+        correct.textContent='校对拼音'
+        correct.onclick=()=>{
+          const item=original.includes(selection?.item)?selection.item:original[0]
+          const options=item.phonetic.keepTick?null:item.phonetic.options
+          const target=options?.includes(selectedItem)?selectedItem:options?.find(o=>!o.use)||item
+          pageEditor.close('print')
+          editReading({id:active.id,item:target})
+        }
+        note.append(correct)
+        tools.append(note)
+      }
+    }
     if(selection?.picture) positions.unshift(numberControls(active,group,rows.slice(0,index)))
     select('下方留白',[['','自动'],[0,'无'],[24,'小'],[48,'中'],[96,'大'],[144,'特大']],group.space??'',v=>{
       if(v==='') delete group.space
