@@ -598,7 +598,7 @@ const nativeExam=(()=>{
       // to an unrelated run, or erase a deliberate horizontal adjustment.
       const compact=auto && first && items.includes(first.item) &&
         (!count || Math.abs(blocks[start+count-1].x+blocks[start+count-1].available+2*unit-first.x)<.1)
-      wordNumbers.push({start,count,depth:plan.depth,compact})
+      wordNumbers.push({start,end:blocks.length,count,depth:plan.depth,compact,manualSize:!!row.size})
     }
     // Each level has a shared number column. Continuations start at the
     // same body position, including the lines beside a cropped diagram.
@@ -763,7 +763,7 @@ const nativeExam=(()=>{
       return [pad,span-pad-Math.min(span*.3,(row.rightIndent||0)*em)]
     }
     // Keep Word cells and runs before PDF-specific vector decoration.
-    const tables=[],tableLines=new Set()
+    const tables=[],boxes=[],wordBorders=new Set()
     const pageMargin=margin,pageWidth=width
     for(const [i,row] of active.entries()) {
       const prev=active[i-1],kind=row.type,items=row.items
@@ -863,7 +863,8 @@ const nativeExam=(()=>{
           const dy=Math.max(-room-above/2,Math.min(room+below/2,desired))
           row.imageRange.dy=dy
           if(imageNumber && !caption) imageNumber.y=mid+dy-Math.max(0,h/2-6*unit)
-          pictures.push({id:row.id,item:items[0],clip:row.clip,tone:row.pictureTone,image:row.imageSize,x,y:mid-h/2+dy,w:span,h})
+          pictures.push({id:row.id,item:items[0],clip:row.clip,tone:row.pictureTone,image:row.imageSize,x,y:mid-h/2+dy,w:span,h,
+            inline:!caption && x>=pageMargin-.01 && x+span<=pw-pageMargin+.01,marker:imageNumber})
           if(left) textX=x+span+18
           textWidth=left?margin+width-textX:x-margin-18
         } else if(row.figure) {
@@ -986,6 +987,7 @@ const nativeExam=(()=>{
           if(j<items.length) {block(items[j],x+4,cell-8,10.5,true);cells.push(blocks.at(-1))}
         }
       } else if(kind==='算式' || kind==='并列题' || kind==='选项' || row.grid) {
+        const first=blocks.length
         items.forEach((item,j)=>{
           const [offset,cell]=cellAt(j,width)
           const x=margin+offset
@@ -994,9 +996,14 @@ const nativeExam=(()=>{
           else block(item,x+cell*.12,cell*.68,12)
           if(row.choiceBoxes) {
             const cx=x+cell*.84+dx(item),r=5.3*unit
-            lines.push([cx-r,y-r,cx+r,y-r],[cx+r,y-r,cx+r,y+r],[cx+r,y+r,cx-r,y+r],[cx-r,y+r,cx-r,y-r])
+            const edges=[[cx-r,y-r,cx+r,y-r],[cx+r,y-r,cx+r,y+r],[cx+r,y+r,cx-r,y+r],[cx-r,y+r,cx-r,y-r]]
+            lines.push(...edges)
+            // Word can keep a square in the same row as its expression.
+            boxes.push({x:cx,y,size:2*r})
+            edges.forEach(edge=>wordBorders.add(edge))
           }
         })
+        for(let j=first;j<blocks.length;j++) blocks[j].wordColumn=true
       } else if(kind==='示意图') {
         const span=width*.66,left=pictureLeft((pw-span)/2,span)
         const labels=prev?.type==='示意图'
@@ -1020,11 +1027,11 @@ const nativeExam=(()=>{
         const indent=!row.align && !row.autoAlign && !row.paragraph && prev?.type==='题干' && !starts[i]?16:0
         textLine(row,items,pageMargin,pageWidth,0,indent)
       }
-      if(row.grids || kind==='表格') for(let j=lineStart;j<lines.length;j++) tableLines.add(lines[j])
+      if(row.grids || kind==='表格') for(let j=lineStart;j<lines.length;j++) wordBorders.add(lines[j])
       y+=height/2+work(row,i)*unit
     }
     // Split at visual boundaries only. Source offsets stay valid for editing.
-    const word={blocks,tables,numbers:wordNumbers,lines:lines.filter(line=>!tableLines.has(line))}
+    const word={blocks,tables,boxes,numbers:wordNumbers,lines:lines.filter(line=>!wordBorders.has(line))}
     const decorated=[],checkSymbols=[]
     for(const b of blocks) {
       const {item,text,size,offset=0}=b
