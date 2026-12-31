@@ -45,6 +45,11 @@ const assert=require('node:assert/strict')
       return Math.round(dx/scale)
     }
     const check=(a,b,delta)=>assert.ok(Math.abs(a-b-delta)<1.1,JSON.stringify({a,b,delta}))
+    assert.ok(await p.isHidden('#panSheet'))
+    assert.ok(await p.evaluate(()=>{
+      const event=new Event('dragstart',{bubbles:true,cancelable:true})
+      return !$('examBrand').dispatchEvent(event) && getComputedStyle(document.documentElement).overscrollBehavior==='none'
+    }))
     const orig=await coords()
     await p.tap('#moveLine')
     const left=await drag(1,-10)
@@ -90,6 +95,9 @@ const assert=require('node:assert/strict')
     await p.tap('#panSheet')
     await drag(1,10)
     assert.deepEqual(await coords(),first)
+    await p.selectOption('#paperScale','100')
+    assert.ok(await p.isHidden('#panSheet'))
+    assert.equal(await p.getAttribute('#moveItem','aria-pressed'),'true')
     await p.tap('#finishLayout')
     assert.deepEqual(await coords(),first)
     const restored=await p.evaluate(async snapshot=>{

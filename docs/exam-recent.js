@@ -5,7 +5,7 @@ const recentExams=(()=>{
   const limit=5
   const controls=['shape','identity','ticks','boxes','ink','pen','pencil','strength','sensitivity']
   const list=$('recentList'),notice=$('recentNotice')
-  let current,timer,connection
+  let current,timer,connection,previousVersion
   function unavailable() {
     notice.textContent='本机记录不可用，请检查浏览器存储权限和剩余空间。'
   }
@@ -44,7 +44,12 @@ const recentExams=(()=>{
   function remember(id) {
     try {history.replaceState({...history.state,examId:id},'')} catch { /* list still works */ }
   }
-  function attach(id,bytes,type) {
+  function setBackup(version) {
+    previousVersion=version
+    $('undoScan').hidden=!version
+  }
+  function attach(id,bytes,type,version) {
+    setBackup(version)
     clearTimeout(timer);timer=null
     current=id?{id,bytes,type}:null
     remember(id)
@@ -61,15 +66,19 @@ const recentExams=(()=>{
     clearTimeout(timer);timer=null
     if(current) timer=setTimeout(save,400)
   }
+  // Deliberately exclude previousVersion here. A paper has only one backup.
+  function snapshot() {
+    const pane=$('paperPreview').parentElement
+    return {turn:sheetTurn,draft,strokes:structuredClone(strokes),paperView,scale:$('paperScale').value,
+      left:pane.scrollLeft,top:pane.scrollTop,proofTop:$('proofList').scrollTop,
+      block:pageEditor.active?$('pageBlock').value:null,
+      options:controls.map(id=>[id,$(id).type==='checkbox'?$(id).checked:$(id).value])}
+  }
   async function save() {
     clearTimeout(timer);timer=null
     const entry=current
     if(!entry || scanController || (!draft && !$('retryScan').hidden)) return
-    const pane=$('paperPreview').parentElement
-    const data={id:entry.id,time:Date.now(),name:$('name').textContent,turn:sheetTurn,
-      draft,strokes,paperView,scale:$('paperScale').value,left:pane.scrollLeft,top:pane.scrollTop,
-      proofTop:$('proofList').scrollTop,block:pageEditor.active?$('pageBlock').value:null,
-      options:controls.map(id=>[id,$(id).type==='checkbox'?$(id).checked:$(id).value])}
+    const data={id:entry.id,time:Date.now(),name:$('name').textContent,...snapshot(),previousVersion}
     try {
       await transaction('readwrite',(papers,photos)=>{
         if(entry.bytes) photos.put({bytes:entry.bytes,type:entry.type},entry.id)
@@ -128,12 +137,25 @@ const recentExams=(()=>{
     if(data.block!==null) {
       pageEditor.open()
       $('pageBlock').value=data.block
-      $('pageBlock').onchange()
+      $('pageBlock').dispatchEvent(new Event('change'))
     }
     const pane=$('paperPreview').parentElement
     pane.scrollTo(data.left,data.top)
     $('proofList').scrollTop=data.proofTop
     layoutMessage(draft.fromRepair?'已恢复用修补图识别的电子版。':'已恢复上次校对和排版，可继续修改或下载 PDF。')
+  }
+  $('undoScan').onclick=async()=>{
+    if(!previousVersion || !draft || scanController) return
+    if(!confirm('回退到上次识别前的校对和排版？当前版本将保留，可再次切换。')) return
+    const version=previousVersion
+    setBackup(snapshot())
+    resetLayout()
+    restoreTurn(version.turn)
+    restoreOptions(version)
+    await restore(version)
+    if(draft!==version.draft) return
+    layoutMessage('已回退到上一版，可再次点击切换回来。')
+    save()
   }
   async function remove(id) {
     if(!confirm(id?'删除这份试卷的本机记录？':'清空所有最近试卷和校对记录？')) return
@@ -201,7 +223,7 @@ const recentExams=(()=>{
   result.addEventListener('lostpointercapture',changed)
   document.addEventListener('visibilitychange',()=>{if(document.hidden && timer) save()})
   window.addEventListener('pagehide',()=>{if(timer) save()})
-  return {matches:id=>current?.id===id,attach,read,digest,restoreOptions,restore,save,changed,refresh,unavailable}
+  return {matches:id=>current?.id===id,attach,snapshot,setBackup,read,digest,restoreOptions,restore,save,changed,refresh,unavailable}
 })()
 recentExams.refresh()
 if(history.state?.examId) openFile(null,history.state.examId)

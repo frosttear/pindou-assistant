@@ -71,20 +71,6 @@
     }
     c.restore()
   }
-  // Keep printed labels, brackets and blank lines on the electronic sheet.
-  function coverText(rects,b,text,at) {
-    const labels=identityLabels(text)
-    const hide=(from,to)=>{
-      const value=text.slice(from,to)
-      const first=value.search(/[^\s_:：()（）＿]/)
-      if(first<0) return
-      const end=value.replace(/[\s_()（）＿]+$/,'').length
-      const x=at(text.slice(0,from+first))
-      rects.push([x,b.y-b.size*.72,at(text.slice(0,from+end))-x,b.size*1.44])
-    }
-    if(!labels.length) hide(0,text.length)
-    for(const [i,m] of labels.entries()) hide(m.index+m[0].length,labels[i+1]?.index??text.length)
-  }
   // Combine OCR with printed label matches. Values stop before the following
   // label. For old records, use the original boxes rather than PDF positions.
   function photoMasks(doc,bands) {
@@ -139,27 +125,13 @@
     page=layout
     panels=[
       {w:source.width,h:source.height,draw:c=>c.drawImage(source,0,0),masks:[]},
-      {w:page.pw,h:page.ph,draw:page.draw,masks:[]}
+      {w:page.pw,h:page.ph,draw:page.draw}
     ]
     // Include older drafts, ignored rows and the original photo's paired
     // label detector. Photo eraser settings do not control share privacy.
     const bands=[...(doc.privacyBands||[]),...identityBands(doc.rows,doc.h,doc.w)]
-    const privateIds=new Set()
-    panels[1].draw=(c,textMasks)=>page.draw(c,(block,text,at)=>{
-      if(mask.checked && privateIds.has(block.id)) coverText(textMasks,block,text,at)
-    })
     for(const [a,b,l,r,captions] of photoMasks(doc,bands)) {
       panels[0].masks.push([l*source.width,a*source.height,(r-l)*source.width,(b-a)*source.height,captions])
-      // An original-photo crop may also appear in the typeset panel.
-      for(const pic of page.pictures) {
-        const clip=pic.clip,top=clip.y-clip.h/2,left=clip.x-clip.w/2
-        const start=Math.max(top,a*doc.h),end=Math.min(top+clip.h,b*doc.h)
-        const x=Math.max(left,l*doc.w),right=Math.min(left+clip.w,r*doc.w)
-        if(start<end && x<right) panels[1].masks.push([
-          pic.x+(x-left)*pic.w/clip.w,pic.y+(start-top)*pic.h/clip.h,
-          (right-x)*pic.w/clip.w,(end-start)*pic.h/clip.h
-        ])
-      }
     }
     const byId=new Map()
     for(const b of page.blocks) {
@@ -171,10 +143,7 @@
     for(const row of page.groups) {
       const y=byId.get(row.id)
       if(y==null || !Number.isFinite(row.y)) continue
-      if(identityLabel(row) || bands.some(([a,b])=>row.y/doc.h>=a && row.y/doc.h<=b)) {
-        privateIds.add(row.id)
-        continue
-      }
+      if(identityLabel(row) || bands.some(([a,b])=>row.y/doc.h>=a && row.y/doc.h<=b)) continue
       const name=row.items.map(i=>i.text).join(' ').trim().slice(0,26)||row.type
       anchor.add(new Option(name,String(anchors.length)))
       anchors.push([row.y/doc.h*source.height,y])
@@ -184,7 +153,7 @@
       anchors.push(panels.map(p=>p.h/2))
     }
     anchor.selectedIndex=anchors.reduce((best,a,i)=>Math.abs(a[1]-page.ph/2)<Math.abs(anchors[best][1]-page.ph/2)?i:best,0)
-    $('shareMaskRow').hidden=!panels.some(p=>p.masks.length)
+    $('shareMaskRow').hidden=!panels[0].masks.length
     mask.checked=true
     selectMode('detail')
   }
@@ -250,9 +219,8 @@
         p.x=(width/2-x)/p.scale;p.y=(p.height/2-y)/p.scale
       }
       c.translate(x,y);c.scale(p.scale,p.scale)
-      const covers=p.masks.slice()
-      c.save();p.draw(c,covers);c.restore()
-      if(mask.checked) mosaic(c,p,covers)
+      c.save();p.draw(c);c.restore()
+      if(i===0 && mask.checked) mosaic(c,p,p.masks)
       c.restore()
     }
     const factor=footer/175,mid=h-footer/2

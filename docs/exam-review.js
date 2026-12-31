@@ -9,6 +9,7 @@ function setScanning(active) {
   $('closeProof').disabled=$('rescanOriginal').disabled=active
 }
 function resetLayout() {
+  $('scanDialog').close()
   $('cellPicker').close()
   pageEditor.clear()
   modelReview.reset()
@@ -28,14 +29,20 @@ function syncRegions() {
   regionsMask=draft?buildRegionMask(draft,source):null
   processSheet()
 }
-async function startLayout(input=source) {
-  const previous=draft,repair=input!==source
+async function startLayout(input=source,keep=true,turn=0) {
+  const version=scanController?.version || (draft?recentExams.snapshot():null)
+  const previous=version?.draft,repair=input!==source
+  // Flush the last keystroke before OCR. A reload mid-scan opens this
+  // draft, and failed scans never displace its existing rollback slot.
+  const checkpoint=previous && recentExams.save()
   resetLayout()
+  if(turn) rotateSheet(turn)
   if(location.protocol==='file:') {
     layoutMessage('自动分区需要网页环境，请从站点打开试卷工具。')
     return
   }
   const controller=scanController=new AbortController()
+  controller.version=version
   const {signal}=controller
   const started=Date.now()
   let stage='正在准备识别…',changed=started,timedOut=false
@@ -47,6 +54,8 @@ async function startLayout(input=source) {
   setScanning(true)
   display()
   function restorePrevious(message) {
+    restoreTurn(version.turn)
+    strokes=version.strokes
     draft=previous
     syncRegions()
     renderParts()
@@ -58,6 +67,8 @@ async function startLayout(input=source) {
     if(Date.now()-changed>60000) {timedOut=true;controller.abort()}
   },1000)
   try {
+    if(checkpoint) await checkpoint
+    if(signal.aborted) throw signal.reason
     const auto=input===source && checkDirection
     const scan=await nativeExam.recognize(input,report,signal,auto?()=>rotateSheet(2):null)
     if(auto && !signal.aborted) checkDirection=false
@@ -71,7 +82,7 @@ async function startLayout(input=source) {
     }
     // A repair may have erased a label, but sharing still uses the original.
     next.privacyBands=scan.privacyBands||identityBands(next.rows,next.h,next.w)
-    if(previous) {
+    if(previous && version.turn===sheetTurn) {
       const saved=[...(previous.privacyBands||[]),...identityBands(previous.rows,previous.h,previous.w)]
       for(const band of saved) {
         if(!next.privacyBands.some(([a,b,labels])=>a<=band[0] && b>=band[1] && (labels || !band[2]))) next.privacyBands.push(band)
@@ -80,6 +91,13 @@ async function startLayout(input=source) {
     if(repair) next.fromRepair=true
     if(!scan.words) detectPictures(next,input)
     else if(scan.ctx) examFormat.measure(next,scan.ctx.getImageData(0,0,next.w,next.h).data)
+    examRescan.track(next)
+    const inherit=previous && keep && version.turn===sheetTurn
+    if(inherit && (previous.w!==next.w || previous.h!==next.h)) {
+      restorePrevious('分区尺寸已变化，无法安全合并。可选择全新识别。')
+      return
+    }
+    const summary=inherit?examRescan.inherit(previous,next):previous?'已全新识别。':''
     draft=next
     syncRegions()
     await nativeExam.fonts(report,signal)
@@ -87,13 +105,15 @@ async function startLayout(input=source) {
     renderParts()
     const count=next.rows.filter(r=>!r.keep).length
     const hiddenCells=next.rows.reduce((sum,r)=>sum+r.items.filter(i=>i.cellBackup && !i.text).length,0)
-    const origin=repair?'已用修补图识别。':''
+    if(next.modelEdits) modelReview.restore()
+    const origin=summary+(repair?'已用修补图识别。':'')
     if(next.vocabulary) {
       const blanks=next.rows.filter(r=>r.type==='填空')
       const columns=[...new Set(blanks.map(r=>r.columns))].sort((a,b)=>a-b)
       const prompts=blanks.flatMap(r=>r.items)
       layoutMessage(origin+'单词卷 · '+columns.join('、')+' 栏，已识别 '+prompts.length+' 项，重绘填空线。请核对橙色提示及遗漏，切换到原版可查看照片。')
     } else layoutMessage(origin+(next.rows.length?'已识别 '+next.rows.length+' 行，隐藏 '+count+' 行疑似作答。'+(hiddenCells?'已清空 '+hiddenCells+' 个疑似手写单元格，可点选恢复。':'可对照原版、查看分区或调整版面。'):'未识别到文字，请更换清晰正向照片或手动补充。'))
+    if(version) recentExams.setBackup(version)
   } catch(error) {
     if(controller!==scanController) return
     if(!signal.aborted) console.error(error)
@@ -112,7 +132,7 @@ async function startLayout(input=source) {
       setScanning(false)
       if(draft) {
         recentExams.save()
-        if(draft!==previous) modelReview.run()
+        if(draft!==previous) modelReview.run(!!previous && keep)
       }
     }
   }
@@ -909,17 +929,27 @@ $('insertLine').onclick=()=>{
   renderParts()
   $('parts').lastChild.querySelector('input[type=text]').focus()
 }
-$('rescanOriginal').onclick=()=>{
-  if(confirm('重新识别原图会替换当前校对和排版，继续吗？')) startLayout()
+function chooseScan(repair) {
+  if(!draft) return rescan(repair,true)
+  $('scanTitle').textContent=repair?'用修补后的照片重新识别':'用原图重新识别'
+  $('keepScan').checked=true
+  $('confirmScan').onclick=()=>{
+    $('scanDialog').close()
+    rescan(repair,$('keepScan').checked)
+  }
+  $('scanDialog').showModal()
 }
-$('rescan').onclick=()=>{
-  if(draft && !confirm('用修补后的照片重新识别？成功后会替换当前校对和排版，原图仍会保留。')) return
+$('cancelScan').onclick=()=>$('scanDialog').close()
+$('rescanOriginal').onclick=()=>chooseScan(false)
+$('rescan').onclick=()=>chooseScan(true)
+function rescan(repair,keep) {
+  if(!repair) return startLayout(source,keep)
   if(pending) processSheet()
   const snapshot=document.createElement('canvas')
   snapshot.width=result.width;snapshot.height=result.height
   snapshot.getContext('2d').drawImage(result,0,0)
   $('moreTools').open=false
-  startLayout(snapshot)
+  startLayout(snapshot,keep)
   $('proof').scrollIntoView({block:'nearest'})
 }
 function showProof(show,repair=false) {

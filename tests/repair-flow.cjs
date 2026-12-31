@@ -52,6 +52,7 @@ const {chromium}=require('playwright')
       await repair()
       await page.evaluate(value=>window.outcome=value,outcome)
       await page.click('#rescan')
+      await page.click('#confirmScan')
       if(outcome==='stop') {
         assert.ok(await page.isDisabled('#rescanOriginal'))
         await page.click('#stopScan')
@@ -63,9 +64,11 @@ const {chromium}=require('playwright')
         assert.deepEqual(await edits(),['已校对内容',60])
       }
     }
-    assert.deepEqual(await page.evaluate(()=>[draft.fromRepair,draft.rows[0].items[0].text]),[true,'修补题干'])
+    assert.deepEqual(await page.evaluate(()=>[draft.fromRepair,draft.rows[0].items[0].text]),[true,'已校对内容'])
     assert.deepEqual(await page.evaluate(()=>draft.privacyBands),[[.02,.06]])
     await page.click('#rescanOriginal')
+    await page.check('#freshScan')
+    await page.click('#confirmScan')
     await ready()
     assert.deepEqual(await page.evaluate(()=>[calls.at(-1),!!draft.fromRepair,draft.rows[0].items[0].text]),[[true,0],false,'原图题干'])
     // Old photo-only records used to store an opt-out. They need a first scan too.

@@ -29,7 +29,7 @@ const {execFileSync}=require('node:child_process')
       })
       const rows=['信息栏','题干','题干'].map((type,i)=>{
         const y=[70,320,490][i]
-        return {type,y,keep:true,items:[{x:240,y,w:380,h:22,conf:1,text:['班级（　　） 姓名（　　）','1. 求两个数的和。','2. 求两个数的积。'][i]}]}
+        return {type,y,keep:true,items:[{x:240,y,w:380,h:22,conf:1,text:['班级（　　） 姓名（示例）','1. 求两个数的和。','2. 求两个数的积。'][i]}]}
       })
       // One split label on an ignored row, another dropped by layout.
       rows.push({type:'答题区',keep:false,y:140,items:['姓','名：示例'].map((text,i)=>({x:110+i*55,y:140,w:50,h:22,text,conf:1}))})
@@ -115,9 +115,19 @@ print(cv2.QRCodeDetector().detectAndDecode(image)[0])
       }
       return green>1900 && tiles.size>=5
     }))
+    // The electronic sheet (second half of the stacked comparison) must
+    // be pixel-identical with privacy on/off, even for a filled label.
+    const electronic=()=>p.evaluate(()=>{
+      const c=$('sharePreview'),copy=document.createElement('canvas')
+      copy.width=c.width;copy.height=Math.floor(c.height/2)
+      copy.getContext('2d').drawImage(c,0,copy.height-c.height)
+      return copy.toDataURL()
+    })
+    const masked=await electronic()
     await p.uncheck('#shareMask')
     await ready()
     assert.ok(await red()>1000)
+    assert.ok(masked===await electronic())
     const [download]=await Promise.all([p.waitForEvent('download'),p.click('#saveShare')])
     assert.equal(download.suggestedFilename(),'卷如初-试卷前后对比.png')
     await checkFooter(download)

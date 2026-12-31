@@ -253,12 +253,14 @@ function rotateSheet(turn) {
   redraw()
   $('status').textContent=(turn===2?'已自动转正':'已手动旋转')+' · '+source.width+' × '+source.height
 }
+function restoreTurn(target) {
+  const delta=(target-sheetTurn+4)%4
+  if(delta) rotateSheet(delta===3?-1:delta)
+}
 function manualTurn(turn) {
-  if(draft && !confirm('旋转后将重新分区，替换当前文字校对结果。继续吗？')) return
+  if(draft && !confirm('旋转后将全新识别，成功后可回退到旋转前的版本。继续吗？')) return
   checkDirection=false
-  resetLayout()
-  rotateSheet(turn)
-  startLayout()
+  startLayout(source,false,turn)
 }
 $('turnLeft').onclick=()=>manualTurn(-1)
 $('turnRight').onclick=()=>manualTurn(1)
@@ -302,7 +304,7 @@ async function openFile(file,key) {
     await img.decode()
     if(id!==upload) return
     resetLayout()
-    recentExams.attach(key,saved?null:bytes,image.type)
+    recentExams.attach(key,saved?null:bytes,image.type,data?.previousVersion)
     $('recent').open=false
     const scale=Math.min(1,4096/Math.max(img.width,img.height),Math.sqrt(12000000/(img.width*img.height)))
     const w=Math.max(1,Math.round(img.width*scale)),h=Math.max(1,Math.round(img.height*scale))
@@ -326,12 +328,14 @@ async function openFile(file,key) {
 }
 $('drop').onclick=()=>$('file').click()
 $('file').onchange=e=>{openFile(e.target.files[0]);e.target.value=''}
+// Keep file drops from outside the page, never drag links or selected text.
+document.addEventListener('dragstart',e=>e.preventDefault())
 document.ondragover=e=>{e.preventDefault();document.body.classList.add('over')}
 document.ondragleave=()=>document.body.classList.remove('over')
 document.ondrop=e=>{
   e.preventDefault()
   document.body.classList.remove('over')
-  openFile(e.dataTransfer.files[0])
+  if(e.dataTransfer.files.length) openFile(e.dataTransfer.files[0])
 }
 function settings() {
   const shape=$('shape').checked

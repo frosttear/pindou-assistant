@@ -1,4 +1,8 @@
 *{box-sizing:border-box}
+html,body{overscroll-behavior:none}
+html{overflow-x:clip}
+button,a,summary,canvas,svg,img{-webkit-user-drag:none}
+.paper-scroll,#pageEditor,#proofList{overscroll-behavior:contain}
 body{margin:0;font:14px/1.55 system-ui,"Noto Sans CJK SC",sans-serif;color:#29263f;background:#f6f6fc;--accent:#7044e8;--border:#e6e5ef}
 header,aside,article{background:white;border:1px solid var(--border)}
 nav,main{width:min(1320px,94%);margin:auto}
@@ -92,7 +96,16 @@ article[hidden]{display:none}
 #photoActions p{width:100%}
 #photoActions button{color:var(--accent);background:#f3efff;font-size:13px}
 #photoActions #returnProof{background:var(--accent);color:white}
-#proofStatus{margin:8px 0}
+.scan-info{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:8px 0}
+#proofStatus{flex:1 1 190px}
+#undoScan{color:var(--accent);font-size:13px;background:#f3efff}
+#undoScan[hidden],#panSheet[hidden],#proof:has(#proofBody[hidden]) #undoScan{display:none}
+#scanDialog{width:min(390px,94vw);border:0;border-radius:16px;color:inherit;padding:20px}
+#scanDialog::backdrop{background:#211a3e66}
+#scanDialog label{margin-top:18px;font-weight:600}
+#scanDialog label+p{margin-left:23px}
+#scanDialog h2+p{margin-top:6px}
+#scanDialog div{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
 #proofBody:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:16px;height:72dvh}
 .proof-paper,#pageEditor,#proofList{min-width:0;overflow:auto;padding:10px;border-radius:10px}
 .proof-paper{display:flex;flex-direction:column;min-height:0;overflow:hidden;background:#eeedf6;padding:5px}

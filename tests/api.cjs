@@ -50,12 +50,15 @@ const {chromium}=require('playwright')
     await field.fill('手动修改')
     await page.click('#undoModel')
     assert.equal(await field.inputValue(),'手动修改')
+    await page.evaluate(()=>startLayout())
+    assert.equal(await field.inputValue(),'手动修改')
+    assert.equal(calls.length,2)
     await page.evaluate(async()=>{
       const original=window.fetch
       window.fetch=()=>new Promise(resolve=>window.finishOld=()=>resolve({ok:true,json:()=>({choices:[{message:{content:'[]'}}]})}))
-      await startLayout()
+      await startLayout(source,false)
       window.fetch=original
-      await startLayout()
+      await startLayout(source,false)
     })
     await wait()
     await page.evaluate(()=>finishOld())

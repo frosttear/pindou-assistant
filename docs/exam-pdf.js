@@ -1065,7 +1065,7 @@ const nativeExam=(()=>{
     paintSheet(doc,layout,c,canvas)
   }
   // The share image uses the same page geometry, without editor hits or highlights.
-  function paintSheet(doc,{pw,ph,blocks,lines,pictures},c,canvas,onText) {
+  function paintSheet(doc,{pw,ph,blocks,lines,pictures},c,canvas) {
     c.fillStyle='white';c.fillRect(0,0,pw,ph)
     // Paint the paper and all label backgrounds before any foreground ink.
     c.save()
@@ -1095,7 +1095,6 @@ const nativeExam=(()=>{
       const width=c.measureText(displayed(b)).width
       const scale=Math.min(1,b.available/(width||1))
       const left=b.x+Math.max(0,b.available-width)*(b.center ? .5 : b.right?1:0)
-      if(onText) onText(b,displayed(b),s=>left+c.measureText(s).width*scale)
       if(canvas) canvas.regions.push({id:b.id,line:b.line,imageMarker:b.imageMarker,answerSide:b.answerSide,item:b.editor||b.item,x:left,y:b.y,width:width*scale,size:b.size,...b.cell,sourceY:b.item.y})
       if(canvas) for(let index=0;index<b.text.length;index++) if(operators.includes(b.text[index]) || /[:：]/.test(b.text[index])) {
         const radius=c.measureText(b.text[index]).width*scale/2
@@ -1145,7 +1144,7 @@ const nativeExam=(()=>{
   }
   async function sharePage(doc) {
     const layout=await printLayout(doc)
-    return {...layout,draw:(ctx,onText)=>paintSheet(doc,layout,ctx,null,onText)}
+    return {...layout,draw:ctx=>paintSheet(doc,layout,ctx,null)}
   }
   async function pdf(doc,original=null) {
     const photo=original && new Promise(resolve=>original.toBlob(resolve,'image/jpeg',.94))

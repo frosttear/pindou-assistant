@@ -263,10 +263,10 @@ const modelReview=(()=>{
     status('已撤销 '+count+' 处。'+(changes.length>count?'部分文字已变动或有更新的修改，已保留当前内容。':''))
   }
   $('undoModel').onclick=()=>undo(history.slice().reverse())
-  async function run() {
+  async function run(skipEdits=false) {
     if(!config || !draft || scanController || request) return
     if($('downloadPdf').disabled) return status('请在导出完成后点击重新校对。')
-    const entries=collectEntries()
+    const entries=collectEntries(skipEdits)
     if(!entries.length) return status('没有可校对的标题或题干。')
     const job=request=new AbortController()
     $('downloadPdf').disabled=true

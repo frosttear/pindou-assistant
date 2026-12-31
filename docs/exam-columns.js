@@ -93,6 +93,7 @@ const pageEditor=(()=>{
   function updateMoveTools() {
     $('moveItem').setAttribute('aria-pressed',!browse && !whole)
     $('moveLine').setAttribute('aria-pressed',!browse && whole)
+    $('panSheet').hidden=$('paperScale').value==='100'
     $('panSheet').setAttribute('aria-pressed',browse)
     paper.classList.toggle('browseSheet',browse)
     $('moveAmount').textContent=+offset().toFixed(1)+' pt'
@@ -311,7 +312,14 @@ const pageEditor=(()=>{
   // once per frame and commit one history entry on release.
   paper.addEventListener('pointerdown',e=>{
     suppressClick=false
-    if(panel.hidden || browse || !e.isPrimary || e.button!==0 || drag) return
+    if(panel.hidden || !e.isPrimary || e.button!==0 || drag) return
+    if(browse) {
+      if(e.pointerType==='touch') return // native scrolling and pinch zoom
+      paper.setPointerCapture(e.pointerId)
+      const pane=paper.parentElement
+      drag={pointer:e.pointerId,pane,x:e.clientX+pane.scrollLeft,y:e.clientY+pane.scrollTop}
+      return
+    }
     const box=paper.getBoundingClientRect(),scale=paper.width/(2*box.width)
     const x=(e.clientX-box.left)*scale,y=(e.clientY-box.top)*paper.height/(2*box.height)
     const handle=!whole && paper.rules.find(r=>Math.hypot(r.x+r.width-x,r.y-y)<Math.min(12,7*scale))
@@ -322,6 +330,7 @@ const pageEditor=(()=>{
   })
   paper.addEventListener('pointermove',e=>{
     if(!drag || drag.pointer!==e.pointerId) return
+    if(drag.pane) return drag.pane.scrollTo(drag.x-e.clientX,drag.y-e.clientY)
     const dx=e.clientX-drag.x
     if(!drag.started) {
       if(Math.abs(dx)<4 || Math.abs(dx)<Math.abs(e.clientY-drag.y)) return
@@ -355,7 +364,7 @@ const pageEditor=(()=>{
   }
   for(const event of ['pointerup','pointercancel','lostpointercapture']) paper.addEventListener(event,endMove)
   paper.addEventListener('click',e=>{
-    if(!suppressClick) return
+    if(!browse && !suppressClick) return
     suppressClick=false
     e.stopImmediatePropagation()
   },true)
@@ -648,7 +657,11 @@ const pageEditor=(()=>{
   $('paperScale').onchange=e=>{
     $('paperPreview').style.width=e.target.value+'%'
     if(paperView==='compare') compareSheets.zoom()
-    if(!panel.hidden) reveal()
+    if(!panel.hidden) {
+      if(e.target.value==='100' && browse) {browse=false;draw(false)}
+      else updateMoveTools()
+      reveal()
+    }
   }
   function draw(center=true) {
     init()

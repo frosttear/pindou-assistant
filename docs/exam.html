@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>卷如初 v56 · 试卷去手写</title>
-<link rel="stylesheet" href="exam.css?v=53">
+<title>卷如初 v57 · 试卷去手写</title>
+<link rel="stylesheet" href="exam.css?v=57">
 </head>
 <body>
 <header><nav>
 <a id="examBrand" href="index.html"><svg viewBox="0 0 13 11" width="34"><path fill="#794cff" d="M2 0h3v1h1v1h1V1h1V0h3v1h1v1h1v3h-1v1h-1v1h-1v1H9v1H8v1H7v1H6v-1H5V9H4V8H3V7H2V6H1V5H0V2h1V1h1"/><path fill="white" d="M2 2h2v1H3v1H2z"/></svg>卷如初</a>
-<h1>试卷去手写 <small>v56</small></h1><a class="back" href="index.html">拼豆图纸</a>
+<h1>试卷去手写 <small>v57</small></h1><a class="back" href="index.html">拼豆图纸</a>
 <button class="primary" id="save" data-i="download">排版 PDF</button>
 </nav></header>
 <main>
@@ -73,8 +73,8 @@
 <article id="photo">
 <div id="photoActions" hidden>
 <button id="returnProof">返回电子版</button>
-<button id="rescan">用修补后的照片重新识别</button>
-<p>修补只改变照片。重新识别成功后会替换电子版的校对和排版，原图仍可对照。</p>
+<button id="rescan" aria-haspopup="dialog">用修补后的照片重新识别</button>
+<p>修补只改变照片。重新识别时可保留校对和排版，原图仍可对照。</p>
 </div>
 <div class="head"><h2 data-i="scan">试卷预览</h2>
 <div class="group" id="views"><button>原图</button><button>处理后</button><button>对比</button></div></div>
@@ -90,14 +90,14 @@
 </div>
 </article>
 <article hidden id="proof" aria-labelledby="proofTitle">
-<div class="proof-head"><h2 id="proofTitle">电子试卷</h2><button id="rescanOriginal">用原图重新识别</button><button id="shareCompare" aria-haspopup="dialog">分享对比</button><button class="primary" id="downloadPdf" disabled>下载 PDF</button></div>
-<p id="proofStatus" role="status"></p>
+<div class="proof-head"><h2 id="proofTitle">电子试卷</h2><button id="rescanOriginal" aria-haspopup="dialog">用原图重新识别</button><button id="shareCompare" aria-haspopup="dialog">分享对比</button><button class="primary" id="downloadPdf" disabled>下载 PDF</button></div>
+<div class="scan-info"><p id="proofStatus" role="status"></p><button id="undoScan" hidden>回退到上一版</button></div>
 <button id="stopScan" hidden>停止识别</button><button id="retryScan" hidden>用原图重试</button>
 <div id="proofBody" hidden>
 <div class="proof-paper"><div class="group"><button id="showPrint" aria-pressed="true">电子版</button><button id="showOriginal" aria-pressed="false">原版</button><button id="showCompare" aria-pressed="false">对照</button><button id="showSource" aria-pressed="false">分区图</button><select aria-label="预览缩放" id="paperScale"><option value="100">100%</option><option value="150">150%</option><option value="200">200%</option><option value="300">300%</option></select></div>
 <button id="applyRegions" hidden>按分区图缩进</button>
 <div id="moveTools" hidden>
-<button id="moveItem">单元块</button><button id="moveLine">整行</button><button id="panSheet">浏览</button>
+<button id="moveItem">单元块</button><button id="moveLine">整行</button><button id="panSheet" hidden title="暂停编辑，滑动查看放大的试卷">平移</button>
 <button id="snapMove" aria-pressed="true" title="拖动时自动对齐，按住 Alt 暂停吸附">吸附</button>
 <button id="moveLeft" aria-label="向左微调">←</button><output id="moveAmount"></output><button id="moveRight" aria-label="向右微调">→</button><button id="resetMove">归零</button>
 </div>
@@ -148,6 +148,15 @@
 </div>
 </article>
 </main>
+<dialog id="scanDialog" aria-labelledby="scanTitle">
+<h2 id="scanTitle">重新识别</h2>
+<p>成功后可回退到识别前的版本。每份试卷只保留上一版。</p>
+<label><input name="scanMode" type="radio" id="keepScan" checked>保留校对和排版</label>
+<p>沿用已修改的文字、表格和版面，更新其余内容。</p>
+<label><input name="scanMode" type="radio" id="freshScan">全新识别</label>
+<p>使用新的识别结果，重置校对和排版。</p>
+<div><button id="cancelScan">取消</button><button class="primary" id="confirmScan">开始识别</button></div>
+</dialog>
 <dialog id="shareDialog" aria-labelledby="shareTitle">
 <div class="share-head"><h2 id="shareTitle">分享前后对比</h2><button id="closeShare" autofocus>关闭</button></div>
 <div class="group" id="shareModes" aria-label="对比图版式">
@@ -159,8 +168,8 @@
 <div class="share-zoom"><label for="shareZoom">放大</label><input id="shareZoom" type="range" min="100" max="350" step="5" value="105"><output id="sharePercent" for="shareZoom"></output><button id="shareReset" type="button">重置</button></div>
 <p>上下两张图可分别拖动，调整展示范围。</p>
 </div>
-<label id="shareMaskRow" hidden><input type="checkbox" id="shareMask" checked>给姓名、班级、学号等填写内容打马赛克</label>
-<p>含原图，请检查姓名、学号等个人信息后再分享。</p>
+<label id="shareMaskRow" hidden><input type="checkbox" id="shareMask" checked>仅给原图的姓名、班级、学号等填写内容打马赛克</label>
+<p>电子版和其中的配图不打码，请检查个人信息后再分享。</p>
 <div class="share-actions"><span id="shareStatus" role="status"></span><button id="inspectShare" disabled>查看大图</button><button id="saveShare" disabled>保存高清图</button><button class="primary" id="sendShare" hidden disabled>分享</button></div>
 </dialog>
 <dialog id="shareImage" aria-label="高清对比图">
@@ -246,14 +255,15 @@
 <script src="exam-layout.js?v=47"></script>
 <script src="exam-words.js?v=47"></script>
 <script src="exam-numbers.js?v=43"></script>
-<script src="exam-pdf.js?v=56"></script>
-<script src="exam.js?v=51"></script>
-<script src="exam-columns.js?v=51"></script>
+<script src="exam-pdf.js?v=57"></script>
+<script src="exam.js?v=57"></script>
+<script src="exam-columns.js?v=57"></script>
 <script src="exam-pictures.js?v=51"></script>
 <script src="exam-compare.js?v=34"></script>
-<script src="exam-review.js?v=56"></script>
-<script src="exam-share.js?v=56"></script>
-<script src="exam-corrections.js?v=7"></script>
-<script src="exam-api.js?v=34"></script>
-<script src="exam-recent.js?v=51"></script>
+<script src="exam-rescan.js?v=57"></script>
+<script src="exam-review.js?v=57"></script>
+<script src="exam-share.js?v=57"></script>
+<script src="exam-corrections.js?v=57"></script>
+<script src="exam-api.js?v=57"></script>
+<script src="exam-recent.js?v=57"></script>
 </body></html>
