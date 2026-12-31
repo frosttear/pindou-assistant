@@ -24,7 +24,7 @@ const {chromium}=require('playwright')
         if(window.outcome==='error') throw Error('Simulated recognition error')
         const text=canvas===source?'原图题干':'修补题干'
         const row={type:'题干',keep:true,y:60,items:[{x:120,y:60,w:140,h:22,text,conf:1}]}
-        return {words:{w:400,h:540,rows:window.outcome==='empty'?[]:[row]}}
+        return {privacyBands:canvas===source?[[.02,.06]]:[],words:{w:400,h:540,rows:window.outcome==='empty'?[]:[row]}}
       }
       const c=document.createElement('canvas')
       c.width=400;c.height=540
@@ -64,6 +64,7 @@ const {chromium}=require('playwright')
       }
     }
     assert.deepEqual(await page.evaluate(()=>[draft.fromRepair,draft.rows[0].items[0].text]),[true,'修补题干'])
+    assert.deepEqual(await page.evaluate(()=>draft.privacyBands),[[.02,.06]])
     await page.click('#rescanOriginal')
     await ready()
     assert.deepEqual(await page.evaluate(()=>[calls.at(-1),!!draft.fromRepair,draft.rows[0].items[0].text]),[[true,0],false,'原图题干'])

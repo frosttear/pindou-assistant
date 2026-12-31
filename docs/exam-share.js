@@ -42,11 +42,34 @@
       {w:source.width,h:source.height,draw:c=>c.drawImage(source,0,0),masks:[]},
       {w:page.pw,h:page.ph,draw:page.draw,masks:[]}
     ]
-    for(const row of doc.rows) {
-      if(row.type!=='信息栏') continue
-      const scale=source.height/doc.h
-      const half=Math.max(doc.h*.012,...row.items.map(i=>(i.h||0)*.85))
-      panels[0].masks.push([scale*(row.y-half),scale*half*2])
+    // Include older drafts, ignored rows and the original photo's paired
+    // label detector. Photo eraser settings do not control share privacy.
+    const bands=[...(doc.privacyBands||[]),...identityBands(doc.rows,doc.h)]
+    if(shapes?.fields) {
+      const {fields,w,h}=shapes
+      const first=fields.indexOf(2),last=fields.lastIndexOf(2)
+      if(first>=0) {
+        // The pen detector allows tall strokes. Extend the cover only over
+        // the fields, not across the question above or below the header.
+        let l=w,r=0
+        for(let k=first;k<=last;k++) if(fields[k]===2) {
+          l=Math.min(l,k%w);r=Math.max(r,k%w)
+        }
+        bands.push([Math.floor(first/w)/h,(Math.floor(last/w)+1)/h,(l-2)/w,(r+3)/w])
+      }
+    }
+    for(const [a,b,l=0,r=1] of bands) {
+      panels[0].masks.push([l*source.width,a*source.height,(r-l)*source.width,(b-a)*source.height])
+      // An original-photo crop may also appear in the typeset panel.
+      for(const pic of page.pictures) {
+        const clip=pic.clip,top=clip.y-clip.h/2,left=clip.x-clip.w/2
+        const start=Math.max(top,a*doc.h),end=Math.min(top+clip.h,b*doc.h)
+        const x=Math.max(left,l*doc.w),right=Math.min(left+clip.w,r*doc.w)
+        if(start<end && x<right) panels[1].masks.push([
+          pic.x+(x-left)*pic.w/clip.w,pic.y+(start-top)*pic.h/clip.h,
+          (right-x)*pic.w/clip.w,(end-start)*pic.h/clip.h
+        ])
+      }
     }
     const byId=new Map()
     for(const b of page.blocks) {
@@ -58,8 +81,8 @@
     for(const row of page.groups) {
       const y=byId.get(row.id)
       if(y==null || !Number.isFinite(row.y)) continue
-      if(row.type==='信息栏') {
-        for(const b of page.blocks) if(b.id===row.id) panels[1].masks.push([b.y-b.size*.68,b.size*1.36])
+      if(identityLabel(row) || bands.some(([a,b])=>row.y/doc.h>=a && row.y/doc.h<=b)) {
+        for(const b of page.blocks) if(b.id===row.id) panels[1].masks.push([0,b.y-b.size*.72,page.pw,b.size*1.44])
         continue
       }
       const name=row.items.map(i=>i.text).join(' ').trim().slice(0,26)||row.type
@@ -140,7 +163,7 @@
       c.save();p.draw(c);c.restore()
       if(mask.checked) {
         c.fillStyle='#e5e3ee'
-        for(const [start,size] of p.masks) c.fillRect(0,start,p.w,size)
+        for(const rect of p.masks) c.fillRect(...rect)
       }
       c.restore()
     }

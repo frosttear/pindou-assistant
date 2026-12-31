@@ -69,6 +69,14 @@ async function startLayout(input=source) {
       restorePrevious('没有识别到可用内容。')
       return
     }
+    // A repair may have erased a label, but sharing still uses the original.
+    next.privacyBands=scan.privacyBands||identityBands(next.rows,next.h)
+    if(previous) {
+      const saved=[...(previous.privacyBands||[]),...identityBands(previous.rows,previous.h)]
+      for(const [top,bottom] of saved) {
+        if(!next.privacyBands.some(([a,b])=>a<=top && b>=bottom)) next.privacyBands.push([top,bottom])
+      }
+    }
     if(repair) next.fromRepair=true
     if(!scan.words) detectPictures(next,input)
     else if(scan.ctx) examFormat.measure(next,scan.ctx.getImageData(0,0,next.w,next.h).data)

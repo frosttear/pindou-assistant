@@ -10,6 +10,10 @@ const {execFileSync}=require('node:child_process')
     p.on('pageerror',err=>errors.push(err.message))
     p.setDefaultTimeout(12000)
     await p.goto(process.argv[2]||'http://127.0.0.1:8655/exam.html')
+    assert.deepEqual(await p.evaluate(()=>[
+      identityLabel({text:'Name: Test'}),identityLabel({before:'学 号：123'}),
+      identityLabel({text:'My name is Alex.'}),identityLabel({text:'请写出作者的姓名。'})
+    ]),[true,true,false,false])
     assert.match(await p.title(),/卷如初/)
     assert.equal(await p.textContent('#examBrand'),'卷如初')
     await p.evaluate(async()=>{
@@ -17,6 +21,8 @@ const {execFileSync}=require('node:child_process')
       loadSheet(500,700,c=>{
         c.fillStyle='white';c.fillRect(0,0,500,700)
         c.fillStyle='#df2121';c.fillRect(0,60,500,20)
+        c.fillRect(160,130,65,20)
+        c.fillRect(170,200,80,20)
         c.fillStyle='#184099';c.fillRect(0,300,500,40)
         c.fillStyle='black';c.fillRect(20,370,350,5)
       })
@@ -24,7 +30,10 @@ const {execFileSync}=require('node:child_process')
         const y=[70,320,490][i]
         return {type,y,keep:true,items:[{x:240,y,w:380,h:22,conf:1,text:['姓名（　　）','1. 求两个数的和。','2. 求两个数的积。'][i]}]}
       })
-      draft={w:500,h:700,rows}
+      // One split label on an ignored row, another dropped by layout.
+      rows.push({type:'答题区',keep:false,y:140,items:['姓','名：示例'].map((text,i)=>({x:110+i*55,y:140,w:50,h:22,text,conf:1}))})
+      const privacyBands=identityBands([{text:'姓 名：示例',y:210,h:22}],700)
+      draft={w:500,h:700,rows,privacyBands}
       await nativeExam.fonts()
       renderParts()
     })

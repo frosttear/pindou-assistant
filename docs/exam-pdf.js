@@ -241,7 +241,11 @@ const nativeExam=(()=>{
       }
       const tables=ruledGrids(ctx,w,h)
       const grid=!tables.length && wordGrid(lines,w,h,ctx)
-      if(grid) return {ctx,words:await wordLayout(grid,lines,w,h,read,progress)}
+      if(grid) {
+        const privacyBands=identityBands(lines,h)
+        const words=await wordLayout(grid,lines,w,h,read,progress)
+        return {ctx,words,privacyBands}
+      }
       await splitCalculations(lines,w,read,progress)
       const review=lines.filter(line=>line.conf>.6 && line.text.length>=2 &&
         (line.scores.some(v=>v<.97) || /[0-9+×÷]/.test(line.text)))
@@ -257,7 +261,7 @@ const nativeExam=(()=>{
         line.text=trimmed
         delete line.scores
       }
-      const scan={w,h,ctx,...await readGrids(tables,lines,ctx,read,progress)}
+      const scan={w,h,ctx,privacyBands:identityBands(lines,h),...await readGrids(tables,lines,ctx,read,progress)}
       const layout=examLayout(scan,canvas)
       let loaded=false
       try {

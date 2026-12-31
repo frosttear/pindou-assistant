@@ -1,5 +1,32 @@
 'use strict'
 
+// Retain only vertical ranges from the original OCR, before table extraction,
+// header reconstruction, editing or hiding answers can remove the labels.
+function identityLabel(record) {
+  if(record.type==='信息栏') return true
+  function field(value) {
+    if(typeof value!=='string' || !value) return false
+    const text=value.normalize('NFKC').trim()
+    if(/^(?:(?:student|pupil)(?:'s)?\s+)?name\s*(?:[:_(]|$)/i.test(text)) return true
+    const compact=text.replace(/\s/g,'')
+    return /(?:姓名|学号|考号|准考证号)[:_(]|^(?:学生|考生|家长)?(?:姓名|学号|考号|准考证号)(?:$|[\u3400-\u9fff·]{1,6}$|\d+)|(?:班级|年级|学校).*(?:姓名|学号)/.test(compact)
+  }
+  if(field(record.text) || field(record.before) || field(record.alternative)) return true
+  const items=record.items||[]
+  return items.some(i=>field(i.text)||field(i.before)||field(i.alternative)) ||
+    field(items.map(i=>i.text).join(''))
+}
+function identityBands(records,h) {
+  const bands=[]
+  for(const row of records) {
+    if(!Number.isFinite(row.y) || !identityLabel(row)) continue
+    const boxes=row.bounds?.length?row.bounds:row.items||[row]
+    const half=Math.max(.0085*h,...boxes.map(b=>(b.h||0)*.75))
+    bands.push([(row.y-half)/h,(row.y+half)/h])
+  }
+  return bands
+}
+
 // Locate paired labels on the same header line. Compare printed glyphs
 // after trimming whitespace and normalizing their size and contrast.
 function headerFields(d,w,h,fields) {
