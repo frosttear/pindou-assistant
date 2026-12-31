@@ -92,7 +92,7 @@ Page({
     if(signal.aborted)return
     const doc=scan.words||scan.layout
     if(!doc.rows.length)throw Error('未找到题干，请把整张卷子拍清楚后重试。')
-    if(!scan.words)lib.detectPictures(doc,input)
+    if(!scan.words)lib.detectPictures(doc,input,scan.ctx)
     else lib.examFormat.measure(doc,scan.ctx.getImageData(0,0,doc.w,doc.h).data)
     lib.examRescan.track(doc)
     const count=rows=>(rows||[]).reduce((total,r)=>total+(r.grids?.length||0),0)
@@ -378,6 +378,7 @@ Page({
       item.manual=true;item.asText=true
     })
   },
+  originalDiagram(e){this.change(row=>{row.clip.original=e.detail.value})},
   style(e) {
     const k=e.currentTarget.dataset.key,v=Number(e.detail.value)
     this.change(row=>{

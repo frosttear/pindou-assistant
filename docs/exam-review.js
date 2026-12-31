@@ -91,7 +91,7 @@ async function startLayout(input=source,keep=true,turn=0) {
       }
     }
     if(repair) next.fromRepair=true
-    if(!scan.words) detectPictures(next,input)
+    if(!scan.words) detectPictures(next,input,scan.ctx)
     else if(scan.ctx) examFormat.measure(next,scan.ctx.getImageData(0,0,next.w,next.h).data)
     next.recognizedAt=started
     examRescan.track(next)

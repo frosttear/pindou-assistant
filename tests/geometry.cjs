@@ -1,0 +1,44 @@
+// Serve docs on port 8314. No model or worksheet upload required.
+const {chromium}=require('playwright')
+const assert=require('node:assert/strict')
+;(async()=>{
+  const browser=await chromium.launch()
+  try{
+    const page=await browser.newPage()
+    await page.goto(process.argv[2]||'http://127.0.0.1:8314/exam.html')
+    const result=await page.evaluate(async()=>{
+      const w=900,h=1100
+      loadSheet(w,h,c=>{
+        c.fillStyle='white';c.fillRect(0,0,w,h)
+        c.strokeStyle='#999';c.lineWidth=2
+        for(const x of [110,330,550,730]){
+          c.beginPath();c.moveTo(x,160);c.lineTo(x+50,260);c.lineTo(x-50,260);c.closePath();c.stroke()
+          c.strokeRect(x-13,282,26,26)
+        }
+        c.fillStyle='#111';c.fillRect(325,290,10,10)
+        c.strokeRect(110,440,120,90)
+        c.beginPath();c.moveTo(320,495);c.lineTo(790,495);c.stroke()
+        c.beginPath();c.moveTo(535,460);c.lineTo(535,550);c.stroke()
+        c.fillStyle='#aaa';c.fillRect(110,730,140,90);c.fillRect(410,730,140,90)
+      })
+      const prompt=(text,y)=>({type:'题干',keep:true,y,items:[{x:220,y,w:340,h:24,text}]})
+      const doc={w,h,rows:[prompt('1.选择三角形，在里画“✓”。',100),prompt('2.将图形的边展开在射线上。',380),
+        prompt('3.长方形的阴影面积是多少？',670),prompt('4.计算下列算式。',930)]}
+      detectPictures(doc,source,nativeExam.prepare(source,w,h))
+      const pics=doc.rows.filter(r=>r.clip)
+      function pixel(box,x,y){
+        const c=pictureCanvas(doc,box)
+        return c.getContext('2d').getImageData(Math.floor(x-box.x+box.w/2),Math.floor(y-box.y+box.h/2),1,1).data[0]
+      }
+      const [choice,ray,fill]=pics.map(r=>r.clip)
+      const original={...choice,original:true}
+      const layout=await nativeExam.sharePage(doc)
+      return {count:layout.pictures.length,squares:choice.geometry.squares.length,
+        blank:pixel(choice,330,295)>245,restore:pixel(original,330,295)<50,
+        line:[494,495,496].some(y=>pixel(ray,535,y)<190),arc:pixel(ray,535,475)>245,
+        shaded:pixel(fill,140,770)<220,label:doc.rows[0].items[0].text.includes('在□里')}
+    })
+    assert.deepEqual(result,{count:3,squares:4,blank:true,restore:true,line:true,arc:true,shaded:true,label:true})
+    console.log('Geometry groups, 4 choices, restoration, construction line and shading passed')
+  } finally {await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})

@@ -13,7 +13,7 @@
       <button bindtap="rescan" data-i="{{index}}">重新识别</button>
       <button class="quiet" bindtap="remove" data-i="{{index}}">删除</button>
     </view>
-    <view class="foot">PaperNovo 2.4.2 · Refresh your papers. Renew your learning.</view>
+    <view class="foot">PaperNovo 2.5 · Refresh your papers. Renew your learning.</view>
   </view>
   <view wx:if="{{screen!=='home'}}" class="row tools">
     <button class="quiet" bindtap="home">试卷首页</button>
@@ -89,6 +89,7 @@
       <view class="row"><text>保留这一行</text><switch checked="{{row.keep}}" bindchange="toggle" color="#6942dc"/><button class="quiet" disabled="{{!canUndo}}" bindtap="undo">撤销</button></view>
       <block wx:if="{{panel==='text'}}">
         <view wx:if="{{row.clip}}">
+          <view class="row" wx:if="{{row.clip.geometry}}">保留原图痕迹<switch checked="{{!!row.clip.original}}" bindchange="originalDiagram" color="#6942dc"/></view>
           配图去底强度 · {{row.pictureTone?row.pictureTone.strength:100}}%
           <slider min="0" max="100" value="{{row.pictureTone?row.pictureTone.strength:100}}" data-key="pictureTone" bindchange="style" activeColor="#6942dc"/>
           <view class="muted">调到 0% 保留原图灰度，100% 自动提白纸张。</view>

@@ -41,9 +41,15 @@ function picturePaper(left,top,width,height,{raw,paper,columns,tile}) {
   return {rgb,cols,rows}
 }
 
-function tonePicture(canvas,left,top,width,height,{strength=100,color='#ffffff'}={},sheet={raw,paper,columns,tile}) {
+function tonePicture(canvas,left,top,width,height,{strength=100,color='#ffffff'}={},sheet={raw,paper,columns,tile},shaded=false) {
   if(!strength || !sheet.paper) return
   const {rgb,cols,rows}=picturePaper(left,top,width,height,sheet)
+  // Filled diagrams can span several paper tiles. Use the surrounding
+  // light tiles to prevent shaded areas from fading into the background.
+  if(shaded) {
+    const light=Math.max(...rgb)
+    for(let i=0;i<rgb.length;i++)rgb[i]=Math.max(rgb[i],light-8)
+  }
   const target=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16))
   const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height
   const frame=ctx.getImageData(0,0,w,h),d=frame.data
@@ -76,7 +82,7 @@ function tonePicture(canvas,left,top,width,height,{strength=100,color='#ffffff'}
 const picturePreviews=new WeakMap()
 function picturePreview(doc,box,max,tone) {
   if(box.printInk) return pictureCanvas(doc,box,max)
-  const key=[doc.w,doc.h,box.x,box.y,box.w,box.h,max,tone?.strength,tone?.color].join(',')
+  const key=[doc.w,doc.h,box.x,box.y,box.w,box.h,box.original,max,tone?.strength,tone?.color].join(',')
   const saved=picturePreviews.get(box)
   if(saved?.image===paper && saved?.key===key) return saved.canvas
   const canvas=pictureCanvas(doc,box,max,tone)
@@ -103,7 +109,8 @@ function pictureCanvas(doc,box,max=2200,tone,sheet) {
       d[k]=d[k+1]=d[k+2]=255-(ink-13)*2.4
     }
     ctx.putImageData(frame,0,0)
-  } else if(tone!==null) tonePicture(c,box.x*sx-w/2,box.y*sy-h/2,w,h,tone,sheet)
+  } else if(tone!==null) tonePicture(c,box.x*sx-w/2,box.y*sy-h/2,w,h,tone,sheet,box.geometry?.shaded)
+  if(box.geometry && !box.original && tone!==null)cleanGeometry(c,box,tone?.color||'#ffffff',tone?.strength??100)
   return c
 }
 function pictureRow(clip) {
@@ -117,7 +124,7 @@ function registerFigure(doc,row) {
   const {top,bottom}=row.figure
   row.clip=pictureBox(doc,row.left,top-2,row.left+row.width,bottom+2)
 }
-function detectPictures(doc,input=source) {
+function detectPictures(doc,input=source,scanCtx) {
   doc.picturesChecked=true
   const {w,h,rows}=doc
   const reserved=[],prompts=[]
@@ -218,6 +225,193 @@ function detectPictures(doc,input=source) {
     rows.push(...added)
     rows.sort((a,b)=>a.y-b.y)
   }
+  if(scanCtx)geometryPictures(doc,scanCtx)
+}
+
+// Geometry diagrams can be much lighter than text. Find groups between
+// prompts using local contrast and bridge short breaks in thin strokes.
+function geometryComponents(ink,w,h) {
+  const seen=ink.slice(),queue=new Int32Array(w*h),parts=[]
+  for(let k=0;k<seen.length;k++) {
+    if(!seen[k])continue
+    let l=w,r=0,t=h,b=0,n=1
+    queue[0]=k;seen[k]=0
+    for(let j=0;j<n;j++){
+      const p=queue[j],x=p%w,y=Math.floor(p/w)
+      l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y)
+      for(let v=p-2*w;v<=p+2*w;v+=w) for(let u=v-2;u<=v+2;u++) {
+        if(seen[u] && Math.abs(u%w-x)<=2){queue[n++]=u;seen[u]=0}
+      }
+    }
+    if(r-l>12 && b-t>10) parts.push({l,r,t,b,n})
+  }
+  return parts
+}
+function geometryPictures(doc,ctx) {
+  const {w,h,rows}=doc
+  const text=r=>r.items.map(i=>i.text).join('')
+  const prose=rows.filter(r=>r.keep && !r.clip && (r.grids || r.pair || /[一-龥]{3}/.test(text(r))))
+  const added=[],replaced=new Set()
+  for(const [i,row] of prose.entries()) {
+    const prev=prose[i-1]
+    const prompt=(prev && row.y-prev.y<w*.065 && !/^\s*\d+[.、．]/.test(text(row))?text(prev):'')+text(row)
+    if(row.grids||row.pair||!/(图形|[边角方梯圆]形|线段|射线|周长|面积|圆规|直线)/.test(prompt))continue
+    const next=prose[i+1]
+    const top=Math.round(row.y+Math.max(...row.items.map(v=>v.h))*.45)
+    const end=Math.min(h,Math.round(row.y+w*.45),Math.round(next?next.y-Math.max(...next.items.map(v=>v.h))*.55:h*.96))
+    if(end-top<w*.07)continue
+    const height=end-top,d=ctx.getImageData(0,top,w,height).data,ink=new Uint8Array(w*height)
+    for(let j=0;j<ink.length;j++)if(d[4*j]<232)ink[j]=1
+    const parts=geometryComponents(ink,w,height)
+    const construction=/展开|圆规|射线|直线/.test(prompt)
+    const lines=construction?gridStrokes(w,height,(x,y)=>y>=0&&y<height&&ink[y*w+x],w*.22,.05):[]
+    // A construction line is paired with a separate shape at the same height.
+    // Keep the printed endpoint and label, replace only the working span.
+    const rays=lines.filter(g=>g.start>w*.1 && g.end<w*.98 && g.mid>8 && g.mid<height-8)
+    const shapes=parts.filter(p=>{
+      const dx=p.r-p.l,dy=p.b-p.t
+      if(dx<w*.054 || dy<w*.042 || dx>w*.48 || dy>w*.32 || p.l<5 || p.r>w-5 ||
+        dx/dy<.32 || dx/dy>4 || p.n<1.35*(dx+dy))return false
+      if(rays.some(g=>g.start<p.r && g.end>p.l && g.mid>=p.t-4 && g.mid<=p.b+4))return false
+      // Require outlines spanning most rows and columns, not a few connected letters.
+      let wide=0,tall=0
+      for(let y=p.t;y<=p.b;y+=2) {
+        let a=p.l,b=p.r
+        while(a<b && !ink[y*w+a])a++
+        while(b>a && !ink[y*w+b])b--
+        if(b-a>dx*.32)wide++
+      }
+      for(let x=p.l;x<=p.r;x+=2) {
+        let a=p.t,b=p.b
+        while(a<b && !ink[a*w+x])a++
+        while(b>a && !ink[b*w+x])b--
+        if(b-a>dy*.32)tall++
+      }
+      return wide>dy*.18 && tall>dx*.18
+    })
+    if(!shapes.length)continue
+    const paired=rays.filter(g=>shapes.some(p=>p.r<g.start && g.mid>=p.t-w*.025 && g.mid<=p.b+w*.025))
+    const squares=parts.filter(p=>{
+      const dx=p.r-p.l,dy=p.b-p.t
+      if(dx<w*.016 || dx>w*.052 || Math.abs(dx-dy)>dx*.23)return false
+      if(!shapes.some(q=>p.t>q.b && p.t-q.b<w*.055 && p.l>=q.l-4 && p.r<=q.r+4))return false
+      // A square needs ink along all four sides, even when the middle is ticked.
+      for(let side=0;side<4;side++){
+        let hits=0
+        for(let k=0;k<20;k++)for(let j=0;j<=4;j++){
+          const x=side<2?Math.round(p.l+dx*k/20):side===2?p.l+j:p.r-j
+          const y=side>=2?Math.round(p.t+dy*k/20):side===0?p.t+j:p.b-j
+          if(ink[y*w+x]){hits++;break}
+        }
+        if(hits<14)return false
+      }
+      return true
+    })
+    const choices=squares.length>=2
+    const pad=Math.round(w*.024)
+    const panels=shapes.map(p=>{
+      // For shaded regions locate the solid upper edge below marginal notes.
+      const filled=p.n>(p.b-p.t)*(p.r-p.l)*.30
+      let y=p.t
+      if(filled)for(let v=p.t;v<=p.t+(p.b-p.t)*.35;v++){
+        let hits=0
+        for(let x=p.l;x<=p.r;x++)hits+=ink[v*w+x]
+        if(hits>(p.r-p.l)*.83){y=v;break}
+      }
+      return {l:p.l-pad,r:p.r+pad,t:y-(filled?1:pad),b:p.b+(choices?3:pad),filled}
+    })
+    const strokes=paired.map(g=>{
+      const x=g.start+pad-2
+      let y=Math.round(g.at(x)),peak=0
+      for(let j=y-3,stop=y+3;j<=stop;j++){
+        let count=0
+        for(let u=x-10;u<=x+10;u++)count+=ink[j*w+u]
+        if(count>peak){peak=count;y=j}
+      }
+      return {x,y,end:g.end}
+    })
+    for(const g of strokes)panels.push({l:g.x-pad*2,r:g.x+2,t:g.y-pad,b:g.y+pad})
+    if(choices) {
+      // A broken or segmented reference line above the options may not form
+      // one connected component. Preserve the entire strip if it spans them.
+      const end=Math.min(...shapes.map(p=>p.t))
+      for(let y=5;y<end;y++){
+        let hits=0
+        for(let x=0;x<w;x++)hits+=ink[y*w+x]
+        if(hits>w*.12){
+          panels.push({l:Math.round(w*.05),r:Math.round(w*.95),t:Math.max(0,y-pad),b:end})
+          break
+        }
+      }
+    }
+    const l=Math.max(0,Math.min(...panels.map(p=>p.l)))
+    const r=Math.min(w,Math.max(...panels.map(p=>p.r),...strokes.map(g=>g.end+4)))
+    const t=Math.max(0,Math.min(...panels.map(p=>p.t)))
+    const b=Math.min(height,Math.max(...panels.map(p=>p.b),...squares.map(p=>p.b+6)))
+    const clip=pictureBox(doc,l,top+t,r,top+b)
+    const overlaps=rows.filter(q=>q.clip && pictureOverlap(clip,q.clip))
+    if(overlaps.some(q=>q.figure||q.pair) || rows.some(q=>q.grids && q.bounds?.some(g=>pictureOverlap(clip,g))))continue
+    if(!paired.length && !choices && shapes.length===1 && overlaps.length)continue
+    const shaded=panels.some(p=>p.filled)
+    if(paired.length || choices || shaded){
+      clip.geometry={l,t,panels,strokes,shaded,squares:choices?squares:[]}
+    }
+    if(choices)for(const item of row.items){
+      item.text=item.text.replace(/在(里|内|中)(?=画|打|划)/,'在□$1')
+    }
+    // A detached measurement following a complete instruction is a possible
+    // answer. Keep it separately recoverable from the region view.
+    if(paired.length && row.items.length>1){
+      const last=row.items.at(-1),before=row.items.at(-2)
+      if(/[。！？]$/.test(before.text) && last.x-before.x-(before.w+last.w)/2>w*.025 &&
+        /^[（(]?[\d. -]+(?:[cm]?m|厘米|毫米)?$/i.test(last.text) && /\d/.test(last.text)){
+        row.items.pop()
+        added.push({type:'答题区',keep:false,y:last.y,items:[last],left:last.x-last.w/2,width:last.w})
+      }
+    }
+    row.text=text(row)
+    for(const q of overlaps)replaced.add(q)
+    added.push(pictureRow(clip))
+  }
+  if(added.length)doc.rows=rows.filter(r=>!replaced.has(r)).concat(added).sort((a,b)=>a.y-b.y)
+}
+
+function cleanGeometry(canvas,box,color,strength) {
+  const {l,t,panels,strokes,squares}=box.geometry
+  const ctx=canvas.getContext('2d')
+  ctx.save()
+  ctx.scale(canvas.width/box.w,canvas.height/box.h)
+  ctx.translate(-l,-t)
+  // Fill only gaps between the retained parts of the source. Use a union
+  // mask so overlapping labels do not cut holes into the adjacent panel.
+  const frame=ctx.getImageData(0,0,canvas.width,canvas.height)
+  const mask=new Uint8Array(canvas.width*canvas.height)
+  for(const p of panels){
+    const x=Math.max(0,Math.floor((p.l-l)*canvas.width/box.w))
+    const end=Math.min(canvas.width,Math.ceil((p.r-l)*canvas.width/box.w))
+    const bottom=Math.min(canvas.height,Math.ceil((p.b-t)*canvas.height/box.h))
+    for(let y=Math.max(0,Math.floor((p.t-t)*canvas.height/box.h));y<bottom;y++)mask.fill(1,y*canvas.width+x,y*canvas.width+end)
+  }
+  const rgb=[1,3,5].map(j=>parseInt(color.slice(j,j+2),16))
+  for(let i=0;i<mask.length;i++)for(let c=0;c<3;c++){
+    const k=4*i+c
+    if(!mask[i])frame.data[k]=rgb[c]
+    else if(strength && !box.geometry.shaded && color==='#ffffff'){
+      const contrast=255-frame.data[k]
+      frame.data[k]=255-Math.max(0,contrast-16)*1.55
+    }
+  }
+  ctx.putImageData(frame,0,0)
+  ctx.strokeStyle='#303030';ctx.lineWidth=1.6
+  for(const g of strokes){
+    ctx.beginPath();ctx.moveTo(g.x,g.y);ctx.lineTo(g.end,g.y);ctx.stroke()
+  }
+  ctx.fillStyle=color
+  for(const s of squares){
+    ctx.fillRect(s.l-2,s.t-2,s.r-s.l+4,s.b-s.t+4)
+    ctx.strokeRect(s.l+1,s.t+1,s.r-s.l-2,s.b-s.t-2)
+  }
+  ctx.restore()
 }
 
 function pictureControls(group,row) {
@@ -239,6 +433,17 @@ function pictureControls(group,row) {
       $('cropPicture')?.click()
     }
     bar.append(crop,edit)
+    if(row.clip.geometry){
+      const mode=document.createElement('button')
+      mode.textContent=row.clip.original?'清理作图痕迹':'保留原图痕迹'
+      mode.onclick=()=>{
+        row.clip.original=!row.clip.original
+        mode.textContent=row.clip.original?'清理作图痕迹':'保留原图痕迹'
+        refreshPaper()
+        recentExams.changed()
+      }
+      bar.append(mode)
+    }
   }
   if(row.figure) {
     const mode=document.createElement('button')
