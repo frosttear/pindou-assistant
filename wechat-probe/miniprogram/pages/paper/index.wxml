@@ -12,7 +12,7 @@
       <view class="grow" data-i="{{index}}" bindtap="open"><view class="heading">{{item.title}}</view><view class="muted">{{item.date}} · 继续校对</view></view>
       <button class="quiet" bindtap="remove" data-i="{{index}}">删除</button>
     </view>
-    <view class="foot">PaperNovo 2.1 · Refresh your papers. Renew your learning.</view>
+    <view class="foot">PaperNovo 2.2 · Refresh your papers. Renew your learning.</view>
   </view>
   <view wx:if="{{screen!=='home'}}" class="row tools">
     <button class="quiet" bindtap="home">试卷首页</button>

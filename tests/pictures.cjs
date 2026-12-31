@@ -13,7 +13,7 @@ const assert=require('node:assert/strict')
       const pen=input.getContext('2d')
       pen.fillStyle='white';pen.fillRect(0,0,900,600)
       pen.fillStyle='#aaa';pen.fillRect(100,230,500,2)
-      function sample(mid,second){
+      function sample(mid,second,fragment){
         const line=(type,y,labels)=>({type,y,keep:true,items:labels.map(([x,text])=>({x,y,text,w:65,h:20}))})
         const doc={w:900,h:600,rows:[
           line('算式',215,[[240,'1.5km'],[480,second]]),
@@ -21,13 +21,23 @@ const assert=require('node:assert/strict')
           line('题干',250,[[100,'甲站'],[360,'乙站'],[600,'丙站']]),
           line('题干',310,[[200,'请计算路程。']])
         ]}
+        if(fragment){
+          doc.rows[1].keep=false
+          Object.assign(doc.rows[1].items[0],fragment)
+        }
         detectPictures(doc,input)
         return printableGroups(doc).map(r=>r.type)
       }
-      return [sample('##','800米'),sample('另起一题','800米'),sample('##','12+3')]
+      return [sample('##','800米'),sample('另起一题','800米'),sample('##','12+3'),
+        sample('A b.','800米',{w:18,h:7,conf:.57}),
+        sample('A b.','800米',{w:18,h:20,conf:.57}),
+        sample('A b.','800米',{w:18,h:7,conf:.98}),
+        sample('A b.','800米',{w:18,h:7,conf:.57,x:800})]
     })
     assert.deepEqual(routes[0],['配图','题干'])
     assert.ok(!routes[1].includes('配图') && !routes[2].includes('配图'))
+    assert.deepEqual(routes[3],routes[0])
+    assert.ok(routes.slice(4).every(rows=>!rows.includes('配图')))
     const count=await page.evaluate(async()=>{
       await nativeExam.fonts()
       loadSheet(960,1280,c=>{

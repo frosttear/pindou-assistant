@@ -136,9 +136,18 @@ function detectPictures(doc,input=source) {
     if(bottom.items.length<3 || bottom.figure || bottom.clip || bottom.grids || bottom.pair) continue
     // An icon or a segment of the connector can appear as its own OCR row.
     // Only bridge short noise, never a line of prose or a table.
+    const heights=bottom.items.map(v=>v.h).sort((a,b)=>a-b)
+    const size=heights[Math.floor(heights.length/2)]
+    const noise=(row,v)=>{
+      if(/^[^\p{L}\p{N}]{0,3}$/u.test(v.text)) return true
+      // A tiny part of an icon can decode as letters in another renderer.
+      // Only bridge hidden, uncertain fragments close to a stop.
+      return row.type==='答题区' && !row.keep && !v.manual && v.conf<.8 &&
+        v.h<size*.6 && v.w<size*2 && bottom.items.some(stop=>Math.abs(v.x-stop.x)<size*2)
+    }
     let j=i-1
     while(j>0 && i-j<=2 && !rows[j].clip && !rows[j].grids &&
-      rows[j].items.every(v=>/^[^\p{L}\p{N}]{0,3}$/u.test(v.text))) j--
+      rows[j].items.every(v=>noise(rows[j],v))) j--
     const top=rows[j]
     if(top.figure || top.clip || top.grids || top.pair || bottom.y-top.y>w*.1) continue
     const lengths=top.items.filter(v=>/^\s*\d+(?:[.．]\d+)?\s*(?:[ckm]?m|米|千米|公里|厘米|毫米)\s*$/i.test(v.text))
