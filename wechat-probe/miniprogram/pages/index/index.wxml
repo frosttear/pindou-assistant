@@ -1,0 +1,43 @@
+<view class="wrap">
+  <view class="heading row">
+    <image class="logo" src="/icon.png" />
+    <view class="grow">
+      <view class="title">原生推理验证</view>
+      <view class="meta">{{env.model}} · {{env.system}}</view>
+    </view>
+    <text class="version">v1.0</text>
+  </view>
+  <view class="panel">
+    <view class="row">
+      <text class="strong">本机模型 {{cached || 0}} / 4</text>
+      <text class="meta">微信 {{env.wechat}} · 基础库 {{env.sdk}}</text>
+    </view>
+    <view class="bar">
+      <view wx:for="{{rows}}" wx:key="id" class="baritem {{item.status}}"></view>
+    </view>
+    <view class="tip">{{tip}}</view>
+    <button class="primary" disabled="{{busy || !available}}" bindtap="start">{{busy ? '处理中…' : '测试全部模型'}}</button>
+    <view class="actions row">
+      <button disabled="{{busy}}" bindtap="importModels">导入离线包</button>
+      <button disabled="{{!canCopy || busy}}" bindtap="copy">{{done ? '复制测试报告' : '复制上次报告'}}</button>
+    </view>
+  </view>
+  <view class="row section">
+    <text class="strong">与网页版对照</text>
+    <text class="meta">每项 2 组输入 · FP32</text>
+  </view>
+  <view wx:for="{{rows}}" wx:key="id" class="card">
+    <view class="row">
+      <view class="grow">
+        <view class="strong">{{item.title}}</view>
+        <view class="meta">{{item.size}} MiB</view>
+      </view>
+      <text class="tag {{item.status}}">{{item.label}}</text>
+      <button class="single" disabled="{{busy || !available}}" bindtap="start" data-id="{{item.id}}">单测</button>
+    </view>
+    <view class="info" wx:if="{{item.info}}">{{item.info}}</view>
+    <view class="result" wx:for="{{item.lines}}" wx:for-item="line" wx:key="*this">{{line}}</view>
+  </view>
+  <view class="notes">首次联网约 17 MiB。也可将 jzx-models.zip 发到文件传输助手，从聊天导入。仅检测内置样张，报告保存在本机，含设备型号和微信版本。</view>
+  <button class="clear" disabled="{{busy || !cached}}" bindtap="clearModels">清除模型缓存</button>
+</view>

@@ -1,0 +1,9 @@
+{
+  "pages": ["pages/index/index"],
+  "window": {
+    "navigationBarTitleText": "卷知新 · 模型验证",
+    "navigationBarTextStyle": "black",
+    "navigationBarBackgroundColor": "#f6f5fb",
+    "backgroundColor": "#f6f5fb"
+  }
+}
