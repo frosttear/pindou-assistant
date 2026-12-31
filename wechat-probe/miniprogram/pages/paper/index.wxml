@@ -10,9 +10,10 @@
     <view class="empty" wx:if="{{!history.length}}">拍下第一张试卷，识别后可在这里继续校对。</view>
     <view class="card row" wx:for="{{history}}" wx:key="id">
       <view class="grow" data-i="{{index}}" bindtap="open"><view class="heading">{{item.title}}</view><view class="muted">{{item.date}} · 继续校对</view></view>
+      <button bindtap="rescan" data-i="{{index}}">重新识别</button>
       <button class="quiet" bindtap="remove" data-i="{{index}}">删除</button>
     </view>
-    <view class="foot">PaperNovo 2.2 · Refresh your papers. Renew your learning.</view>
+    <view class="foot">PaperNovo 2.3 · Refresh your papers. Renew your learning.</view>
   </view>
   <view wx:if="{{screen!=='home'}}" class="row tools">
     <button class="quiet" bindtap="home">试卷首页</button>
@@ -40,13 +41,13 @@
   <view hidden="{{screen!=='edit' && screen!=='preview'}}">
     <view class="row tabs" wx:if="{{screen==='edit'}}">
       <button wx:for="{{views}}" wx:key="id" class="{{mode===item.id?'active':''}}" bindtap="view" data-id="{{item.id}}">{{item.name}}</button>
+      <button wx:if="{{!inBook}}" class="rescan" bindtap="rescan">重新识别</button>
       <button wx:if="{{!inBook}}" bindtap="rotate">旋转重识</button>
     </view>
     <view wx:else class="row"><button data-i="-1" bindtap="pageMove" disabled="{{!page}}">上一页</button>{{page+1}} / {{pages}}<button data-i="1" bindtap="pageMove" disabled="{{page+1>=pages}}">下一页</button></view>
     <view wx:if="{{screen==='edit' && mode==='photo' && !inBook}}" class="row">
       <button bindtap="frame">{{framing?'取消框选':'框取配图'}}</button>
       <text wx:if="{{framing}}">{{corner?'点另一个对角，可滚动原图':'点配图的一个角'}}</text>
-      <button wx:else bindtap="rescan">用原图重新识别</button>
     </view>
     <scroll-view scroll-y class="sheet" style="height:{{screen==='preview'?65:36}}vh">
       <canvas type="2d" id="preview" bindtouchstart="touch" bindtap="tap" style="width:690rpx;height:{{690*ratio}}rpx"/>

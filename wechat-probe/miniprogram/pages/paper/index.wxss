@@ -26,6 +26,7 @@ button.main{color:white;background:#6942df}
 .tools .grow{text-align:center}
 .tabs{background:#ece9f5;border-radius:20rpx;padding:8rpx;gap:4rpx}
 .tabs button{font-size:26rpx;line-height:66rpx;background:transparent;color:#625976}
+.tabs button.rescan{background:#6942df;color:white;flex:1.15}
 .tabs button.active{color:#663ed3;background:#fff;box-shadow:0 1rpx 6rpx #ddd7ec}
 .sheet{background:#fff;margin-top:14rpx;border-radius:12rpx}
 .field,.option{display:block;margin:20rpx 0;padding-top:18rpx;border-top:1rpx solid #eeeaf7}

@@ -151,7 +151,18 @@ try {
   page.home()
   page.open(event({i:0}));await job
   check(page.sheet.doc.rows[second].indent===1,'history')
-  const other=load(root+'shelf').add(image,structuredClone(page.sheet.doc),0)
+  const originalId=page.sheet.id,shelf=load(root+'shelf')
+  page.rescan(event());await job
+  check(page.sheet.id!==originalId && shelf.read(originalId).rows[second].indent===1,'rescan preserves history')
+  page.home()
+  const oldIndex=page.data.history.findIndex(r=>r.id===originalId)
+  const scan=page.scan
+  let args
+  page.scan=(...input)=>{args=input}
+  page.rescan(event({i:oldIndex}));await job
+  check(args[0]===page.data.history[oldIndex].path,'rescan selected historical photo')
+  page.scan=scan
+  const other=shelf.add(image,shelf.read(originalId),0)
   page.edit(other,await bridge.loadImage(image))
   page.tab(event({id:'choose'}));page.checks(event({},['1']));page.add()
   page.book()

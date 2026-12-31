@@ -88,10 +88,13 @@ Page({
     const sheet=shelf.add(path,doc,turn,digest)
     this.edit(sheet,input)
   },
-  rescan() {
+  rescan(e) {
+    const home=this.data.screen==='home'
+    const sheet=home?this.data.history[index(e)]:this.sheet
+    if(!sheet || (!home && this.data.inBook))return
     this.task('重新识别',async()=>{
-      if(this.save() && await ask('按当前方向重新识别并另存一份，原卷和手工校对仍保留在历史记录。'))
-        await this.scan(this.sheet.path,this.sheet.turn,this.sheet.digest)
+      if((home || this.save()) && await ask('用原图重新识别并另存一份。原卷和手工校对保留在最近试卷中。',sheet.title))
+        await this.scan(sheet.path,sheet.turn,sheet.digest)
     })
   },
   rotate() {
