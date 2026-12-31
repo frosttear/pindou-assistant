@@ -138,31 +138,31 @@ function processSheet() {
   redraw()
 }
 
-function paint(stroke,a,b) {
-  output.lineCap='round'
-  output.lineWidth=stroke.width
+function paint(stroke,a,b,pen=output,restore=originalPattern,erase=paperPattern) {
+  pen.lineCap='round'
+  pen.lineWidth=stroke.width
   if(stroke.geometry) {
     if(a===b) return
-    output.strokeStyle='#333'
-    output.beginPath()
-    if(stroke.geometry===4) output.strokeRect(a[0],a[1],b[0]-a[0],b[1]-a[1])
+    pen.strokeStyle='#333'
+    pen.beginPath()
+    if(stroke.geometry===4) pen.strokeRect(a[0],a[1],b[0]-a[0],b[1]-a[1])
     else {
-      output.moveTo(...a)
-      output.lineTo(...b)
-      output.stroke()
+      pen.moveTo(...a)
+      pen.lineTo(...b)
+      pen.stroke()
     }
     return
   }
-  output.strokeStyle=stroke.restore?originalPattern:paperPattern
-  output.beginPath()
+  pen.strokeStyle=stroke.restore?restore:erase
+  pen.beginPath()
   if(a===b) {
-    output.fillStyle=output.strokeStyle
-    output.arc(...a,stroke.width/2,0,Math.PI*2)
-    output.fill()
+    pen.fillStyle=pen.strokeStyle
+    pen.arc(...a,stroke.width/2,0,Math.PI*2)
+    pen.fill()
   } else {
-    output.moveTo(...a)
-    output.lineTo(...b)
-    output.stroke()
+    pen.moveTo(...a)
+    pen.lineTo(...b)
+    pen.stroke()
   }
 }
 let originalPattern, paperPattern

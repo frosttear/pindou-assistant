@@ -87,7 +87,7 @@ const practiceBook=(()=>{
       if(layout[prop]) layout[prop]=Object.fromEntries(Object.entries(layout[prop]).filter(([key])=>refs.has(key))
         .map(([key,v])=>[refs.get(key).join(':'),v]))
     }
-    return structuredClone({rows,layout,w,h,vocabulary,formatMeasured,practiceDefaults})
+    return structuredClone({rows,layout,w,h,vocabulary,formatMeasured,practiceDefaults,repairStrokes:doc.repairStrokes})
   }
 
   // Decode one historical sheet at a time, only if an actual crop is

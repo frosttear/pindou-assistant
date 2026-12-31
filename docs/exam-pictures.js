@@ -20,12 +20,13 @@ async function saveRepairPhoto(doc,input) {
   if(!photo)throw Error('修补图保存失败')
   doc.fromRepair=true
   doc.repairPhoto=photo
+  doc.repairStrokes=structuredClone(strokes)
   repairImages.set(photo,input)
 }
 function repairedArea(clip,doc) {
   if(!clip)return false
   const sx=doc.w/source.width,sy=doc.h/source.height
-  return strokes.some(s=>s.points.some(([x,y],i)=>{
+  return (doc.repairStrokes||strokes).some(s=>s.points.some(([x,y],i)=>{
     const [u,v]=s.points[i-1]||[x,y]
     return pictureOverlap(clip,{x:(u+x)*sx/2,y:(v+y)*sy/2,
       w:(Math.abs(u-x)+s.width)*sx,h:(Math.abs(v-y)+s.width)*sy})
@@ -143,7 +144,23 @@ function pictureCanvas(doc,box,max=2200,tone,sheet) {
     }
     ctx.putImageData(frame,0,0)
   } else if(tone!==null) tonePicture(c,box.x*sx-w/2,box.y*sy-h/2,w,h,tone,sheet,box.geometry?.shaded)
-  if(box.geometry && !box.original && tone!==null)cleanGeometry(c,box,tone?.color||'#ffffff',tone?.strength??100)
+  if(box.geometry && !box.original && tone!==null) {
+    const color=tone?.color||'#ffffff'
+    const edits=doc.repairStrokes
+    const ctx=c.getContext('2d')
+    // Freeze the toned, repaired crop before automatic cleaning. Replay only
+    // brush footprints over the result. Other parts retain their clean rays.
+    const restore=edits?.some(s=>s.restore)?ctx.createPattern(c,'no-repeat'):null
+    cleanGeometry(c,box,color,tone?.strength??100)
+    if(edits?.length) {
+      const u=c.width/w,v=c.height/h
+      for(const s of edits) {
+        const stroke={...s,width:s.width*Math.min(u,v)}
+        const points=s.points.map(([x,y])=>[(x-box.x*sx+w/2)*u,(y-box.y*sy+h/2)*v])
+        points.forEach((p,i)=>paint(stroke,points[i-1]||p,p,ctx,restore,color))
+      }
+    }
+  }
   return c
 }
 function pictureRow(clip) {
@@ -285,6 +302,7 @@ function geometryPictures(doc,ctx) {
   const text=r=>r.items.map(i=>i.text).join('')
   const prose=rows.filter(r=>r.keep && !r.clip && (r.grids || r.pair || /[一-龥]{3}/.test(text(r))))
   const added=[],replaced=new Set()
+  let reference=doc.repairPhoto?null:ctx
   for(const [i,row] of prose.entries()) {
     const prev=prose[i-1]
     const prompt=(prev && row.y-prev.y<w*.065 && !/^\s*\d+[.、．]/.test(text(row))?text(prev):'')+text(row)
@@ -295,9 +313,15 @@ function geometryPictures(doc,ctx) {
     if(end-top<w*.07)continue
     const height=end-top,d=ctx.getImageData(0,top,w,height).data,ink=new Uint8Array(w*height)
     for(let j=0;j<ink.length;j++)if(d[4*j]<232)ink[j]=1
+    // A repair can create hard edges at an erasure boundary or a shadow.
+    // Measure straight lines and solid fills against the camera image, but
+    // continue to detect new shapes and render pixels from the repair.
+    reference??=nativeExam.prepare(source,w,h)
+    const original=reference===ctx?d:reference.getImageData(0,top,w,height).data
+    const mark=(x,y)=>y>=0 && y<height && original[(y*w+x)*4]<232
     const parts=geometryComponents(ink,w,height)
     const construction=/展开|圆规|射线|直线/.test(prompt)
-    const lines=construction?gridStrokes(w,height,(x,y)=>y>=0&&y<height&&ink[y*w+x],w*.22,.05):[]
+    const lines=construction?gridStrokes(w,height,mark,w*.22,.05):[]
     // A construction line is paired with a separate shape at the same height.
     // Keep the printed endpoint and label, replace only the working span.
     const rays=lines.filter(g=>g.start>w*.1 && g.end<w*.98 && g.mid>8 && g.mid<height-8)
@@ -348,10 +372,11 @@ function geometryPictures(doc,ctx) {
       let y=p.t
       if(filled)for(let v=p.t;v<=p.t+(p.b-p.t)*.35;v++){
         let hits=0
-        for(let x=p.l;x<=p.r;x++)hits+=ink[v*w+x]
+        for(let x=p.l;x<=p.r;x++)hits+=mark(x,v)
         if(hits>(p.r-p.l)*.83){y=v;break}
       }
-      return {l:p.l-pad,r:p.r+pad,t:y-(filled?1:pad),b:p.b+(choices?3:pad),filled}
+      const margin=filled?Math.min(pad,4):pad
+      return {l:p.l-margin,r:p.r+margin,t:y-(filled?0:pad),b:p.b+(choices?3:margin),filled}
     })
     const strokes=paired.map(g=>{
       const x=g.start+pad-2
@@ -368,10 +393,34 @@ function geometryPictures(doc,ctx) {
       // A broken or segmented reference line above the options may not form
       // one connected component. Preserve the entire strip if it spans them.
       const end=Math.min(...shapes.map(p=>p.t))
+      const segments=gridStrokes(w,end,(x,y)=>y>=0 && y<end && original[(y*w+x)*4]<249,w*.18,.05)
+      // Strengthen only a single nearly continuous line. Leave separate
+      // segments, labels and dots in the retained strip intact.
+      const line=segments.length===1 && segments[0].score>(segments[0].end-segments[0].start)*.82 && segments[0]
       for(let y=5;y<end;y++){
         let hits=0
         for(let x=0;x<w;x++)hits+=ink[y*w+x]
-        if(hits>w*.12){
+        if(hits>w*.12 || line && y===line.mid){
+          if(line && Math.abs(line.mid-y)<5) {
+            // gridStrokes expands ink by one pixel to find broken lines.
+            // Fit the actual centre instead of drawing a parallel second edge.
+            let n=0,sx=0,sy=0,sxx=0,sxy=0
+            for(let x=line.start;x<line.end;x++) {
+              const mid=Math.round(line.at(x))
+              let weight=0,total=0
+              for(let j=Math.max(0,mid-3);j<=Math.min(end-1,mid+3);j++) {
+                const ink=255-original[(j*w+x)*4]
+                weight+=ink;total+=ink*(j+.5)
+              }
+              if(!weight)continue
+              n++;sx+=x;sy+=total/weight;sxx+=x*x;sxy+=x*total/weight
+            }
+            if(n>(line.end-line.start)*.8) {
+              const slope=(n*sxy-sx*sy)/(n*sxx-sx*sx)
+              const at=x=>sy/n+slope*(x-sx/n)
+              strokes.push({x:line.start,y:at(line.start),end:line.end,endY:at(line.end)})
+            }
+          }
           panels.push({l:Math.round(w*.05),r:Math.round(w*.95),t:Math.max(0,y-pad),b:end})
           break
         }
@@ -409,6 +458,31 @@ function geometryPictures(doc,ctx) {
   if(added.length)doc.rows=rows.filter(r=>!replaced.has(r)).concat(added).sort((a,b)=>a.y-b.y)
 }
 
+// Ignore small, isolated bleed-through in otherwise blank choice panels.
+// Keep connected outlines, labelled vertices and the dots on reference lines.
+function cleanChoiceNoise(frame,scale) {
+  const {width:w,height:h,data:d}=frame
+  const span=Math.max(3,Math.round(scale*9))
+  const seen=new Uint8Array(w*h),queue=new Int32Array(w*h)
+  for(let k=0;k<seen.length;k++) {
+    if(seen[k] || d[k*4+1]>235)continue
+    let l=w,r=0,t=h,b=0,n=1,peak=255
+    queue[0]=k;seen[k]=1
+    for(let i=0;i<n;i++) {
+      const j=queue[i],x=j%w,y=Math.floor(j/w)
+      l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y)
+      peak=Math.min(peak,d[j*4+1])
+      for(let v=j-w;v<=j+w;v+=w)for(let u=v-1;u<=v+1;u++) {
+        if(seen[u]===0 && Math.abs(u%w-x)<=1 && d[u*4+1]<=235) {
+          seen[u]=1;queue[n++]=u
+        }
+      }
+    }
+    if(r-l>=span || b-t>=span || peak<75 || Math.abs(r-l-(b-t))>span*.45)continue
+    for(let i=0;i<n;i++)d.fill(255,queue[i]*4,queue[i]*4+3)
+  }
+}
+
 function cleanGeometry(canvas,box,color,strength) {
   const {l,t,panels,strokes,squares}=box.geometry
   const ctx=canvas.getContext('2d')
@@ -429,15 +503,17 @@ function cleanGeometry(canvas,box,color,strength) {
   for(let i=0;i<mask.length;i++)for(let c=0;c<3;c++){
     const k=4*i+c
     if(!mask[i])frame.data[k]=rgb[c]
-    else if(strength && !box.geometry.shaded && color==='#ffffff'){
+    else if(strength && color==='#ffffff'){
       const contrast=255-frame.data[k]
-      frame.data[k]=255-Math.max(0,contrast-16)*1.55
+      const enhanced=box.geometry.shaded?Math.max(0,contrast-5)*1.32:Math.max(0,contrast-14)*1.95
+      frame.data[k]=255-contrast-(enhanced-contrast)*Math.min(1,strength/100)
     }
   }
+  if(squares.length && color==='#ffffff' && strength>=100)cleanChoiceNoise(frame,canvas.width/box.w)
   ctx.putImageData(frame,0,0)
   ctx.strokeStyle='#303030';ctx.lineWidth=1.6
   for(const g of strokes){
-    ctx.beginPath();ctx.moveTo(g.x,g.y);ctx.lineTo(g.end,g.y);ctx.stroke()
+    ctx.beginPath();ctx.moveTo(g.x,g.y);ctx.lineTo(g.end,g.endY??g.y);ctx.stroke()
   }
   ctx.fillStyle=color
   for(const s of squares){

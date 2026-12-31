@@ -24,7 +24,8 @@ const {chromium}=require('playwright')
         if(window.outcome==='error') throw Error('Simulated recognition error')
         const text=canvas===source?'原图题干':'修补题干'
         const row={type:'题干',keep:true,y:60,items:[{x:120,y:60,w:140,h:22,text,conf:1}]}
-        return {privacyBands:canvas===source?[[.02,.06]]:[],words:{w:400,h:540,rows:window.outcome==='empty'?[]:[row]}}
+        const picture=pictureRow({x:105,y:210,w:60,h:60,geometry:{l:0,t:0,panels:[],strokes:[],squares:[]}})
+        return {privacyBands:canvas===source?[[.02,.06]]:[],words:{w:400,h:540,rows:window.outcome==='empty'?[]:[row,picture]}}
       }
       const c=document.createElement('canvas')
       c.width=400;c.height=540
@@ -75,6 +76,17 @@ const {chromium}=require('playwright')
       examRescan.inherit(old,next)
       return next.rows.map(r=>r.clip.x)
     }),[105])
+    assert.ok(await page.evaluate(()=>draft.repairStrokes.length && draft.repairStrokes!==strokes))
+    assert.equal(await page.evaluate(()=>!!draft.rows[1].clip.original),false)
+    // Older repaired drafts disabled cleanup implicitly. Re-enable it only
+    // for legacy brush contacts. A new explicit user choice must survive.
+    assert.deepEqual(await page.evaluate(()=>[true,false].map(legacy=>{
+      const old=structuredClone(draft),next=structuredClone(draft)
+      if(legacy)delete old.repairStrokes
+      old.rows[1].clip.original=true
+      examRescan.inherit(old,next)
+      return !!next.rows[1].clip.original
+    })),[false,true])
     // The original remains an independent reference. Crops and exports must
     // read the immutable repair, even after the working canvas changes.
     const pixels=()=>page.evaluate(async()=>{

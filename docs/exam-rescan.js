@@ -103,6 +103,10 @@ const examRescan=(()=>{
     const matches=match(old.rows,next.rows)
     let review=0
     old.rows.forEach((row,i)=>{
+      // v73 set "original" after tracking for any brush contact. Don't carry
+      // that automatic opt-out into a new repair with local stroke replay.
+      if(old.fromRepair && !old.repairStrokes && next.repairStrokes && row.clip?.geometry &&
+         row.clip.original && repairedArea(row.clip,next)) delete row.clip.original
       const j=matches.get(i),fresh=next.rows[j]
       const adjusted=row.scanLine!==lineState(row)
       const keep=adjusted || row.items.some(edited) || fixed.has(i)

@@ -30,6 +30,9 @@ const assert=require('node:assert/strict')
           c.beginPath();c.moveTo(x,160);c.lineTo(x+50,260);c.lineTo(x-50,260);c.closePath();c.stroke()
           c.strokeRect(x-13,282,26,26)
         }
+        // One faint measurement line with a tiny break and a detached speck.
+        c.fillStyle='#e9e9e9';c.fillRect(135,132,210,2);c.fillRect(347,132,270,2)
+        c.fillStyle='#aaa';c.fillRect(290,125,2,2)
         c.fillStyle='#111';c.fillRect(325,290,10,10)
         c.strokeRect(110,440,120,90)
         c.beginPath();c.moveTo(320,495);c.lineTo(790,495);c.stroke()
@@ -47,13 +50,26 @@ const assert=require('node:assert/strict')
       }
       const [choice,ray,fill]=pics.map(r=>r.clip)
       const original={...choice,original:true}
+      const reference=choice.geometry.strokes.length===1 && pixel(choice,346,133)<200
+      const noise=pixel(choice,290,125)>245
+      // A repair in one location must not opt the entire crop out of cleaning.
+      doc.repairStrokes=[
+        {width:10,points:[[470,495]]},
+        {width:12,points:[[535,480]],restore:true},
+        {width:3,points:[[585,487],[625,487]],geometry:3}
+      ]
+      const erased=pixel(ray,470,495)>245
+      const restored=pixel(ray,535,480)<210
+      const added=pixel(ray,610,487)<140
+      const clean=pixel(ray,535,510)>245
+      delete doc.repairStrokes
       const layout=await nativeExam.sharePage(doc)
-      return {count:layout.pictures.length,squares:choice.geometry.squares.length,
+      return {reference,noise,erased,restored,added,clean,count:layout.pictures.length,squares:choice.geometry.squares.length,
         blank:pixel(choice,330,295)>245,restore:pixel(original,330,295)<50,
         line:[494,495,496].some(y=>pixel(ray,535,y)<190),arc:pixel(ray,535,475)>245,
         shaded:pixel(fill,140,770)<220,label:doc.rows[0].items[0].text.includes('在□里')}
     })
-    assert.deepEqual(result,{count:3,squares:4,blank:true,restore:true,line:true,arc:true,shaded:true,label:true})
+    assert.deepEqual(result,{reference:true,noise:true,erased:true,restored:true,added:true,clean:true,count:3,squares:4,blank:true,restore:true,line:true,arc:true,shaded:true,label:true})
     console.log('Geometry groups, 4 choices, restoration, construction line and shading passed')
   } finally {await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

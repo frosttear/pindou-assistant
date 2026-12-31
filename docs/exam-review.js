@@ -104,10 +104,6 @@ async function startLayout(input=source,keep=true,turn=0) {
       return
     }
     const summary=inherit?examRescan.inherit(previous,next):previous?'已全新识别。':''
-    if(repair)for(const row of next.rows){
-      // Respect manual drawing inside an automatically cleaned diagram.
-      if(row.clip?.geometry && repairedArea(row.clip,next))row.clip.original=true
-    }
     draft=next
     syncRegions()
     await nativeExam.fonts(report,signal)
