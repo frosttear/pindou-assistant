@@ -803,13 +803,19 @@ const nativeExam=(()=>{
         const mid=y,scale=Math.min(row.tableScale??.94,width/row.width)
         const origin=margin+(row.tableX==null?(width-row.width*scale)/2:Math.min(row.tableX,width-row.width*scale))
         const X=x=>origin+(x-row.left)*scale
-        for(const {xs,ys,offset,count,top} of row.grids) {
+        for(const {xs,ys,offset,count,top,cuts} of row.grids) {
           const depth=ys.length-1+Number(top<ys[0])
           const Y=v=>mid-height/2+6*unit+(v-top)/(ys.at(-1)-top)*(height-16*unit)*depth/row.depth
           for(const x of xs) lines.push([X(x),Y(ys[0]),X(x),Y(ys.at(-1))])
-          for(const v of ys) lines.push([X(xs[0]),Y(v),X(xs.at(-1)),Y(v)])
+          for(const [k,v] of ys.entries()) {
+            const cut=cuts?.[k-1]
+            if(!cut) lines.push([X(xs[0]),Y(v),X(xs.at(-1)),Y(v)])
+            else cut.forEach((draw,j)=>{
+              if(draw) lines.push([X(xs[j]),Y(v),X(xs[j+1]),Y(v)])
+            })
+          }
           for(const item of items.slice(offset,offset+count)) {
-            y=Y(item.y)
+            y=Y(item.gridY??item.y)
             const span=Math.max(1,item.w*scale-2)
             block(item,X(item.x)-span/2,span,10.5,true)
             // Empty cells must remain selectable across the whole interior.

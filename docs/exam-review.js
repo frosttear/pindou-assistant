@@ -119,6 +119,29 @@ function refreshPaper() {
 }
 function regionBoxes(row) {
   if(row.answerCells) return row.answerCells
+  // Show a single outline for stacked lines sharing a cell. Keep the
+  // original items separate for picking and editing each line.
+  if(row.grids?.some(g=>g.cuts)) {
+    const boxes=[]
+    for(const g of row.grids) {
+      const items=row.items.slice(g.offset,g.offset+g.count)
+      if(!g.cuts) {boxes.push(...items);continue}
+      const cols=g.xs.length-1,above=[]
+      for(const [k,item] of items.entries()) {
+        const col=k%cols,prev=above[col]
+        const hidden=i=>!!i.cellBackup && !i.text
+        if(prev && g.cuts[Math.floor(k/cols)-1]?.[col]===false && hidden(prev)===hidden(item)) {
+          const top=prev.y-prev.h/2
+          prev.h=item.y+item.h/2-top
+          prev.y=top+prev.h/2
+        } else {
+          above[col]={...item}
+          boxes.push(above[col])
+        }
+      }
+    }
+    return boxes
+  }
   return row.clip && !row.redraw?[row.clip]:row.items.flatMap(i=>i.answer?[i,i.answer]:[i])
 }
 function drawRegions(pen,c) {
@@ -610,6 +633,16 @@ function chooseCell(input,item,symbol) {
   $('cancelCell').onclick=()=>dialog.close()
   $('clearCellValue').onclick=()=>apply('')
   $('restoreCellValue').onclick=()=>apply(backup)
+  // Keep printed quantities by default. This opt-in action affects
+  // numeric blanks only, never surrounding units or literal question marks.
+  const digits=$('clearCellDigits')
+  const blanked=text=>text.replace(/[（(]\s*[+＋−-]?[0-9０-９]+(?:[.．][0-9０-９]+)?\s*[）)]/g,'（　　）')
+  value.oninput=()=>{digits.hidden=blanked(value.value)===value.value}
+  value.oninput()
+  digits.onclick=()=>{
+    if(input.value) item.cellBackup=input.value
+    apply(blanked(value.value))
+  }
   $('cellSymbol').hidden=symbol?.item!==item
   $('cellSymbol').onclick=()=>{
     dialog.close()

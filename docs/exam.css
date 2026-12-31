@@ -279,8 +279,8 @@ nav h1 small{font-size:12px;font-weight:600;color:#603bc6;background:#f0ebff;bor
 .cellActions button{flex:1;min-height:44px;padding:9px 5px;overflow-wrap:anywhere}
 #clearCellValue{color:#99364c;background:#fff1f4}
 #restoreCellValue{background:#f2eeff;color:var(--accent)}
-#cellSymbol[hidden]{display:none}
-#cellSymbol{width:100%;margin-top:8px;color:var(--accent)}
+#clearCellDigits[hidden],#cellSymbol[hidden]{display:none}
+#clearCellDigits,#cellSymbol{width:100%;margin-top:8px;color:var(--accent)}
 
 .layoutMarker{margin:9px 0;padding:9px 11px;border-radius:9px;background:#f6f4ff}
 .layoutMarker summary{cursor:pointer;color:var(--accent);font-weight:600}
