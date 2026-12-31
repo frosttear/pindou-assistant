@@ -1250,6 +1250,7 @@ const nativeExam=(()=>{
     }
   }
   async function printLayout(doc) {
+    await restoreRepairPhoto(doc)
     await fonts()
     let layout=typeset(doc)
     const pending=pendingFaces(layout.blocks)

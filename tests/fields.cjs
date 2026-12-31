@@ -38,6 +38,15 @@ const {pathToFileURL}=require('node:url')
     assert.ok(s.name===0 && s.id===0 && s.label>30)
     assert.equal(s.tick,0)
     assert.ok(s.gap>=5)
+    // Simulate an identity-field guess that also overlaps a printed line.
+    await page.evaluate(()=>{
+      const item={x:230,y:82,w:42,h:24,text:'请填空'}
+      regionsMask=buildRegionMask({w:760,h:1050,rows:[{type:'题干',keep:true,items:[item]}]},source)
+      processSheet()
+    })
+    const protectedLine=await stats()
+    assert.ok(protectedLine.name>20 && protectedLine.id===0 && protectedLine.tick===0)
+    await page.evaluate(()=>{regionsMask=null})
     for(const id of ['identity','ticks','boxes']) await page.uncheck('#'+id)
     await page.waitForFunction(()=>pending===null)
     const original=await stats()

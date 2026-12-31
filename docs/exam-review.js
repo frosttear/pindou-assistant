@@ -90,7 +90,10 @@ async function startLayout(input=source,keep=true,turn=0) {
         if(!next.privacyBands.some(([a,b,labels])=>a<=band[0] && b>=band[1] && (labels || !band[2]))) next.privacyBands.push(band)
       }
     }
-    if(repair) next.fromRepair=true
+    if(repair) {
+      await saveRepairPhoto(next,input)
+      if(signal.aborted)throw signal.reason
+    }
     if(!scan.words) detectPictures(next,input,scan.ctx)
     else if(scan.ctx) examFormat.measure(next,scan.ctx.getImageData(0,0,next.w,next.h).data)
     next.recognizedAt=started
@@ -101,6 +104,10 @@ async function startLayout(input=source,keep=true,turn=0) {
       return
     }
     const summary=inherit?examRescan.inherit(previous,next):previous?'已全新识别。':''
+    if(repair)for(const row of next.rows){
+      // Respect manual drawing inside an automatically cleaned diagram.
+      if(row.clip?.geometry && repairedArea(row.clip,next))row.clip.original=true
+    }
     draft=next
     syncRegions()
     await nativeExam.fonts(report,signal)
@@ -144,20 +151,22 @@ $('stopScan').onclick=()=>scanController?.abort()
 $('retryScan').onclick=()=>startLayout()
 function refreshPaper(resize) {
   const c=$('paperPreview')
+  $('showRepair').hidden=!draft?.repairPhoto
+  if(paperView==='repair' && !draft?.repairPhoto)paperView='print'
   if(['print','compare'].includes(paperView)) nativeExam.preview(draft,c,resize)
   else {
     c.width=source.width;c.height=source.height
     const pen=c.getContext('2d')
-    pen.drawImage(source,0,0)
+    pen.drawImage(paperView==='original'?source:scanPhoto(draft),0,0)
     if(paperView==='regions') drawRegions(pen,c)
   }
   $('editModes').hidden=paperView!=='print'
   $('applyRegions').hidden=paperView!=='regions'
   $('applyRegions').textContent=usesRegionIndent(draft.layout)?'取消分区缩进':'按分区图缩进'
   compareSheets.update()
-  c.style.cursor=paperView==='original'?'':'pointer'
+  c.style.cursor=['original','repair'].includes(paperView)?'':'pointer'
   pageEditor.highlight(c)
-  for(const [id,view] of [['showPrint','print'],['showCompare','compare'],['showOriginal','original'],['showSource','regions']]) {
+  for(const [id,view] of [['showPrint','print'],['showCompare','compare'],['showOriginal','original'],['showRepair','repair'],['showSource','regions']]) {
     $(id).setAttribute('aria-pressed',paperView===view)
   }
 }
@@ -1007,6 +1016,7 @@ function showProof(show,repair=false) {
 $('showPrint').onclick=()=>{if(paperView!=='print') pageEditor.close('print')}
 $('finishLayout').onclick=()=>{if(pageEditor.active) pageEditor.close('print')}
 $('showCompare').onclick=()=>pageEditor.close('compare')
+$('showRepair').onclick=()=>pageEditor.close('repair')
 $('showOriginal').onclick=()=>pageEditor.close('original')
 $('showSource').onclick=()=>pageEditor.close('regions')
 $('showLayout').onclick=()=>{if(!pageEditor.active) pageEditor.open()}
@@ -1045,6 +1055,7 @@ async function downloadPaper(compare,word=false) {
   $('proofStatus').textContent=word?'正在生成可编辑的 Word 文档…':'正在生成可选中文字的 PDF…'
   try {
     const doc=structuredClone(current)
+    if(current.repairPhoto)doc.repairPhoto=current.repairPhoto
     const blob=word?await examDocx(doc):await nativeExam.pdf(doc,compare?source:null)
     if(current!==draft) return
     const saved=await recentExams.save()

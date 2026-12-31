@@ -112,6 +112,9 @@ const recentExams=(()=>{
       layoutMessage('已恢复照片处理记录。')
       return
     }
+    const loading=draft
+    await restoreRepairPhoto(loading)
+    if(draft!==loading)return
     practiceSet.restore(draft,data.practice)
     restoreAnswerPositions(draft)
     // Existing edits take priority when opening a pre-crop draft.
@@ -143,7 +146,7 @@ const recentExams=(()=>{
     const pane=$('paperPreview').parentElement
     pane.scrollTo(data.left,data.top)
     $('proofList').scrollTop=data.proofTop
-    layoutMessage(draft.fromRepair?'已恢复用修补图识别的电子版。':'已恢复上次校对和排版，可继续修改或下载 PDF。')
+    layoutMessage(draft.repairPhoto?'已恢复修补图和电子版。':draft.fromRepair?'旧记录未保存修补图，可在照片修补中重新识别。':'已恢复上次校对和排版，可继续修改或下载 PDF。')
   }
   $('undoScan').onclick=async()=>{
     if(!previousVersion || !draft || scanController) return
@@ -248,7 +251,7 @@ const recentExams=(()=>{
   $('clearRecent').onclick=()=>remove()
   $('parts').addEventListener('input',changed)
   for(const id of [...controls,'paperScale']) $(id).addEventListener('change',changed)
-  for(const id of ['showCompare','showOriginal','showSource','showPrint','showLayout','finishLayout','undo','clear','insertLine'])
+  for(const id of ['showCompare','showOriginal','showRepair','showSource','showPrint','showLayout','finishLayout','undo','clear','insertLine'])
     $(id).addEventListener('click',changed)
   result.addEventListener('lostpointercapture',changed)
   document.addEventListener('visibilitychange',()=>{if(document.hidden && timer) save()})

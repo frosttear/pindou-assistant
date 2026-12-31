@@ -66,9 +66,9 @@ function processSheet() {
       continue
     }
     if(region===2) {marks[i]=2;continue}
-    if(region===1 && zone.pronunciation) {marks[i]=1;continue}
+    if((region===1 || region===3) && zone.pronunciation) {marks[i]=1;continue}
     if(structured) {
-      if(shapes.fields[position]) {
+      if(region!==3 && shapes.fields[position]) {
         if(identity) marks[i]=shapes.fields[position]
         continue
       }
@@ -76,7 +76,7 @@ function processSheet() {
         if(ticks) marks[i]=shapes.checks[position]
         continue
       }
-      if(region===1) {marks[i]=1;continue}
+      if(region===1 || region===3) {marks[i]=1;continue}
     }
     if(zone && !shape && !region && color>.15 && light>.55) continue
     if(shape) {

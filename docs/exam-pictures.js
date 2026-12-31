@@ -1,4 +1,37 @@
 'use strict'
+// The original remains the comparison photo. A repaired scan owns its
+// immutable PNG, independent of the working brush canvas and later masks.
+const repairImages=new WeakMap()
+function scanPhoto(doc) {
+  return repairImages.get(doc?.repairPhoto)||source
+}
+async function restoreRepairPhoto(doc) {
+  if(!doc?.repairPhoto || repairImages.has(doc.repairPhoto))return
+  const url=URL.createObjectURL(doc.repairPhoto)
+  try {
+    const img=new Image()
+    img.src=url
+    await img.decode()
+    repairImages.set(doc.repairPhoto,img)
+  } finally {URL.revokeObjectURL(url)}
+}
+async function saveRepairPhoto(doc,input) {
+  const photo=await new Promise(resolve=>input.toBlob(resolve,'image/png'))
+  if(!photo)throw Error('修补图保存失败')
+  doc.fromRepair=true
+  doc.repairPhoto=photo
+  repairImages.set(photo,input)
+}
+function repairedArea(clip,doc) {
+  if(!clip)return false
+  const sx=doc.w/source.width,sy=doc.h/source.height
+  return strokes.some(s=>s.points.some(([x,y],i)=>{
+    const [u,v]=s.points[i-1]||[x,y]
+    return pictureOverlap(clip,{x:(u+x)*sx/2,y:(v+y)*sy/2,
+      w:(Math.abs(u-x)+s.width)*sx,h:(Math.abs(v-y)+s.width)*sy})
+  }))
+}
+
 // Store rectangles in OCR coordinates. Reuse the original photo, including
 // after restoring a draft. Only the selected pixels enter the PDF.
 function pictureBox(doc,l,t,r,b) {
@@ -84,13 +117,13 @@ function picturePreview(doc,box,max,tone) {
   if(box.printInk) return pictureCanvas(doc,box,max)
   const key=[doc.w,doc.h,box.x,box.y,box.w,box.h,box.original,max,tone?.strength,tone?.color].join(',')
   const saved=picturePreviews.get(box)
-  if(saved?.image===paper && saved?.key===key) return saved.canvas
+  if(saved?.image===paper && saved?.photo===doc.repairPhoto && saved?.key===key) return saved.canvas
   const canvas=pictureCanvas(doc,box,max,tone)
-  picturePreviews.set(box,{image:paper,key,canvas})
+  picturePreviews.set(box,{image:paper,photo:doc.repairPhoto,key,canvas})
   return canvas
 }
 function pictureCanvas(doc,box,max=2200,tone,sheet) {
-  const image=sheet?.source||source
+  const image=sheet?.source||scanPhoto(doc)
   const c=document.createElement('canvas')
   const sx=image.width/doc.w,sy=image.height/doc.h
   const w=box.w*sx,h=box.h*sy,scale=Math.min(1,max/Math.max(w,h))
@@ -553,7 +586,7 @@ function openPicture(row) {
   let selection=row?.clip,start
   c.width=doc.w;c.height=doc.h
   function draw() {
-    pen.drawImage(source,0,0,c.width,c.height)
+    pen.drawImage(scanPhoto(doc),0,0,c.width,c.height)
     apply.disabled=!selection || selection.w<10 || selection.h<10
     if(!selection) return
     const {x,y,w,h}=selection

@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" type="image/svg+xml" href="exam-icon.svg?v=67">
 <link rel="apple-touch-icon" sizes="180x180" href="exam-touch-icon.png?v=67">
-<title>卷知新 PaperNovo v72 · 旧卷焕新，错题再练。 Refresh your papers. Renew your learning.</title>
+<title>卷知新 PaperNovo v73 · 旧卷焕新，错题再练。 Refresh your papers. Renew your learning.</title>
 <meta name="description" content="拍照去除试卷手写痕迹，校对电子版，从多份试卷中选题制作错题集，导出 PDF 或 Word。">
-<link rel="stylesheet" href="exam.css?v=68">
+<link rel="stylesheet" href="exam.css?v=73">
 </head>
 <body>
 <header><nav>
-<h1><a id="examBrand" href="index.html"><img id="examLogo" src="exam-icon.svg?v=67" width="34" height="34" alt=""><span id="examName">卷知新</span> <span lang="en" id="examEnglish">PaperNovo</span></a><small>v72</small>
+<h1><a id="examBrand" href="index.html"><img id="examLogo" src="exam-icon.svg?v=67" width="34" height="34" alt=""><span id="examName">卷知新</span> <span lang="en" id="examEnglish">PaperNovo</span></a><small>v73</small>
 <span class="tagline"><span id="examSlogan">旧卷焕新，错题再练。</span><span lang="en" id="examEnglishSlogan">Refresh your papers. Renew your learning.</span></span></h1><a class="back" href="index.html">拼豆图纸</a>
 <button class="primary" id="save" data-i="scan" aria-controls="proof">校对电子版</button>
 </nav></header>
@@ -77,7 +77,7 @@
 <div id="photoActions" hidden>
 <button id="returnProof">返回电子版</button>
 <button id="rescan" aria-haspopup="dialog">用修补后的照片重新识别</button>
-<p>修补只改变照片。重新识别时可保留校对和排版，原图仍可对照。</p>
+<p>重新识别后可查看修补图，配图也会使用修补结果。原版保留上传的照片。</p>
 </div>
 <div class="head"><h2 data-i="scan">试卷预览</h2>
 <div class="group" id="views"><button>原图</button><button>处理后</button><button>对比</button></div></div>
@@ -108,7 +108,7 @@
 <div class="scan-info"><p id="proofStatus" role="status"></p><button id="undoScan" hidden>回退到上一版</button></div>
 <button id="stopScan" hidden>停止识别</button><button id="retryScan" hidden>用原图重试</button>
 <div id="proofBody" hidden>
-<div class="proof-paper"><div class="group"><button id="showPrint" aria-pressed="true">电子版</button><button id="showOriginal" aria-pressed="false">原版</button><button id="showCompare" aria-pressed="false">对照</button><button id="showSource" aria-pressed="false">分区图</button><select aria-label="预览缩放" id="paperScale"><option value="100">100%</option><option value="150">150%</option><option value="200">200%</option><option value="300">300%</option></select></div>
+<div class="proof-paper"><div class="group"><button id="showPrint" aria-pressed="true">电子版</button><button id="showOriginal" aria-pressed="false">原版</button><button id="showRepair" aria-pressed="false" hidden>修补图</button><button id="showCompare" aria-pressed="false">对照</button><button id="showSource" aria-pressed="false">分区图</button><select aria-label="预览缩放" id="paperScale"><option value="100">100%</option><option value="150">150%</option><option value="200">200%</option><option value="300">300%</option></select></div>
 <button id="applyRegions" hidden>按分区图缩进</button>
 <div id="moveTools" hidden>
 <div class="move-scope" role="group" aria-label="移动方式">
@@ -305,22 +305,22 @@
 <script src="exam-language.js?v=36"></script>
 <script src="exam-typography.js?v=47"></script>
 <script src="exam-emphasis.js?v=34"></script>
-<script src="exam-layout.js?v=71"></script>
+<script src="exam-layout.js?v=73"></script>
 <script src="exam-words.js?v=47"></script>
 <script src="exam-numbers.js?v=43"></script>
-<script src="exam-pdf.js?v=71"></script>
-<script src="exam.js?v=61"></script>
+<script src="exam-pdf.js?v=73"></script>
+<script src="exam.js?v=73"></script>
 <script src="exam-columns.js?v=58"></script>
-<script src="exam-pictures.js?v=72"></script>
+<script src="exam-pictures.js?v=73"></script>
 <script src="exam-compare.js?v=34"></script>
-<script src="exam-rescan.js?v=57"></script>
-<script src="exam-review.js?v=72"></script>
+<script src="exam-rescan.js?v=73"></script>
+<script src="exam-review.js?v=73"></script>
 <script src="exam-share.js?v=68"></script>
 <script src="exam-corrections.js?v=57"></script>
 <script src="exam-api.js?v=57"></script>
-<script src="exam-practice-book.js?v=62"></script>
+<script src="exam-practice-book.js?v=73"></script>
 <script src="exam-docx.js?v=64"></script>
 <script src="exam-practice-editor.js?v=62"></script>
 <script src="exam-practice.js?v=62"></script>
-<script src="exam-recent.js?v=61"></script>
+<script src="exam-recent.js?v=73"></script>
 </body></html>

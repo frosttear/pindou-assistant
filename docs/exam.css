@@ -134,7 +134,7 @@ article[hidden]{display:none}
   .sheet-exports button{min-width:0;padding-inline:8px}
   .proof-actions button{font-size:12px;gap:4px}
 }
-#repairEntry[hidden],#photoActions[hidden]{display:none}
+#showRepair[hidden],#repairEntry[hidden],#photoActions[hidden]{display:none}
 #closeProof{width:100%;margin:10px 0;color:var(--accent);border:1px solid #ddd5f8}
 #photoActions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 12px 0}
 #photoActions p{width:100%}
@@ -155,6 +155,7 @@ article[hidden]{display:none}
 .proof-paper{container-type:inline-size;display:flex;flex-direction:column;min-height:0;overflow:hidden;background:#eeedf6;padding:5px}
 .paper-scroll{position:relative;overflow:auto;min-height:0;flex:1}
 .proof-paper .group{flex:none;margin:0 0 6px;width:100%;display:grid;grid-template-columns:1.2fr 1fr 1fr 1.2fr auto;gap:2px}
+.proof-paper .group:has(#showRepair:not([hidden])){grid-template-columns:repeat(5,1fr) auto}
 .proof-paper .group button{min-height:36px;padding-inline:4px;white-space:nowrap}
 #paperPreview{display:block;width:100%;cursor:auto;touch-action:auto;-webkit-tap-highlight-color:transparent}
 #proofList,#pageEditor{border:1px solid var(--border)}

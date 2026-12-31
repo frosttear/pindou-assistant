@@ -66,11 +66,48 @@ const {chromium}=require('playwright')
     }
     assert.deepEqual(await page.evaluate(()=>[draft.fromRepair,draft.rows[0].items[0].text]),[true,'已校对内容'])
     assert.deepEqual(await page.evaluate(()=>draft.privacyBands),[[.02,.06]])
+    // Retain only the previously detected crop which the brush touched,
+    // even if its new contour disappears from the detector.
+    assert.deepEqual(await page.evaluate(()=>{
+      const old={rows:[105,310].map(x=>pictureRow({x,y:210,w:60,h:60}))}
+      examRescan.track(old)
+      const next={rows:[],w:400,h:540,repairPhoto:draft.repairPhoto}
+      examRescan.inherit(old,next)
+      return next.rows.map(r=>r.clip.x)
+    }),[105])
+    // The original remains an independent reference. Crops and exports must
+    // read the immutable repair, even after the working canvas changes.
+    const pixels=()=>page.evaluate(async()=>{
+      const box={x:105,y:210,w:60,h:60}
+      const doc=structuredClone(draft)
+      await nativeExam.sharePage(doc)
+      return [draft,doc].map(d=>pictureCanvas(d,box,200,null).getContext('2d').getImageData(30,30,1,1).data[0])
+    })
+    const photoPixel=()=>page.evaluate(()=>$('paperPreview').getContext('2d').getImageData(105,210,1,1).data[0])
+    await page.click('#showOriginal')
+    assert.equal(await photoPixel(),0)
+    await page.click('#showRepair')
+    assert.equal(await photoPixel(),255)
+    await page.evaluate(()=>output.drawImage(source,0,0))
+    assert.deepEqual(await pixels(),[255,255])
+    await page.evaluate(async()=>{
+      await recentExams.save()
+      await openFile(null,history.state.examId)
+    })
+    await ready()
+    assert.equal(await photoPixel(),255)
+    assert.deepEqual(await pixels(),[255,255])
     await page.click('#rescanOriginal')
     await page.check('#freshScan')
     await page.click('#confirmScan')
     await ready()
     assert.deepEqual(await page.evaluate(()=>[calls.at(-1),!!draft.fromRepair,draft.rows[0].items[0].text]),[[true,0],false,'原图题干'])
+    assert.equal(await page.isVisible('#showRepair'),false)
+    await page.click('#undoScan')
+    await page.waitForFunction(()=>draft?.repairPhoto && !$('showRepair').hidden)
+    assert.deepEqual(await pixels(),[255,255])
+    await page.click('#undoScan')
+    await page.waitForFunction(()=>draft && !draft.fromRepair && $('showRepair').hidden)
     // Old photo-only records used to store an opt-out. They need a first scan too.
     await page.evaluate(async()=>{
       await recentExams.save()

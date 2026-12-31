@@ -187,6 +187,68 @@ function instructionTicks(rows) {
   }
 }
 
+// A printed square in prose is part of the instruction. Use the measured
+// sides and OCR centres to place it without converting the row to arithmetic.
+function promptSquare(row,x,y,side) {
+  if(!/[一-龥]{2}/.test(row.text) || row.grids || row.choiceBoxes)return false
+  const items=row.items
+  const at=items.find(i=>x>=mathLeft(i)-3 && x<=i.x+i.w/2+3)
+  const inside=at && at.w>side*1.6
+  if(!inside && !items.some(i=>mathLeft(i)>x) && !/[填画打勾选写]|方框/.test(row.text))return false
+  if(!items.some(i=>i.h>=side*.55 && i.h<=side*2.8))return false
+  const context=/[填画打勾选写]|方框|[□☐]/.test(row.text)
+  if(at) {
+    const s=at.text
+    const positions=at.positions?.length===s.length?at.positions:null
+    const center=j=>positions?positions[j]:mathLeft(at)+at.w*(j+.5)/s.length
+    let j=0
+    while(j<s.length && center(j)<x)j++
+    const nearest=j===s.length || j && x-center(j-1)<center(j)-x?j-1:j
+    if(nearest>=0 && Math.abs(center(nearest)-x)<side*.65 && /[□☐口囗ロ]/.test(s[nearest])) {
+      if(context && !/人口|入口|出口|口算|路口|开口|一口|几口/.test(s.slice(Math.max(0,nearest-1),nearest+2))) {
+        at.text=s.slice(0,nearest)+'□'+s.slice(nearest+1)
+      }
+      return true
+    }
+    // Do not turn the enclosed strokes in 日、田、回 etc. into new symbols.
+    if(!positions || !context || !j || j===s.length ||
+      x-center(j-1)<side*.55 || center(j)-x<side*.55 ||
+      center(j)-center(j-1)<side*1.45 || /[□☐]/.test(s.slice(j-1,j+1)))return true
+    at.text=s.slice(0,j)+'□'+s.slice(j)
+    positions.splice(j,0,x)
+    return true
+  }
+  if(!context || items.some(i=>Math.abs(i.x-x)<side*.7))return true
+  const left=items.filter(i=>i.x<x).at(-1),right=items.find(i=>i.x>x)
+  if(!left || x-left.x-left.w/2>side*2 || right && mathLeft(right)-x>side*2)return true
+  const item={x,y,w:side,h:side,text:'□',conf:1,positions:[x],slope:0}
+  items.splice(items.indexOf(left)+1,0,item)
+  row.bounds.push({x,y,w:side,h:side})
+  return true
+}
+
+function instructionSquares(rows) {
+  for(const row of rows) {
+    if(!row.keep || !['题干','大题'].includes(row.type))continue
+    // The border may touch a character and disappear from the contour pass.
+    // Restrict text-only recovery to explicit marking instructions.
+    const text=row.items.map(i=>i.text).join('')
+    const offsets=[]
+    for(const m of text.matchAll(/在([口囗ロ☐]?)(?:里|内|中)(?=(?:画|打|划|标上)\s*[“"‘「]?[✓✔√×✗])/g))offsets.push(m.index+1)
+    let start=0
+    for(const item of row.items) {
+      const end=start+item.text.length
+      for(const i of offsets.filter(k=>k>=start && k<end).reverse()){
+        const j=i-start
+        item.text=item.text.slice(0,j)+'□'+item.text.slice(j).replace(/^[口囗ロ☐]/,'')
+        if(item.positions && item.positions.length!==item.text.length)delete item.positions
+      }
+      start=end
+    }
+    row.text=row.items.map(i=>i.text).join('')
+  }
+}
+
 // Group by physical row before deciding which small fragments are answers.
 // Coordinates are always relative to the current scan, never to a template.
 function examLayout({lines,w,h,ctx,grids=[]},canvas) {
@@ -385,6 +447,11 @@ function examLayout({lines,w,h,ctx,grids=[]},canvas) {
   for(const box of boxes) {
     const x=(box.left+box.right)*w/(2*cw),y=(box.top+box.bottom)*h/(2*ch)
     const row=rows.find(r=>Math.abs(r.y-y)<15)
+    if(row && (!row.type || row.type==='题干' || row.type==='大题') &&
+       promptSquare(row,x,y,(box.right-box.left)*w/cw)) {
+      row.text=row.items.map(i=>i.text).join('')
+      continue
+    }
     if(!row || row.type || !row.items.some(i=>i.x<x && i.w>40)) continue
     // Enclosed strokes in the middle of Chinese text can look like a
     // checkbox. A real answer box should be outside the printed prompt.
@@ -392,7 +459,7 @@ function examLayout({lines,w,h,ctx,grids=[]},canvas) {
     choices.push({row,x})
   }
   for(const row of rows) {
-    if(row.type || !row.items.some(i=>/\d.+\d/.test(i.text))) continue
+    if(row.type || /[一-龥]{3}/.test(row.text) || !row.items.some(i=>/\d.+\d/.test(i.text))) continue
     for(const item of row.items) if(/^[口□☐]$/.test(item.text) && item.w<40 &&
       !choices.some(q=>q.row===row && Math.abs(q.x-item.x)<25)) choices.push({row,x:item.x})
   }
@@ -455,7 +522,7 @@ function examLayout({lines,w,h,ctx,grids=[]},canvas) {
       else if(row.items.length>=2 && row.items.filter(i=>/\d.+\d/.test(i.text) && i.conf>.85).length>=2) row.type='算式'
       else row.type='答题区'
     }
-    if(row.type==='题干' && row.items.length>1) row.items=row.items.filter(i=>i.phonetic || i.conf>.54 || i.text.length>1 || /^[：:]$/.test(i.text) || blankFragment(i.text))
+    if(row.type==='题干' && row.items.length>1) row.items=row.items.filter(i=>i.phonetic || i.conf>.54 || i.text.length>1 || /^[：:□☐]$/.test(i.text) || blankFragment(i.text))
     row.keep=row.type!=='答题区'
     for(const i of row.items) {
       if(!row.columns) i.y=row.y
@@ -464,6 +531,7 @@ function examLayout({lines,w,h,ctx,grids=[]},canvas) {
     previous=row
   }
   instructionTicks(rows)
+  instructionSquares(rows)
   // Equalize title and header width independently of camera perspective.
   for(const row of rows) if(row.type==='标题' && row.items.length===1) {
     row.items[0].x=w/2
@@ -538,7 +606,10 @@ function buildRegionMask(doc,canvas) {
     }
     for(const item of items) {
       const extra=row.type==='题干'?32:row.type==='算式'?100:10
-      rect(item.x,item.y,item.w+extra,row.type==='题干'?Math.min(27,item.h+4):item.h+5,1)
+      // 3 protects a recognised prompt from an overlapping guessed name
+      // field. Keep checkbox removal and explicit answer masks independent.
+      const prompt=row.type==='题干' || row.type==='大题'
+      rect(item.x,item.y,item.w+extra,row.type==='题干'?Math.min(27,item.h+4):item.h+5,prompt?3:1)
     }
   }
   if(cells.length) {

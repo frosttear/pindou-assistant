@@ -6,6 +6,21 @@ const assert=require('node:assert/strict')
   try{
     const page=await browser.newPage()
     await page.goto(process.argv[2]||'http://127.0.0.1:8314/exam.html')
+    const prompts=await page.evaluate(()=>{
+      function measured(text,positions,x) {
+        const item={text,x:220,y:100,w:120,h:24,positions}
+        promptSquare({text,items:[item],bounds:[]},x,100,20)
+        return [item.text,item.positions]
+      }
+      const rows=[['请在','口内画“✓”'],['在□里画“✓”'],['在里画“×”'],['在田里画图']]
+        .map(parts=>({keep:true,type:'题干',items:parts.map(text=>({text}))}))
+      instructionSquares(rows)
+      instructionSquares(rows)
+      return [measured('请在内填数',[170,190,230,250,270],210),
+        measured('填写人口总数',[170,190,210,230,250,270],230)[0],...rows.map(r=>r.text)]
+    })
+    assert.deepEqual(prompts,[['请在□内填数',[170,190,210,230,250,270]],'填写人口总数',
+      '请在□内画“✓”','在□里画“✓”','在□里画“×”','在田里画图'])
     const result=await page.evaluate(async()=>{
       const w=900,h=1100
       loadSheet(w,h,c=>{

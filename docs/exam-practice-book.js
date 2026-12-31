@@ -48,6 +48,8 @@ const practiceBook=(()=>{
       return g
     })
     const result={...doc,layout:{...doc.layout,groups,reserveTop,margin:settings.margin,direction:settings.direction}}
+    // crops() decodes the sheet once after layout, including repaired sheets.
+    delete result.repairPhoto
     // Only replace the trailing work area, keeping spaces inside the question.
     const last=lastGroup(result)
     if(last) {
@@ -91,12 +93,12 @@ const practiceBook=(()=>{
   // Decode one historical sheet at a time, only if an actual crop is
   // needed. The editor's image, rotation and paper sampler stay untouched.
   async function decode(sheet,canvasOnly=false) {
-    const url=URL.createObjectURL(await recentExams.practicePhoto(sheet.id))
+    const url=URL.createObjectURL(sheet.doc.repairPhoto || await recentExams.practicePhoto(sheet.id))
     const img=new Image()
     try {
       img.src=url
       await img.decode()
-      const {w,h}=sheetSize(img),turn=sheet.turn||0
+      const {w,h}=sheetSize(img),turn=sheet.doc.repairPhoto?0:sheet.turn||0
       const source=document.createElement('canvas')
       source.width=turn%2?h:w
       source.height=turn%2?w:h
@@ -117,7 +119,7 @@ const practiceBook=(()=>{
         const {clip,tone}=pic
         const key=JSON.stringify([clip,tone])
         if(!cache.has(key)) {
-          if(!sheet.current && !image) image=await decode(sheet)
+          if((!sheet.current || sheet.doc.repairPhoto) && !image) image=await decode(sheet)
           if(!active()) return
           cache.set(key,pictureCanvas(sheet.doc,clip,2200,tone,image))
         }
@@ -190,7 +192,7 @@ const practiceBook=(()=>{
     return {practicePages:pages,layout:{direction,margin},vocabulary:sheets.some(s=>s.doc.vocabulary)}
   }
   async function editorSource(sheet) {
-    return sheet.current?source:decode(sheet,true)
+    return sheet.current && !sheet.doc.repairPhoto?source:decode(sheet,true)
   }
   return {build,editable,editorSource,lastGroup}
 })()

@@ -107,7 +107,9 @@ const examRescan=(()=>{
       const adjusted=row.scanLine!==lineState(row)
       const keep=adjusted || row.items.some(edited) || fixed.has(i)
       if(!fresh) {
-        if(!keep) return
+        const repairedPicture=next.repairPhoto && row.keep && row.clip && !row.figure &&
+          repairedArea(row.clip,next) && !next.rows.some(r=>r.clip && pictureOverlap(row.clip,r.clip))
+        if(!keep && !repairedPicture) return
         extra.push(row)
         links.set(i,row)
         if(row.type!=='补充') review++
