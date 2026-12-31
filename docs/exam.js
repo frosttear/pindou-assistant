@@ -37,6 +37,7 @@ function processSheet() {
   const shape=$('shape').checked
   const identity=$('identity').checked,ticks=$('ticks').checked
   const zone=regionsMask,structured=shape || !!zone
+  $('extraOptions').hidden=!structured
   if(structured && (!shapes || (shape && !shapes.mask))) shapes=handwritingMask(source,shape)
   $('shapeTip').textContent=shape?'请核对姓名、学号和题号。叠在一起的笔画可能残留或误擦。':shapeHint
   const cutoff=0.66-Number($('strength').value)*0.0044
@@ -257,8 +258,7 @@ function manualTurn(turn) {
   checkDirection=false
   resetLayout()
   rotateSheet(turn)
-  if($('partition').checked) startLayout()
-  else {recentExams.changed();layoutMessage('已旋转，排版 PDF 时可识别。')}
+  startLayout()
 }
 $('turnLeft').onclick=()=>manualTurn(-1)
 $('turnRight').onclick=()=>manualTurn(1)
@@ -315,12 +315,11 @@ async function openFile(file,key) {
     $('status').textContent=(data?'已从本机打开 · ':sheetTurn?'已自动旋转 · ':scale<1?'已缩小至 ':'')+source.width+' × '+source.height+' · 点击可换图'
     if(data) {
       await recentExams.restore(data)
-      if(id===upload) recentExams.save()
-    } else if($('partition').checked) startLayout()
-    else {
-      layoutMessage('自动分区已关闭。排版 PDF 时可手动启动。')
-      recentExams.save()
+      if(id!==upload) return
+      // Older photo-only entries have no electronic draft to restore.
+      if(draft) {recentExams.save();return}
     }
+    startLayout()
   } catch {
     if(id===upload) $('status').textContent='无法读取图片，请换一张 JPG、PNG 或 WebP。'
   } finally {if(url) URL.revokeObjectURL(url)}
@@ -336,7 +335,6 @@ document.ondrop=e=>{
 }
 function settings() {
   const shape=$('shape').checked
-  $('extraOptions').hidden=!shape && !$('partition').checked
   $('toneOptions').hidden=shape
   const identity=$('identity').checked,ticks=$('ticks').checked
   if(shape && !shapes) $('shapeTip').textContent='正在分析笔画和排版，请稍候…'

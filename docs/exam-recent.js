@@ -3,7 +3,7 @@
 // from the draft so each keystroke need not copy a multi-megabyte image.
 const recentExams=(()=>{
   const limit=5
-  const controls=['partition','shape','identity','ticks','boxes','ink','pen','pencil','strength','sensitivity']
+  const controls=['shape','identity','ticks','boxes','ink','pen','pencil','strength','sensitivity']
   const list=$('recentList'),notice=$('recentNotice')
   let current,timer,connection
   function unavailable() {
@@ -133,7 +133,7 @@ const recentExams=(()=>{
     const pane=$('paperPreview').parentElement
     pane.scrollTo(data.left,data.top)
     $('proofList').scrollTop=data.proofTop
-    layoutMessage('已恢复上次校对和排版，可继续修改或下载 PDF。')
+    layoutMessage(draft.fromRepair?'已恢复用修补图识别的电子版。':'已恢复上次校对和排版，可继续修改或下载 PDF。')
   }
   async function remove(id) {
     if(!confirm(id?'删除这份试卷的本机记录？':'清空所有最近试卷和校对记录？')) return

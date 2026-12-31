@@ -77,7 +77,7 @@ h2{font-size:16px}.bar,.head{font-size:13px}
 .shape-option p{margin-top:5px;color:#625a76}
 @media(max-width:800px){.shape-option{margin:0;background:white;border:1px solid #e0d9fa}}
 #extraOptions label{font-size:13px;color:#453b61;margin-top:8px}#tools{flex-wrap:wrap}
-#autoLayout{width:100%;color:var(--accent);border:1px solid #ccc1fc;margin-top:12px;background:white}
+#autoLayout{width:100%;margin-top:12px;color:white;background:var(--accent)}
 #layoutStatus{margin:6px 0;font-size:12px}
 article[hidden]{display:none}
 #proof{padding:16px;min-width:0;align-self:start}
@@ -86,7 +86,7 @@ article[hidden]{display:none}
 #rescanOriginal:hover{background:#e9e1ff}
 #proof:has(#proofBody[hidden]) #rescanOriginal{display:none}
 #proofTitle{margin-right:auto}
-#closeProof[hidden],#photoActions[hidden]{display:none}
+#repairEntry[hidden],#photoActions[hidden]{display:none}
 #closeProof{width:100%;margin:10px 0;color:var(--accent);border:1px solid #ddd5f8}
 #photoActions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 12px 0}
 #photoActions p{width:100%}
@@ -124,10 +124,8 @@ article[hidden]{display:none}
 #operatorChoices{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 #operatorChoices button{height:44px}
 #cancelSymbol{width:100%;margin-top:10px}
-.partition{font-weight:600;color:var(--accent);margin-top:12px}
 #stopScan,#retryScan{margin:10px auto 0;background:#f3efff;color:var(--accent)}
 #stopScan[hidden],#retryScan[hidden]{display:none}
-@media(max-width:800px){.partition{margin:0 4px}}
 #assist{margin:12px 0;border:1px solid #ded8fb;border-radius:10px;padding:10px;background:#faf9ff}
 #assist summary{cursor:pointer;color:var(--accent);font-weight:600}
 #assist textarea{width:100%;border:1px solid var(--border);border-radius:7px;padding:8px;font-size:16px;margin-top:8px}
@@ -174,16 +172,13 @@ nav h1{white-space:nowrap}
 nav h1 small{font-size:12px;font-weight:600;color:#603bc6;background:#f0ebff;border-radius:6px;padding:1px 6px}
 @media(max-width:450px){nav h1{flex-direction:column;align-items:flex-start;gap:1px}nav h1 small{line-height:16px}}
 .turns{display:flex;gap:8px;margin:8px 0}.turns button{flex:1;background:#f3efff;color:var(--accent);padding:10px 4px}
-.workflow,#manualBar:not([hidden]){display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.workflow{margin-top:12px}
-.workflow .partition{margin:0}
-.workflow #autoLayout{flex:1;margin:0;min-width:110px;background:#7044e8;color:white}
+#manualBar:not([hidden]){display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 #moreTools{margin-top:12px}
 #moreTools summary{padding:10px 0;cursor:pointer;color:#625a76;font-weight:500}
 #moreTools summary::after{content:"旋转 · 模型校对 · 修补";float:right;font-size:12px;line-height:22px;color:#71668d}
 #modelStatus:empty{display:none}
 @media(max-width:800px){
-.workflow,#moreTools{margin:0}
+#moreTools{margin:0}
 #moreTools[open]{background:white;padding:0 12px 12px;border-radius:12px}
 #moreTools section{margin-top:10px}
 }

@@ -43,11 +43,13 @@ const {chromium,webkit}=require('playwright')
     await p.waitForFunction(()=>draft && paperView==='original')
     assert.deepEqual(await state(),expected)
     await p.evaluate(async()=>{
-      $('partition').checked=false
+      nativeExam.recognize=async input=>({words:{w:input.width,h:input.height,rows:[]}})
       for(let i=0;i<6;i++) {
         const c=document.createElement('canvas')
         c.width=300+i;c.height=420
         await openFile(new File([await new Promise(r=>c.toBlob(r))],'x.png',{type:'image/png'}))
+        while(scanController) await new Promise(r=>setTimeout(r,10))
+        await recentExams.save()
       }
       await recentExams.save()
       await recentExams.refresh()

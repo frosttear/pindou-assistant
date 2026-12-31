@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>试卷去手写 v50 · 豆格</title>
-<link rel="stylesheet" href="exam.css?v=50">
+<title>试卷去手写 v51 · 豆格</title>
+<link rel="stylesheet" href="exam.css?v=51">
 </head>
 <body>
 <header><nav>
 <a href="index.html"><svg viewBox="0 0 13 11" width="34"><path fill="#794cff" d="M2 0h3v1h1v1h1V1h1V0h3v1h1v1h1v3h-1v1h-1v1h-1v1H9v1H8v1H7v1H6v-1H5V9H4V8H3V7H2V6H1V5H0V2h1V1h1"/><path fill="white" d="M2 2h2v1H3v1H2z"/></svg>豆格</a>
-<h1>试卷去手写 <small>v50</small></h1><a class="back" href="index.html">拼豆图纸</a>
+<h1>试卷去手写 <small>v51</small></h1><a class="back" href="index.html">拼豆图纸</a>
 <button class="primary" id="save" data-i="download">排版 PDF</button>
 </nav></header>
 <main>
@@ -22,15 +22,17 @@
 <p>原图和校对结果仅保存在此浏览器，最多 5 份。同一文件再次上传会恢复进度。</p>
 <div id="recentList"></div><button id="clearRecent" hidden>清空记录</button></details>
 <p role="status" id="recentNotice"></p>
-<div class="workflow"><label class="partition"><input id="partition" type="checkbox" checked>自动分区</label>
-<button id="autoLayout">校对电子版</button></div>
-<p id="layoutStatus" role="status">上传后自动分析原图。首次加载约 37 MB 组件，后续优先使用本机缓存，照片仅在本机处理。</p>
+<button id="autoLayout">校对电子版</button>
+<p id="layoutStatus" role="status">上传后直接识别原图，自动分区并生成电子版。首次加载约 37 MB 组件，后续优先使用本机缓存，照片仅在本机处理。</p>
 <p role="status" id="modelStatus"></p>
 <details id="moreTools">
 <summary>更多工具</summary>
 <div class="turns"><button id="turnLeft">↶ 左转 90°</button><button id="turnRight">↷ 右转 90°</button></div>
 <div class="model-tools"><button id="configureModel">大模型校对 · 未开启</button></div>
-<button hidden id="closeProof" aria-controls="photo">照片修补 · 擦除、补线、补框</button>
+<div id="repairEntry" hidden>
+<button id="closeProof" aria-controls="photo">照片修补 · 擦除、补线、补框</button>
+<p>手写遮挡题干或表格断线时，可先修补照片，再重新识别。</p>
+</div>
 <div id="photoSettings">
 <div class="shape-option">
 <label><input type="checkbox" id="shape">按字形识别黑笔（试用）</label>
@@ -72,7 +74,7 @@
 <div id="photoActions" hidden>
 <button id="returnProof">返回电子版</button>
 <button id="rescan">用修补后的照片重新识别</button>
-<p>返回会保留已有校对和排版。重新识别会替换当前结果。</p>
+<p>修补只改变照片。重新识别成功后会替换电子版的校对和排版，原图仍可对照。</p>
 </div>
 <div class="head"><h2 data-i="scan">试卷预览</h2>
 <div class="group" id="views"><button>原图</button><button>处理后</button><button>对比</button></div></div>
@@ -90,7 +92,7 @@
 <article hidden id="proof" aria-labelledby="proofTitle">
 <div class="proof-head"><h2 id="proofTitle">电子试卷</h2><button id="rescanOriginal">用原图重新识别</button><button class="primary" id="downloadPdf" disabled>下载 PDF</button></div>
 <p id="proofStatus" role="status"></p>
-<button id="stopScan" hidden>停止识别</button><button id="retryScan" hidden>重新识别</button>
+<button id="stopScan" hidden>停止识别</button><button id="retryScan" hidden>用原图重试</button>
 <div id="proofBody" hidden>
 <div class="proof-paper"><div class="group"><button id="showPrint" aria-pressed="true">电子版</button><button id="showOriginal" aria-pressed="false">原版</button><button id="showCompare" aria-pressed="false">对照</button><button id="showSource" aria-pressed="false">分区图</button><select aria-label="预览缩放" id="paperScale"><option value="100">100%</option><option value="150">150%</option><option value="200">200%</option><option value="300">300%</option></select></div>
 <button id="applyRegions" hidden>按分区图缩进</button>
@@ -226,12 +228,12 @@
 <script src="exam-words.js?v=47"></script>
 <script src="exam-numbers.js?v=43"></script>
 <script src="exam-pdf.js?v=49"></script>
-<script src="exam.js?v=34"></script>
-<script src="exam-columns.js?v=49"></script>
-<script src="exam-pictures.js?v=49"></script>
+<script src="exam.js?v=51"></script>
+<script src="exam-columns.js?v=51"></script>
+<script src="exam-pictures.js?v=51"></script>
 <script src="exam-compare.js?v=34"></script>
-<script src="exam-review.js?v=50"></script>
+<script src="exam-review.js?v=51"></script>
 <script src="exam-corrections.js?v=7"></script>
 <script src="exam-api.js?v=34"></script>
-<script src="exam-recent.js?v=42"></script>
+<script src="exam-recent.js?v=51"></script>
 </body></html>

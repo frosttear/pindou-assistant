@@ -4,6 +4,10 @@ function layoutMessage(message) {
   $('proofStatus').textContent=message
   $('layoutStatus').textContent=message
 }
+function setScanning(active) {
+  $('stopScan').hidden=!active
+  $('closeProof').disabled=$('rescanOriginal').disabled=active
+}
 function resetLayout() {
   $('cellPicker').close()
   pageEditor.clear()
@@ -17,13 +21,15 @@ function resetLayout() {
   $('proofBody').hidden=true
   $('downloadPdf').disabled=true
   $('parts').replaceChildren()
-  $('stopScan').hidden=$('retryScan').hidden=true
+  setScanning(false)
+  $('retryScan').hidden=true
 }
 function syncRegions() {
-  regionsMask=$('partition').checked && draft?buildRegionMask(draft,source):null
+  regionsMask=draft?buildRegionMask(draft,source):null
   processSheet()
 }
 async function startLayout(input=source) {
+  const previous=draft,repair=input!==source
   resetLayout()
   if(location.protocol==='file:') {
     layoutMessage('自动分区需要网页环境，请从站点打开试卷工具。')
@@ -34,12 +40,19 @@ async function startLayout(input=source) {
   const started=Date.now()
   let stage='正在准备识别…',changed=started,timedOut=false
   const display=()=>{
-    if(controller===scanController) layoutMessage(stage+' · 已用 '+Math.floor((Date.now()-started)/1000)+' 秒')
+    if(controller===scanController) layoutMessage((repair?'修补图 · ':'')+stage+' · 已用 '+Math.floor((Date.now()-started)/1000)+' 秒')
   }
   const report=msg=>{stage=msg;changed=Date.now();display()}
   showProof(true)
-  $('stopScan').hidden=false
+  setScanning(true)
   display()
+  function restorePrevious(message) {
+    draft=previous
+    syncRegions()
+    renderParts()
+    modelReview.restore()
+    layoutMessage(message+'已保留上次校对和排版。')
+  }
   const timer=setInterval(()=>{
     display()
     if(Date.now()-changed>60000) {timedOut=true;controller.abort()}
@@ -52,7 +65,12 @@ async function startLayout(input=source) {
     report('合并分区并保护印刷内容…')
     const next=scan.words || scan.layout || examLayout(scan,input)
     if(scanController!==controller) return
-    if(!scan.words) detectPictures(next)
+    if(previous && !next.rows.some(row=>row.keep)) {
+      restorePrevious('没有识别到可用内容。')
+      return
+    }
+    if(repair) next.fromRepair=true
+    if(!scan.words) detectPictures(next,input)
     else if(scan.ctx) examFormat.measure(next,scan.ctx.getImageData(0,0,next.w,next.h).data)
     draft=next
     syncRegions()
@@ -61,43 +79,38 @@ async function startLayout(input=source) {
     renderParts()
     const count=next.rows.filter(r=>!r.keep).length
     const hiddenCells=next.rows.reduce((sum,r)=>sum+r.items.filter(i=>i.cellBackup && !i.text).length,0)
+    const origin=repair?'已用修补图识别。':''
     if(next.vocabulary) {
       const blanks=next.rows.filter(r=>r.type==='填空')
       const columns=[...new Set(blanks.map(r=>r.columns))].sort((a,b)=>a-b)
       const prompts=blanks.flatMap(r=>r.items)
-      layoutMessage('单词卷 · '+columns.join('、')+' 栏，已识别 '+prompts.length+' 项，重绘填空线。请核对橙色提示及遗漏，关闭自动分区可查看原处理效果。')
-    } else layoutMessage(next.rows.length?'已识别 '+next.rows.length+' 行，隐藏 '+count+' 行疑似作答。'+(hiddenCells?'已清空 '+hiddenCells+' 个疑似手写单元格，可点选恢复。':'可对照原版、查看分区或调整版面。'):'未识别到文字，请更换清晰正向照片或手动补充。')
+      layoutMessage(origin+'单词卷 · '+columns.join('、')+' 栏，已识别 '+prompts.length+' 项，重绘填空线。请核对橙色提示及遗漏，切换到原版可查看照片。')
+    } else layoutMessage(origin+(next.rows.length?'已识别 '+next.rows.length+' 行，隐藏 '+count+' 行疑似作答。'+(hiddenCells?'已清空 '+hiddenCells+' 个疑似手写单元格，可点选恢复。':'可对照原版、查看分区或调整版面。'):'未识别到文字，请更换清晰正向照片或手动补充。'))
   } catch(error) {
     if(controller!==scanController) return
     if(!signal.aborted) console.error(error)
-    draft=null
-    clearReview()
-    $('retryScan').hidden=false
-    layoutMessage(timedOut?'当前步骤已 60 秒没有进展，请重试。':signal.aborted?'已停止识别，可重新开始。':'识别失败，请检查网络后重试。')
+    const message=timedOut?'当前步骤已 60 秒没有进展。':signal.aborted?'已停止识别。':'识别失败，请检查网络后重试。'
+    if(previous) restorePrevious(message)
+    else {
+      draft=null
+      clearReview()
+      $('retryScan').hidden=false
+      layoutMessage(message)
+    }
   } finally {
     clearInterval(timer)
     if(controller===scanController) {
       scanController=null
-      $('stopScan').hidden=true
-      if(draft) {recentExams.save();modelReview.run()}
+      setScanning(false)
+      if(draft) {
+        recentExams.save()
+        if(draft!==previous) modelReview.run()
+      }
     }
   }
 }
 $('stopScan').onclick=()=>scanController?.abort()
 $('retryScan').onclick=()=>startLayout()
-$('partition').onchange=()=>{
-  $('extraOptions').hidden=!$('partition').checked && !$('shape').checked
-  if($('partition').checked) {
-    if(draft) {
-      syncRegions()
-      layoutMessage('已启用自动分区，按校对列表保护印刷内容。')
-    } else if(!scanController) startLayout()
-  } else {
-    if(scanController) resetLayout()
-    syncRegions()
-    layoutMessage('图片已关闭自动分区。排版 PDF 时仍可识别和校对。')
-  }
-}
 function refreshPaper(resize) {
   const c=$('paperPreview')
   if(['print','compare'].includes(paperView)) nativeExam.preview(draft,c,resize)
@@ -791,7 +804,7 @@ function renderParts() {
         if(changedVisibility && !input.value) item.cellBackup=item.text
         item.text=input.value
         updateCell?.()
-        if(changedVisibility && $('partition').checked) syncRegions()
+        if(changedVisibility) syncRegions()
         modelReview.highlight(item,input)
         input.className=''
         if(['print','compare'].includes(paperView) || changedVisibility && paperView==='regions') refreshPaper()
@@ -855,7 +868,7 @@ function renderParts() {
       layoutMessage('第 '+(index+1)+' 行已'+(row.keep?'恢复':'忽略')+'，共隐藏 '+hidden+' 行。点红框恢复，点绿框忽略。')
       const marker=group.querySelector('.marker')
       if(marker) marker.hidden=!row.keep
-      if($('partition').checked) syncRegions()
+      syncRegions()
       group.querySelectorAll('fieldset').forEach(field=>field.disabled=!row.keep)
       group.querySelectorAll('input[type=text]').forEach(input=>{input.disabled=!row.keep;equationBar(input,input.previousElementSibling)})
       refreshPaper()
@@ -879,17 +892,20 @@ $('rescanOriginal').onclick=()=>{
   if(confirm('重新识别原图会替换当前校对和排版，继续吗？')) startLayout()
 }
 $('rescan').onclick=()=>{
-  if(!confirm('将用处理后的图重新分区，替换当前校对内容。继续吗？')) return
+  if(draft && !confirm('用修补后的照片重新识别？成功后会替换当前校对和排版，原图仍会保留。')) return
   if(pending) processSheet()
   const snapshot=document.createElement('canvas')
   snapshot.width=result.width;snapshot.height=result.height
   snapshot.getContext('2d').drawImage(result,0,0)
+  $('moreTools').open=false
   startLayout(snapshot)
+  $('proof').scrollIntoView({block:'nearest'})
 }
-function showProof(show) {
-  $('closeProof').hidden=!show
+function showProof(show,repair=false) {
+  $('repairEntry').hidden=!show
   $('photoSettings').hidden=show
-  $('photoActions').hidden=show || !draft
+  $('photoActions').hidden=!repair
+  $('returnProof').textContent=draft?'返回电子版':'用原图重试'
   $('photo').hidden=show
   $('proof').hidden=!show
   if(!show) resize(zoom)
@@ -906,7 +922,7 @@ $('save').onclick=$('autoLayout').onclick=()=>{
   $('proof').scrollIntoView({block:'nearest'})
 }
 $('closeProof').onclick=()=>{
-  showProof(false)
+  showProof(false,true)
   $('photo').scrollIntoView({block:'start'})
 }
 $('returnProof').onclick=()=>{

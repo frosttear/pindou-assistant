@@ -135,7 +135,7 @@ const pageEditor=(()=>{
         const hidden=draft.layout.hiddenRules??={}
         if(value) hidden[key]=value
         else delete hidden[key]
-      },()=>{draw(false);if(answer && raw && $('partition').checked) syncRegions()})
+      },()=>{draw(false);if(answer && raw) syncRegions()})
       row.append(button)
     }
     if(cancelled) option('恢复横线',null)
@@ -852,7 +852,7 @@ const pageEditor=(()=>{
     }
     const oldRules=draft.layout.hiddenRules
     draft.layout=JSON.parse(prev.layout)
-    if(raw && $('partition').checked && JSON.stringify(oldRules)!==JSON.stringify(draft.layout.hiddenRules)) syncRegions()
+    if(raw && JSON.stringify(oldRules)!==JSON.stringify(draft.layout.hiddenRules)) syncRegions()
     current=prev.current
     draw()
     recentExams.changed()
@@ -861,7 +861,7 @@ const pageEditor=(()=>{
     const changed=draft.layout.hiddenRules
     delete draft.layout
     current=0
-    if(changed && raw && $('partition').checked) syncRegions()
+    if(changed && raw) syncRegions()
   })
   return {
     get active(){return !panel.hidden},

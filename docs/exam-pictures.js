@@ -116,7 +116,7 @@ function registerFigure(doc,row) {
   const {top,bottom}=row.figure
   row.clip=pictureBox(doc,row.left,top-2,row.left+row.width,bottom+2)
 }
-function detectPictures(doc) {
+function detectPictures(doc,input=source) {
   doc.picturesChecked=true
   const {w,h,rows}=doc
   const reserved=[],prompts=[]
@@ -148,7 +148,7 @@ function detectPictures(doc) {
   const canvas=document.createElement('canvas')
   canvas.width=w;canvas.height=h
   const ctx=canvas.getContext('2d')
-  ctx.drawImage(source,0,0,w,h)
+  ctx.drawImage(input,0,0,w,h)
   const pixels=ctx.getImageData(0,0,w,h).data
   const ink=new Uint8Array(w*h),queue=new Int32Array(w*h)
   // Conservative connected-ink pass. Light strokes and coloured annotations
@@ -368,7 +368,7 @@ function openPicture(row) {
       else Object.assign(row,pictureRow(selection))
     }
     row.keep=true
-    if($('partition').checked) syncRegions()
+    syncRegions()
     paperView='print'
     renderParts()
     recentExams.changed()

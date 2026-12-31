@@ -9,9 +9,9 @@ const { pathToFileURL } = require('node:url')
     page.on('pageerror', e=>errors.push(e))
     await page.goto(process.argv[2] || pathToFileURL(process.cwd()+'/docs/index.html').href)
     await page.click('.exam-link')
-    // Keep the photo tools visible while exercising brush edits.
-    await page.uncheck("#partition")
     await page.locator('#moreTools summary').click()
+    // This test isolates the photo editor from the OCR model download.
+    await page.evaluate(()=>{nativeExam.recognize=async()=>({words:{rows:[],w:600,h:800}})})
     const data = await page.evaluate(()=>{
       const c=document.createElement('canvas')
       c.width=600
@@ -31,6 +31,10 @@ const { pathToFileURL } = require('node:url')
     })
     await page.setInputFiles('#file',{name:'sheet.png',mimeType:'image/png',buffer:Buffer.from(data,'base64')})
     await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('600'))
+    if(new URL(page.url()).protocol!=='file:') {
+      await page.waitForFunction(()=>draft && !scanController)
+      await page.click('#closeProof')
+    }
     const pixels=()=>page.evaluate(()=>[86,206,326,446].map(x=>document.querySelector('#result').getContext('2d').getImageData(x,400,1,1).data[0]))
     assert.deepEqual(await pixels(),[0,255,255,255])
     const penPixels=()=>page.evaluate(()=>[44,134,224,314,404,494].map(x=>
@@ -66,7 +70,13 @@ const { pathToFileURL } = require('node:url')
     await page.click('#clear')
     assert.deepEqual(await pixels(),[0,18,239,255])
     await page.setViewportSize({width:375,height:812})
+    if(new URL(page.url()).protocol!=='file:') await page.evaluate(()=>recentExams.save())
     await page.reload()
+    if(await page.evaluate(()=>location.protocol!=='file:' && !!history.state?.examId)) {
+      await page.waitForFunction(()=>draft && !scanController)
+      await page.locator('#moreTools summary').click()
+      await page.click('#closeProof')
+    }
     await page.click('#plus')
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375)
     assert.deepEqual(errors,[])
