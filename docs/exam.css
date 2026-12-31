@@ -408,7 +408,7 @@ nav h1 small{font-size:12px;font-weight:600;color:#603bc6;background:#f0ebff;bor
 .practice-choose,.practice-view,#practiceList{min-width:0;min-height:0}
 .practice-tools{display:flex;align-items:center;gap:8px}
 .practice-tools label,#practiceCount{margin:0 auto 0 0}
-.practice-tools select{font:inherit;color:inherit;background:white;padding:6px;border:1px solid var(--border);border-radius:8px}
+#practiceDialog select,#practiceName{font:inherit;color:inherit;background:white;padding:6px;border:1px solid var(--border);border-radius:8px}
 .practice-choose button{color:var(--accent);padding:7px 9px;background:#f4f1ff}
 #practiceList,.practice-view{overflow:auto;overscroll-behavior:contain}
 #practiceList h3{font-size:14px;margin:10px 2px}
@@ -425,7 +425,30 @@ nav h1 small{font-size:12px;font-weight:600;color:#603bc6;background:#f0ebff;bor
 @media(max-width:700px){
   #practiceDialog{padding:11px}
   .practice-body{grid-template-columns:1fr;grid-template-rows:1.25fr 1fr;gap:6px}
-  .practice-tools select{font-size:16px}
+  #practiceDialog select,#practiceName{font-size:16px}
   #savePractice{padding:10px;font-size:13px}
   .practice-choose{gap:5px}
 }
+#recentPractice{color:var(--accent);background:#f4f1ff;width:100%;margin:8px 0}
+#recentPractice[hidden]{display:none}
+.practice-tabs{background:#f5f4fb;border-radius:10px;padding:4px;gap:4px}
+.practice-tabs button[aria-pressed=true]{color:var(--accent);background:white;box-shadow:0 1px 5px #32206618}
+#practiceTotal{margin-left:auto;padding-right:8px;font-size:13px;color:#605478}
+#practiceChoose>label,#practiceSettings label{margin:0}
+#practiceSource,#practiceName{flex:1;min-width:0;width:0}
+#practiceName{cursor:text}
+.practice-output{display:flex;flex-direction:column;min-height:0;min-width:0}
+.practice-view{flex:1}
+#practicePages{justify-content:center}
+#practiceSettings{overflow:auto;overscroll-behavior:contain;padding-right:3px}
+#practiceSettings>details,#practiceOrder>div{border:1px solid var(--border);padding:9px;border-radius:10px}
+#practiceSettings summary{color:#5c35c3;cursor:pointer;padding:3px 0}
+#practiceSettings details label{margin:6px 0}
+.practice-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(136px,1fr));gap:0 10px}
+.practice-fields select{margin-left:auto;min-width:0}
+#practiceOrder>div{margin-bottom:8px}
+#practiceOrder p{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:5px}
+#practiceOrder small{color:#756c89;display:block;overflow-wrap:anywhere}
+#practiceOrder .practice-tools{gap:5px;flex-wrap:wrap}
+#practiceOrder .practice-tools button:last-child{margin-left:auto;color:#a44052;background:#fff4f5}
+#practiceNotice{color:#8a5014;background:#fff5e4;padding:6px 10px;border-radius:8px}

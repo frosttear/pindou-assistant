@@ -183,6 +183,28 @@ const recentExams=(()=>{
        /试卷|练习|测试|检测|测验|复习|考卷|考试/.test(line) && !/[。？！：]/.test(line)) return line
     return ''
   }
+  // Read drafts without opening them in the editor or changing recency.
+  async function practicePapers() {
+    const rows=[]
+    await transaction('readonly',papers=>{
+      papers.index('time').openCursor(null,'prev').onsuccess=e=>{
+        const cursor=e.target.result
+        if(!cursor) return
+        const {id,name,draft,turn}=cursor.value
+        if(draft && id!==current?.id) rows.push({id,name,title:paperTitle(draft),draft,turn})
+        cursor.continue()
+      }
+    })
+    return rows
+  }
+  async function practicePhoto(id) {
+    let photo
+    await transaction('readonly',(_,photos)=>{
+      photos.get(id).onsuccess=e=>{photo=e.target.result}
+    })
+    if(!photo) throw Error('试卷原图已被删除，请重新选题。')
+    return new Blob([photo.bytes],{type:photo.type})
+  }
   async function refresh() {
     const rows=[]
     try {
@@ -191,12 +213,19 @@ const recentExams=(()=>{
           const cursor=e.target.result
           if(!cursor) return
           const {id,name,time}=cursor.value
-          rows.push({id,name,time,title:paperTitle(cursor.value.draft)})
+          rows.push({id,name,time,title:paperTitle(cursor.value.draft),ready:!!cursor.value.draft})
           cursor.continue()
         }
       })
     } catch {unavailable();return}
     $('recentCount').textContent=rows.length
+    const first=rows.find(row=>row.ready)
+    $('recentPractice').hidden=!first
+    $('recentPractice').onclick=async()=>{
+      if(scanController) return
+      if(!draft && first) await openFile(null,first.id)
+      if(draft) $('openPractice').click()
+    }
     $('clearRecent').hidden=!rows.length
     list.replaceChildren()
     if(!rows.length) list.textContent='暂无记录'
@@ -224,7 +253,7 @@ const recentExams=(()=>{
   result.addEventListener('lostpointercapture',changed)
   document.addEventListener('visibilitychange',()=>{if(document.hidden && timer) save()})
   window.addEventListener('pagehide',()=>{if(timer) save()})
-  return {matches:id=>current?.id===id,attach,snapshot,setBackup,read,digest,restoreOptions,restore,save,changed,refresh,unavailable}
+  return {practicePapers,practicePhoto,paperTitle,matches:id=>current?.id===id,attach,snapshot,setBackup,read,digest,restoreOptions,restore,save,changed,refresh,unavailable}
 })()
 recentExams.refresh()
 if(history.state?.examId) openFile(null,history.state.examId)

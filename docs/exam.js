@@ -11,10 +11,11 @@ let strokes = [], tool = 0, view = 2, zoom = 1, drag, fileName = '示例试卷'
 let regionsMask, shapes, raw, paper, columns, tile, pending
 
 // Estimate paper tint and illumination from the brightest pixels in each tile.
-function measurePaper(w,h) {
-  tile = Math.max(24,Math.round(Math.max(w,h)/48))
-  columns = Math.ceil(w/tile)
-  paper = new Uint8ClampedArray(columns*Math.ceil(h/tile)*3)
+function measurePaper(raw) {
+  const {width:w,height:h}=raw
+  const tile = Math.max(24,Math.round(Math.max(w,h)/48))
+  const columns = Math.ceil(w/tile)
+  const paper = new Uint8ClampedArray(columns*Math.ceil(h/tile)*3)
   const d = raw.data
   for(let y=0;y<h;y+=tile) for(let x=0;x<w;x+=tile) {
     const samples=[]
@@ -24,6 +25,7 @@ function measurePaper(w,h) {
     const k=samples[Math.floor(samples.length*.65)]
     paper.set(d.subarray(k,k+3),3*(y/tile*columns+x/tile))
   }
+  return {tile,columns,paper}
 }
 
 const shapeHint=$('shapeTip').textContent
@@ -180,7 +182,7 @@ function loadSheet(w,h,draw) {
   raw=original.getImageData(0,0,w,h)
   regionsMask=null
   shapes=null
-  measurePaper(w,h)
+  ;({tile,columns,paper}=measurePaper(raw))
   const background=cleanPaper.getContext('2d')
   for(let i=0;i<paper.length;i+=3) {
     background.fillStyle='rgb('+paper.slice(i,i+3).join(',')+')'
@@ -231,6 +233,10 @@ function sideways(img) {
   return count>=5 && totalInk>w*h*.009 && score/count>.16
 }
 let checkDirection=false,sheetTurn=0
+function sheetSize(img) {
+  const scale=Math.min(1,4096/Math.max(img.width,img.height),Math.sqrt(12000000/(img.width*img.height)))
+  return {w:Math.max(1,Math.round(img.width*scale)),h:Math.max(1,Math.round(img.height*scale))}
+}
 function drawTurn(c,img,w,h,turn) {
   c.save()
   c.translate(c.canvas.width/2,c.canvas.height/2)
@@ -306,15 +312,14 @@ async function openFile(file,key) {
     resetLayout()
     recentExams.attach(key,saved?null:bytes,image.type,data?.previousVersion)
     $('recent').open=false
-    const scale=Math.min(1,4096/Math.max(img.width,img.height),Math.sqrt(12000000/(img.width*img.height)))
-    const w=Math.max(1,Math.round(img.width*scale)),h=Math.max(1,Math.round(img.height*scale))
+    const {w,h}=sheetSize(img)
     sheetTurn=data?.turn??(sideways(img)?3:0)
     checkDirection=!data
     if(data) recentExams.restoreOptions(data)
     loadSheet(sheetTurn%2?h:w,sheetTurn%2?w:h,c=>drawTurn(c,img,w,h,sheetTurn===3?-1:sheetTurn))
     fileName=name.replace(/\.[^.]+$/,'')
     $('name').textContent=name
-    $('status').textContent=(data?'已从本机打开 · ':sheetTurn?'已自动旋转 · ':scale<1?'已缩小至 ':'')+source.width+' × '+source.height+' · 点击可换图'
+    $('status').textContent=(data?'已从本机打开 · ':sheetTurn?'已自动旋转 · ':w<img.width || h<img.height?'已缩小至 ':'')+source.width+' × '+source.height+' · 点击可换图'
     if(data) {
       await recentExams.restore(data)
       if(id!==upload) return

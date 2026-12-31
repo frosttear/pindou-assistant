@@ -3,7 +3,7 @@
 // a printed row may span several OCR rows, or be only part of one.
 const practiceSet=(()=>{
   const dialog=$('practiceDialog'),list=$('practiceList'),preview=$('practicePreview')
-  const save=$('savePractice'),status=$('practiceStatus'),gap=$('practiceGap')
+  const save=$('savePractice'),status=$('practiceStatus')
   const choices=new WeakMap()
   const key=ref=>ref.join(':')
   const picture=r=>r.clip || r.figure || r.type==='示意图'
@@ -89,41 +89,42 @@ const practiceSet=(()=>{
     }
     return result
   }
-  function paper(doc,questions,keys,space) {
-    const copy=structuredClone(doc)
-    const plan=copy.layout?.groups || copy.rows.map(pageGroup)
-    const index=copy.rows.length
-    const title={type:'标题',keep:true,y:0,items:[{text:'错题集',manual:true,x:doc.w/2,y:0,w:90,h:24,conf:1}]}
-    copy.rows.push(title)
-    const groups=[{...pageGroup(title,index),size:18,weight:'bold',align:'center',space:12}]
-    copy.layout={...copy.layout,groups}
-    let previous
-    function add(row,refs) {
-      const g={...plan[row.id],refs}
-      if(refs.length<row.items.length && row.columns) g.grid=Math.min(refs.length,row.grid||row.columns)
-      if(row.questionLevel===0 && !g.paragraph && /^\s*\d+[.．]\d/.test(row.items[0].text)) g.paragraph='main'
-      // Spaces in the source can span entire omitted questions.
-      g.space??=row.workSpace?96:0
-      groups.push(g)
-    }
-    for(const q of questions) {
-      const selected=new Map()
-      for(const part of q.items) {
-        const refs=part.refs.filter(ref=>keys.has(key(ref)))
-        if(!refs.length) continue
-        if(!selected.has(part.row)) selected.set(part.row,[])
-        selected.get(part.row).push(...refs)
-      }
-      if(!selected.size) continue
-      if(q.heading && q.heading!==previous) add(q.heading,q.heading.refs)
-      previous=q.heading
-      for(const [row,refs] of selected) add(row,refs)
-      groups.at(-1).space=Math.max(space,groups.at(-1).space)
-    }
-    return copy
-  }
 
-  let current,questionsList,boxes,revision=0,output
+  const source=$('practiceSource'),order=$('practiceOrder')
+  let current,settings,sheets,selected,boxes,entries,output,page,revision=0,pending
+  const controls={title:'practiceName',margin:'practiceMargin',direction:'practiceDirection',
+    face:'practiceFace',size:'practiceSize',showSource:'practiceShowSource',space:'practiceGap'}
+
+  function addSheet(id,doc,name,title,turn) {
+    const state=id==='current'?settings:(settings.others[id]??={keys:[],scan:doc.recognizedAt})
+    const groups=questions(doc)
+    const sheet={id,current:id==='current',doc,name,title,turn,state,groups,crops:new Map()}
+    for(const q of groups) q.refs=q.items.flatMap(p=>p.refs)
+    sheets.push(sheet)
+    source.add(new Option('',id))
+    return sheet
+  }
+  function collect() {
+    const result=[]
+    let count=0
+    for(const [i,sheet] of sheets.entries()) {
+      const keys=new Set(sheet.state.keys)
+      sheet.count=0
+      for(const q of sheet.groups) {
+        if(!q.refs.some(r=>keys.has(key(r)))) continue
+        const id=sheet.id+'/'+key(q.refs[0])
+        result.push({id,sheet,q,keys,style:settings.styles[id]||{}})
+        sheet.count++
+      }
+      if(sheet.count) count++
+      const name=sheet.title && sheets.some(s=>s!==sheet && s.title===sheet.title)?
+        sheet.title+' · '+sheet.name:sheet.title||sheet.name
+      source.options[i].text=(sheet.current?'当前卷 · ':'历史 '+i+' · ')+(sheet.count?'已选 '+sheet.count+' 题 · ':'')+name
+    }
+    $('practiceTotal').textContent=count+' 份卷 · '+result.length+' 题'
+    const ranks=new Map(settings.order.map((id,i)=>[id,i]))
+    return result.sort((a,b)=>(ranks.get(a.id)??Infinity)-(ranks.get(b.id)??Infinity))
+  }
   function checkbox(parent,text,refs,stem=[]) {
     const label=document.createElement('label'),input=document.createElement('input')
     input.type='checkbox'
@@ -134,55 +135,29 @@ const practiceSet=(()=>{
     boxes.push({input,refs})
     input.onchange=()=>select(input.checked?refs.concat(stem):refs,input.checked)
   }
-  function select(refs,checked) {
-    const state=choices.get(current),keys=new Set(state.keys)
+  function select(refs,checked,sheet=selected) {
+    const keys=new Set(sheet.state.keys)
     for(const ref of refs) checked?keys.add(key(ref)):keys.delete(key(ref))
-    state.keys=[...keys]
-    state.space=Number(gap.value)
-    recentExams.changed()
-    update()
+    sheet.state.keys=[...keys]
+    update(true)
   }
-  async function update() {
-    const id=++revision,doc=current,state=choices.get(doc),keys=new Set(state.keys)
-    const n=questionsList.filter(q=>q.items.some(p=>p.refs.some(r=>keys.has(key(r))))).length
+  function checks() {
+    const keys=new Set(selected.state.keys)
     for(const {input,refs} of boxes) {
       const count=refs.filter(r=>keys.has(key(r))).length
       input.checked=count===refs.length
       input.indeterminate=count>0 && !input.checked
     }
-    $('practiceCount').textContent='已选 '+n+' / '+questionsList.length+' 题'
+    $('practiceCount').textContent='已选 '+selected.count+' / '+selected.groups.length+' 题'
     $('practiceAll').disabled=!boxes.length || boxes.every(b=>b.input.checked)
-    $('practiceClear').disabled=!n
-    $('practiceZoom').disabled=save.disabled=preview.hidden=true
-    output=null
-    status.textContent=n?'正在排版…':questionsList.length?'勾选题目后可预览错题集。':'暂无可选题目，请先在文字校对中保留题干。'
-    if(!n) return
-    try {
-      const subset=paper(doc,questionsList,keys,state.space)
-      const layout=await nativeExam.sharePage(subset)
-      if(id!==revision || doc!==draft || !dialog.open) return
-      preview.width=Math.round(layout.pw*2)
-      preview.height=Math.round(layout.ph*2)
-      const c=preview.getContext('2d')
-      c.scale(2,2)
-      layout.draw(c)
-      output=subset
-      $('practiceZoom').disabled=save.disabled=preview.hidden=false
-      status.textContent=''
-    } catch {
-      if(id===revision) status.textContent='无法排版，请检查字体加载和所选内容。'
-    }
+    $('practiceClear').disabled=!selected.count
   }
-  $('openPractice').onclick=()=>{
-    if(!draft || $('downloadPdf').disabled) return
-    current=draft
-    questionsList=questions(current)
+  function showSheet(sheet) {
+    selected=sheet
     boxes=[]
-    if(!choices.has(current)) choices.set(current,{keys:[],space:36})
-    gap.value=choices.get(current).space
     list.replaceChildren()
     let previous
-    for(const q of questionsList) {
+    for(const q of sheet.groups) {
       if(q.heading && q.heading!==previous) {
         const heading=document.createElement('h3')
         heading.textContent=caption(q.heading)
@@ -200,14 +175,199 @@ const practiceSet=(()=>{
       }
       list.append(card)
     }
-    zoom(false)
-    dialog.showModal()
+    if(!boxes.length) list.textContent='本卷暂无可选题目，请先在文字校对中保留题干。'
     list.scrollTop=0
-    update()
+    checks()
   }
+  source.onchange=()=>showSheet(sheets[source.selectedIndex])
   $('practiceAll').onclick=()=>select(boxes.flatMap(b=>b.refs),true)
   $('practiceClear').onclick=()=>select(boxes.flatMap(b=>b.refs),false)
-  gap.onchange=()=>select([],false)
+
+  function editLayout(on) {
+    $('practicePick').setAttribute('aria-pressed',!on)
+    $('practiceLayout').setAttribute('aria-pressed',on)
+    $('practiceChoose').hidden=on
+    $('practiceSettings').hidden=!on
+    if(on) renderOrder()
+  }
+  $('practicePick').onclick=()=>editLayout(false)
+  $('practiceLayout').onclick=()=>editLayout(true)
+  function renderOrder() {
+    order.replaceChildren()
+    if(!entries.length) order.textContent='请先选题，再调整顺序和每题的排版。'
+    for(const [index,entry] of entries.entries()) {
+      const {id,q,sheet,style}=entry
+      const card=document.createElement('div'),info=document.createElement('small')
+      info.textContent=(index+1)+' · '+(sheet.title||sheet.name)
+      const text=document.createElement('p')
+      text.textContent=text.title=q.text
+      const bar=document.createElement('div')
+      bar.className='practice-tools'
+      function button(name,action,disabled=false) {
+        const btn=document.createElement('button')
+        btn.textContent=name
+        btn.disabled=disabled
+        btn.onclick=action
+        bar.append(btn)
+      }
+      function move(to) {
+        const ids=entries.map(e=>e.id)
+        ids.splice(index,1)
+        ids.splice(to,0,id)
+        settings.order=ids
+        update(true,id)
+        order.children[to].scrollIntoView({block:'nearest'})
+      }
+      button('上移',()=>move(index-1),index===0)
+      button('下移',()=>move(index+1),index===entries.length-1)
+      button('定位',()=>{if(output) draw(entry.page,entry.top)})
+      button('移除',()=>select(q.refs,false,sheet))
+      const details=document.createElement('details')
+      details.innerHTML='<summary>本题排版</summary><label><input type="checkbox">本题另起一页</label><div class="practice-fields"></div>'
+      function set(prop,value) {
+        settings.styles[id]=style
+        style[prop]=value
+        update(false,id)
+      }
+      const split=details.querySelector('input')
+      split.checked=!!style.pageBreak
+      split.onchange=()=>set('pageBreak',split.checked)
+      function field(name,prop,options,numeric=true) {
+        const label=document.createElement('label'),input=document.createElement('select')
+        label.append(name,input)
+        details.lastChild.append(label)
+        input.add(new Option('跟随整份',''))
+        for(const [v,t] of options) input.add(new Option(t,v))
+        input.value=style[prop]??''
+        input.onchange=()=>set(prop,input.value===''?undefined:numeric?Number(input.value):input.value)
+      }
+      field('留白','space',[[0,'无'],[8,'紧凑'],[36,'标准'],[80,'宽松'],[150,'加大'],[240,'特大']])
+      field('字号','size',[10,12,14,16,18].map(n=>[n,n+' pt']))
+      field('字体','face',[['sans','黑体'],['serif','宋体'],['kai','楷体']],false)
+      field('缩进','indent',[0,1,2,3,4].map(n=>[n,n+' 字']))
+      card.append(info,text,bar,details)
+      order.append(card)
+    }
+  }
+  for(const [prop,id] of Object.entries(controls)) {
+    const control=$(id)
+    control[prop==='title'?'oninput':'onchange']=()=>{
+      settings[prop]=prop==='showSource'?control.checked:
+        typeof settings[prop]==='number'?Number(control.value):control.value
+      update(false)
+    }
+  }
+  async function draw(index,top) {
+    const book=output
+    if(!book) return
+    const n=book.practicePages.length
+    page=Math.max(0,Math.min(index,n-1))
+    const layout=await nativeExam.sharePage(book,page)
+    if(output!==book) return
+    preview.width=Math.round(layout.pw*2)
+    preview.height=Math.round(layout.ph*2)
+    const c=preview.getContext('2d')
+    c.scale(2,2)
+    layout.draw(c)
+
+    $('practicePages').hidden=n<2
+    $('practicePrev').disabled=page===0
+    $('practiceNext').disabled=page===n-1
+    $('practicePage').textContent=(page+1)+' / '+n
+    $('practiceZoom').disabled=preview.hidden=false
+    if(top!=null) preview.parentElement.scrollTo(0,Math.max(0,top-25)*preview.clientWidth/layout.pw)
+  }
+  $('practicePrev').onclick=()=>draw(page-1,0)
+  $('practiceNext').onclick=()=>draw(page+1,0)
+
+  function update(recollect,focus,initial=false) {
+    if(!initial) recentExams.changed()
+    if(recollect) {
+      entries=collect()
+      checks()
+      if(!$('practiceSettings').hidden) renderOrder()
+    }
+    const id=++revision
+    const active=()=>id===revision && current===draft && dialog.open
+    clearTimeout(pending)
+    output=null
+    save.disabled=true
+    if(!entries.length) {
+      $('practicePages').hidden=$('practiceZoom').disabled=preview.hidden=true
+      status.textContent='勾选题目后可切换试卷继续添加。展开「细选」可单选小题、配图或算式。'
+      return
+    }
+    status.textContent='正在排版…'
+    pending=setTimeout(async()=>{
+      try {
+        const book=await practiceBook.build(entries,settings,active)
+        if(!active()) return
+        output=book
+        const target=entries.find(e=>e.id===focus)
+        await draw(target?.page??page,target?.top)
+        if(!active()) return
+        save.disabled=false
+        status.textContent=''
+      } catch(error) {
+        if(!active()) return
+        console.warn('错题集排版失败',error)
+        preview.hidden=$('practicePages').hidden=true
+        status.textContent='无法排版，请检查原卷、字体和所选内容。'
+      }
+    },70)
+  }
+  $('openPractice').onclick=async()=>{
+    if(!draft || $('downloadPdf').disabled || dialog.open) return
+    current=draft
+    settings={title:'错题集',margin:current.layout?.margin||42,space:36,face:'',size:0,showSource:true,
+      direction:current.layout?.direction||(current.w>current.h?'landscape':'portrait'),
+      keys:[],others:{},styles:{},order:[],...choices.get(current)}
+    choices.set(current,settings)
+    for(const [prop,id] of Object.entries(controls)) {
+      if(prop==='showSource') $(id).checked=settings[prop]
+      else $(id).value=settings[prop]
+    }
+    const session=sheets=[]
+    const notice=$('practiceNotice')
+    notice.hidden=true
+    output=null
+    save.disabled=preview.hidden=$('practicePages').hidden=$('practiceZoom').disabled=true
+    status.textContent='正在读取最近试卷…'
+    page=0
+    source.replaceChildren()
+    const first=addSheet('current',structuredClone(current),$('name').textContent,recentExams.paperTitle(current))
+    source.disabled=true
+    entries=collect()
+    showSheet(first)
+    editLayout(false)
+    zoom(false)
+    dialog.showModal()
+    preview.parentElement.scrollTo(0,0)
+    let papers
+    try {papers=await recentExams.practicePapers()} catch {recentExams.unavailable()}
+    if(session!==sheets || !dialog.open || current!==draft) return
+    // Item indices refer to one recognition run. A replaced sheet can have
+    // identical row counts while the same indices now point at different text.
+    let skipped=false
+    if(papers) for(const [id,state] of Object.entries(settings.others)) {
+      const saved=papers.find(p=>p.id===id)
+      if(saved && saved.draft.recognizedAt===state.scan) continue
+      if(state.keys.length) skipped=true
+      delete settings.others[id]
+      settings.order=settings.order.filter(k=>!k.startsWith(id+'/'))
+      for(const k of Object.keys(settings.styles)) if(k.startsWith(id+'/')) delete settings.styles[k]
+    }
+    if(skipped || !papers) {
+      notice.textContent=skipped?'部分历史卷已删除或重新识别，原选题已跳过，请核对并重新勾选。':'无法读取本机历史，仅显示当前卷。'
+      notice.hidden=false
+    }
+    for(const {id,draft:doc,name,title,turn} of papers||[]) {
+      restoreAnswerPositions(doc)
+      addSheet(id,doc,name,title,turn)
+    }
+    source.disabled=sheets.length===1
+    update(true,null,true)
+  }
   function zoom(on) {
     $('practiceZoom').setAttribute('aria-pressed',on)
     $('practiceZoom').textContent=on?'适应宽度':'放大预览'
@@ -218,7 +378,9 @@ const practiceSet=(()=>{
   dialog.onclose=()=>{
     if(dialog.open) return
     revision++
-    current=output=questionsList=boxes=null
+    clearTimeout(pending)
+    current=output=sheets=selected=entries=settings=boxes=null
+    order.replaceChildren()
     list.replaceChildren()
     preview.width=preview.height=1
   }
@@ -232,7 +394,8 @@ const practiceSet=(()=>{
       if(id!==revision || doc!==draft || !dialog.open) return
       await recentExams.save()
       if(id!==revision || doc!==draft || !dialog.open) return
-      downloadExamBlob(blob,'-错题集.pdf')
+      if(sheets.slice(1).some(s=>s.count)) downloadExamBlob(blob,'.pdf',settings.title.trim()||'错题集')
+      else downloadExamBlob(blob,'-错题集.pdf')
       status.textContent='错题集 PDF 已生成。'
     } catch {
       if(id===revision) status.textContent='生成失败，请检查网络后重试。'

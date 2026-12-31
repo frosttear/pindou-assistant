@@ -45,9 +45,10 @@ const fs=require('node:fs')
       window.before=JSON.stringify(draft)
       const pdf=nativeExam.pdf
       nativeExam.pdf=async(doc,...args)=>{
-        const {blocks,groups,pictures}=await nativeExam.sharePage(doc)
+        const pages=await Promise.all(doc.practicePages.map((_,i)=>nativeExam.sharePage(doc,i)))
+        const blocks=pages.flatMap(l=>l.blocks),groups=pages.flatMap(l=>l.groups),pictures=pages.flatMap(l=>l.pictures)
         window.exported={
-          text:blocks.map(b=>b.text).join(''),sources:groups.map(g=>g.source),
+          pages:pages.length,text:blocks.map(b=>b.text).join(''),sources:groups.map(g=>g.source),
           crop:pictures[0]?.clip.w,face:groups.find(g=>g.source===10)?.face,
           border:groups.find(g=>g.source===11)?.borders['0:h:1:1'],margin:doc.layout.margin
         }
@@ -75,6 +76,7 @@ const fs=require('node:fs')
     assert.equal(download.suggestedFilename(),'样张-错题集.pdf')
     assert.equal(fs.readFileSync(await download.path()).subarray(0,5).toString(),'%PDF-')
     const exported=await p.evaluate(()=>window.exported)
+    assert.equal(exported.pages,2)
     assert.equal(exported.crop,135)
     assert.equal(exported.face,'kai')
     assert.equal(exported.border,false)

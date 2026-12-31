@@ -469,7 +469,8 @@ const nativeExam=(()=>{
     }
     const rowHeights=active.map(rowHeight)
     examStructure.regionIndents(active,doc)
-    const measured=examStructure.spacing(active,doc,rowHeights,ph-margin*2)
+    const availableHeight=ph-margin*2-(layout?.reserveTop||0)
+    const measured=examStructure.spacing(active,doc,rowHeights,availableHeight)
     const starts=active.map((row,i)=>{
       const prev=active[i-1]
       if(measured) return i>0 && measured[i-1]>0
@@ -507,8 +508,8 @@ const nativeExam=(()=>{
     })
     const total=active.reduce((sum,row,i)=>sum+rowHeights[i]+work(row,i)+spacing[i],0)
     const breaks=measured?0:starts.filter(Boolean).length
-    const unit=Math.min(1,(ph-margin*2)/(total+breaks*10||1))
-    const gap=measured?0:Math.max(0,Math.min(87,(ph-margin*2-total*unit)/(breaks+1)))
+    const unit=Math.min(1,availableHeight/(total+breaks*10||1))
+    const gap=measured?0:Math.max(0,Math.min(87,(availableHeight-total*unit)/(breaks+1)))
     let y=margin,current
     function offsets(values) {
       const result=new Map()
@@ -1038,7 +1039,7 @@ const nativeExam=(()=>{
       const row=byId.get(b.id)
       if(row) b.spacing=spacingFor(row,b.text,b.item,b.offset)
     }
-    return {pw,ph,blocks:decorated,lines,pictures,rules,edges,groups,checkSymbols}
+    return {pw,ph,bottom:y,blocks:decorated,lines,pictures,rules,edges,groups,checkSymbols}
   }
   function displayed(block,end=block.text.length) {
     const s=block.spacing
@@ -1082,8 +1083,8 @@ const nativeExam=(()=>{
       }
     }
     c.restore()
-    for(const {id,line,item,hits,clip,tone,image,x,y,w,h} of pictures) {
-      c.drawImage(picturePreview(doc,clip,Math.ceil(Math.max(w,h)*3),tone),x,y,w,h)
+    for(const {id,line,item,hits,clip,tone,image,x,y,w,h,bitmap} of pictures) {
+      c.drawImage(bitmap||picturePreview(doc,clip,Math.ceil(Math.max(w,h)*3),tone),x,y,w,h)
       if(canvas) for(const hit of hits||[{item,image,x,width:w}]) canvas.regions.push({id,line,...hit,y:y+h/2,size:h,sourceY:clip.y})
     }
     c.fillStyle='#111';c.lineWidth=.7
@@ -1145,23 +1146,27 @@ const nativeExam=(()=>{
     if(!layout.blocks.length && !layout.pictures.length) throw new Error('没有要导出的文字，请先勾选题干。')
     return layout
   }
-  async function sharePage(doc) {
-    const layout=await printLayout(doc)
+  async function sharePage(doc,index=0) {
+    const layout=doc.practicePages?.[index]||await printLayout(doc)
     return {...layout,draw:ctx=>paintSheet(doc,layout,ctx,null)}
   }
   async function pdf(doc,original=null) {
     const photo=original && new Promise(resolve=>original.toBlob(resolve,'image/jpeg',.94))
-    const [layout]=await Promise.all([printLayout(doc),script('pdf-lib.min.js'),script('fontkit.umd.min.js')])
-    const {pw,ph,blocks,lines,pictures}=layout
+    const [pages]=await Promise.all([doc.practicePages||printLayout(doc).then(layout=>[layout]),script('pdf-lib.min.js'),script('fontkit.umd.min.js')])
     const file=await PDFLib.PDFDocument.create()
     file.registerFontkit(fontkit)
     const font=await file.embedFont(fontBytes,{subset:false})
     const embedded={}
-    for(const id of new Set(blocks.map(b=>b.face))) if(faces[id]) {
+    for(const id of new Set(pages.flatMap(layout=>layout.blocks.map(b=>b.face)))) if(faces[id]) {
       const face=await file.embedFont(faces[id].bytes,{subset:false})
       embedded[id]={face,chars:new Set(face.getCharacterSet())}
     }
     const latin=doc.vocabulary?await file.embedFont(PDFLib.StandardFonts.Helvetica):null
+    // A single font dictionary is shared by all practice pages.
+    for(const layout of pages) await writePage(file,layout,doc,{font,embedded,latin},photo)
+    return new Blob([await file.save()],{type:'application/pdf'})
+  }
+  async function writePage(file,{pw,ph,blocks,lines,pictures},doc,{font,embedded,latin},photo) {
     const page=file.addPage([photo?pw*2:pw,ph])
     if(photo) {
       const image=await file.embedJpg(await (await photo).arrayBuffer())
@@ -1176,8 +1181,8 @@ const nativeExam=(()=>{
     }
     let currentFont=font
     page.setFont(font)
-    for(const {clip,tone,x,y,w,h} of pictures) {
-      const crop=pictureCanvas(doc,clip,2200,tone)
+    for(const {clip,tone,x,y,w,h,bitmap} of pictures) {
+      const crop=bitmap||pictureCanvas(doc,clip,2200,tone)
       const png=await new Promise(resolve=>crop.toBlob(resolve,'image/png'))
       const image=await file.embedPng(await png.arrayBuffer())
       page.drawImage(image,{x,y:ph-y-h,width:w,height:h})
@@ -1224,7 +1229,6 @@ const nativeExam=(()=>{
       }
       page.pushOperators(PDFLib.popGraphicsState())
     }
-    return new Blob([await file.save()],{type:'application/pdf'})
   }
   return {recognize,preview,sharePage,pdf,fonts,prepare,numberPlan}
 })()

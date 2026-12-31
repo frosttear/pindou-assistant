@@ -92,6 +92,7 @@ async function startLayout(input=source,keep=true,turn=0) {
     if(repair) next.fromRepair=true
     if(!scan.words) detectPictures(next,input)
     else if(scan.ctx) examFormat.measure(next,scan.ctx.getImageData(0,0,next.w,next.h).data)
+    next.recognizedAt=started
     examRescan.track(next)
     const inherit=previous && keep && version.turn===sheetTurn
     if(inherit && (previous.w!==next.w || previous.h!==next.h)) {
@@ -1023,11 +1024,11 @@ $('returnProof').onclick=()=>{
 }
 $('downloadPdf').onclick=()=>downloadPaper(false)
 $('comparePdf').onclick=()=>downloadPaper(true)
-function downloadExamBlob(blob,suffix) {
+function downloadExamBlob(blob,suffix,base=fileName) {
   const a=document.createElement('a')
   a.target='_blank'
   a.rel='noopener'
-  a.download=fileName+suffix
+  a.download=base+suffix
   a.href=URL.createObjectURL(blob)
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),60000)

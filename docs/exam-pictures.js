@@ -8,7 +8,7 @@ function pictureBox(doc,l,t,r,b) {
 // Sample the original crop at a fixed resolution for both preview and PDF.
 // A crop can have its own tint, even on a white page. Prefer light neutral
 // pixels and fall back to the surrounding sheet in solid ink or colour.
-function picturePaper(left,top,width,height) {
+function picturePaper(left,top,width,height,{raw,paper,columns,tile}) {
   const cols=Math.max(1,Math.min(24,Math.round(width/56)))
   const rows=Math.max(1,Math.min(24,Math.round(height/56)))
   const rgb=new Float32Array(3*cols*rows),d=raw.data
@@ -41,9 +41,9 @@ function picturePaper(left,top,width,height) {
   return {rgb,cols,rows}
 }
 
-function tonePicture(canvas,left,top,width,height,{strength=100,color='#ffffff'}={}) {
-  if(!strength || !paper) return
-  const {rgb,cols,rows}=picturePaper(left,top,width,height)
+function tonePicture(canvas,left,top,width,height,{strength=100,color='#ffffff'}={},sheet={raw,paper,columns,tile}) {
+  if(!strength || !sheet.paper) return
+  const {rgb,cols,rows}=picturePaper(left,top,width,height,sheet)
   const target=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16))
   const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height
   const frame=ctx.getImageData(0,0,w,h),d=frame.data
@@ -83,15 +83,16 @@ function picturePreview(doc,box,max,tone) {
   picturePreviews.set(box,{image:paper,key,canvas})
   return canvas
 }
-function pictureCanvas(doc,box,max=2200,tone) {
+function pictureCanvas(doc,box,max=2200,tone,sheet) {
+  const image=sheet?.source||source
   const c=document.createElement('canvas')
-  const sx=source.width/doc.w,sy=source.height/doc.h
+  const sx=image.width/doc.w,sy=image.height/doc.h
   const w=box.w*sx,h=box.h*sy,scale=Math.min(1,max/Math.max(w,h))
   c.width=Math.max(1,Math.round(w*scale))
   c.height=Math.max(1,Math.round(h*scale))
-  c.getContext('2d').drawImage(source,box.x*sx-w/2,box.y*sy-h/2,w,h,0,0,c.width,c.height)
+  c.getContext('2d').drawImage(image,box.x*sx-w/2,box.y*sy-h/2,w,h,0,0,c.width,c.height)
   if(box.printInk) {
-    if(box.check && !box.keepTick) clearPronunciationTick(c,source,box.x*sx-w/2,box.y*sy-h/2,w,h)
+    if(box.check && !box.keepTick) clearPronunciationTick(c,image,box.x*sx-w/2,box.y*sy-h/2,w,h)
     const ctx=c.getContext('2d'),frame=ctx.getImageData(0,0,c.width,c.height),d=frame.data
     const levels=[]
     for(let k=1;k<d.length;k+=4) levels.push(d[k])
@@ -102,7 +103,7 @@ function pictureCanvas(doc,box,max=2200,tone) {
       d[k]=d[k+1]=d[k+2]=255-(ink-13)*2.4
     }
     ctx.putImageData(frame,0,0)
-  } else if(tone!==null) tonePicture(c,box.x*sx-w/2,box.y*sy-h/2,w,h,tone)
+  } else if(tone!==null) tonePicture(c,box.x*sx-w/2,box.y*sy-h/2,w,h,tone,sheet)
   return c
 }
 function pictureRow(clip) {

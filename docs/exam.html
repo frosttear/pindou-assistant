@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>卷如初 v59 · 试卷去手写</title>
-<link rel="stylesheet" href="exam.css?v=59">
+<title>卷如初 v60 · 试卷去手写</title>
+<link rel="stylesheet" href="exam.css?v=60">
 </head>
 <body>
 <header><nav>
 <a id="examBrand" href="index.html"><svg viewBox="0 0 13 11" width="34"><path fill="#794cff" d="M2 0h3v1h1v1h1V1h1V0h3v1h1v1h1v3h-1v1h-1v1h-1v1H9v1H8v1H7v1H6v-1H5V9H4V8H3V7H2V6H1V5H0V2h1V1h1"/><path fill="white" d="M2 2h2v1H3v1H2z"/></svg>卷如初</a>
-<h1>试卷去手写 <small>v59</small></h1><a class="back" href="index.html">拼豆图纸</a>
+<h1>试卷去手写 <small>v60</small></h1><a class="back" href="index.html">拼豆图纸</a>
 <button class="primary" id="save" data-i="download">排版 PDF</button>
 </nav></header>
 <main>
@@ -20,7 +20,7 @@
 <p role="status" id="status">当前为示例 · 图片仅在本机处理</p>
 <details id="recent"><summary>最近试卷（<span id="recentCount">0</span>）</summary>
 <p>原图和校对结果仅保存在此浏览器，最多 5 份。同一文件再次上传会恢复进度。</p>
-<div id="recentList"></div><button id="clearRecent" hidden>清空记录</button></details>
+<button id="recentPractice" hidden>多卷错题集</button><div id="recentList"></div><button id="clearRecent" hidden>清空记录</button></details>
 <p role="status" id="recentNotice"></p>
 <button id="autoLayout">校对电子版</button>
 <p id="layoutStatus" role="status">上传后直接识别原图，自动分区并生成电子版。首次加载约 37 MB 组件，后续优先使用本机缓存，照片仅在本机处理。</p>
@@ -150,13 +150,31 @@
 </main>
 <dialog id="practiceDialog" aria-labelledby="practiceTitle">
 <div class="share-head"><h2 id="practiceTitle">生成错题集</h2><button id="practiceZoom" aria-pressed="false" disabled>放大预览</button><button id="closePractice" autofocus>返回原卷</button></div>
-<p>按原卷顺序保留题号和共用题干。展开「细选」可增减小题、图表或算式。</p>
+<div class="practice-tools practice-tabs"><button id="practicePick" aria-pressed="true">选题</button><button id="practiceLayout" aria-pressed="false">调整排版</button><strong id="practiceTotal" aria-live="polite"></strong></div>
+<p id="practiceNotice" role="status" hidden></p>
 <div class="practice-body">
-<div class="practice-choose">
-<div class="practice-tools"><strong id="practiceCount" aria-live="polite"></strong><button id="practiceAll">全选</button><button id="practiceClear">清空</button></div>
+<div class="practice-choose" id="practiceChoose">
+<label>切换试卷<select id="practiceSource"></select></label>
+<div class="practice-tools"><strong id="practiceCount"></strong><button id="practiceAll">本卷全选</button><button id="practiceClear">清空本卷</button></div>
 <div id="practiceList"></div>
 </div>
+<div class="practice-choose" id="practiceSettings" hidden>
+<label>标题<input id="practiceName" maxlength="48" placeholder="错题集"></label>
+<details><summary>整份排版</summary>
+<div class="practice-fields">
+<label>纸张<select id="practiceDirection"><option value="portrait">A4 纵向</option><option value="landscape">A4 横向</option></select></label>
+<label>页边距<select id="practiceMargin"><option value="24">窄</option><option value="42">标准</option><option value="60">宽</option></select></label>
+<label>字体<select id="practiceFace"><option value="">原卷</option><option value="sans">黑体</option><option value="serif">宋体</option><option value="kai">楷体</option></select></label>
+<label>字号<select id="practiceSize"><option value="0">原卷</option><option>10</option><option>12</option><option>14</option><option>16</option><option>18</option></select></label>
+</div>
+<label><input id="practiceShowSource" type="checkbox">合并多卷时标注来源</label>
+</details>
+<div id="practiceOrder"></div>
+</div>
+<div class="practice-output">
 <div class="practice-view"><canvas id="practicePreview" hidden aria-label="错题集 PDF 预览"></canvas><p id="practiceStatus" role="status"></p></div>
+<div class="practice-tools" id="practicePages" hidden><button id="practicePrev">上一页</button><span id="practicePage"></span><button id="practiceNext">下一页</button></div>
+</div>
 </div>
 <div class="practice-tools"><label>题后留白<select id="practiceGap"><option value="8">紧凑</option><option value="36" selected>标准</option><option value="80">宽松</option></select></label>
 <button class="primary" id="savePractice" disabled>下载错题集 PDF</button></div>
@@ -268,16 +286,17 @@
 <script src="exam-layout.js?v=47"></script>
 <script src="exam-words.js?v=47"></script>
 <script src="exam-numbers.js?v=43"></script>
-<script src="exam-pdf.js?v=59"></script>
-<script src="exam.js?v=57"></script>
+<script src="exam-pdf.js?v=60"></script>
+<script src="exam.js?v=60"></script>
 <script src="exam-columns.js?v=58"></script>
-<script src="exam-pictures.js?v=51"></script>
+<script src="exam-pictures.js?v=60"></script>
 <script src="exam-compare.js?v=34"></script>
 <script src="exam-rescan.js?v=57"></script>
-<script src="exam-review.js?v=59"></script>
+<script src="exam-review.js?v=60"></script>
 <script src="exam-share.js?v=57"></script>
 <script src="exam-corrections.js?v=57"></script>
 <script src="exam-api.js?v=57"></script>
-<script src="exam-practice.js?v=59"></script>
-<script src="exam-recent.js?v=59"></script>
+<script src="exam-practice-book.js?v=60"></script>
+<script src="exam-practice.js?v=60"></script>
+<script src="exam-recent.js?v=60"></script>
 </body></html>
