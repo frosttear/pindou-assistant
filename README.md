@@ -21,6 +21,28 @@
 
 安装 Playwright 及 Chromium 后，在仓库根目录运行 node tests/sizes.cjs 可验证尺寸和自动配色。可通过 CHROME_BIN 指定浏览器路径。
 
+## EdgeOne 部署
+
+推荐在 EdgeOne Pages（Makers）导入 GitHub 仓库 `frosttear/pindou-assistant`，选择生产分支 `main`、自定义框架和根目录 `./`。[edgeone.json](edgeone.json) 已设置安装命令 `true`、构建命令 `bash scripts/build-edgeone.sh` 和输出目录 `build/edgeone`。关联后由平台在推送时构建发布。
+
+在仓库根目录运行以下命令可单独构建和预览。
+
+```bash
+bash scripts/build-edgeone.sh
+python3 -m http.server 8000 --directory build/edgeone
+```
+
+构建将 `docs/` 完整复制到站点根目录，包含拼豆工具、卷知新、海报、下载页、OCR 模型、WASM 和字体。单个文件达到 25,000,000 字节会中止构建。微信小程序独立打包，测试和训练脚本不随网页发布。
+
+也可使用 [EdgeOne CLI](https://pages.edgeone.ai/document/edgeone-cli) 直接上传到生产环境。此方式适用于新项目或已有的直接上传项目，已关联 Git 的项目使用上面的仓库部署方式。准备好 Node.js 22 和 npm 后，首次运行登录命令，选择自己的账号站点和工作空间。
+
+```bash
+npx --yes edgeone@1.7.16 login
+bash scripts/deploy-edgeone.sh
+```
+
+发布脚本会先构建，再上传至 `pindou-assistant`。可通过 `EDGEONE_PROJECT_NAME` 指定其他项目名。CI 可通过密钥管理注入 `EDGEONE_API_TOKEN` 代替登录，请勿将令牌写入仓库。
+
 ## 卷知新
 
 旧卷焕新，错题再练。用「错题集」从当前试卷或最近试卷中选题，调整文字、排版和题后留白，导出 PDF 或可编辑的 Word 文档。

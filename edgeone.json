@@ -1,0 +1,19 @@
+{
+  "installCommand": "true",
+  "buildCommand": "bash scripts/build-edgeone.sh",
+  "outputDirectory": "build/edgeone",
+  "headers": [
+    {
+      "source": "/native/*.wasm",
+      "headers": [{ "key": "Content-Type", "value": "application/wasm" }]
+    },
+    {
+      "source": "/*.mjs",
+      "headers": [{ "key": "Content-Type", "value": "text/javascript; charset=utf-8" }]
+    },
+    {
+      "source": "/native/*.mjs",
+      "headers": [{ "key": "Content-Type", "value": "text/javascript; charset=utf-8" }]
+    }
+  ]
+}
