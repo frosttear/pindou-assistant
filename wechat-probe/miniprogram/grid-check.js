@@ -16,9 +16,15 @@ function control() {
       if(j===0||j===120||j===60&&x>=140||[40,140,260,360].includes(x))data[4*((y+j)*w+x)]=0
     }
   }
-  const line=gridStrokes(w,h,(_,y)=>y===100,80,.08)[0]
-  const stable=line && Math.abs(line.at(w)-line.at(0)-w*line.slope)<.01
-  return sizes(ruledGrids({getImageData:()=>({data})},w,h))+' · 斜率'+(stable?'正常':'异常')
+  function projection(detect) {
+    const line=detect(w,h,(_,y)=>y===100,80,.08)[0]
+    if(!line)return '未检出'
+    const drift=line.at(w)-line.at(0)
+    if(Math.abs(drift)<.01 && Math.abs(line.slope)<.0001)return '正常'
+    return '异常（预期 0，实测 '+drift.toFixed(1)+' px）'
+  }
+  return sizes(ruledGrids({getImageData:()=>({data})},w,h))+' · 斜率'+projection(gridStrokes)+
+    '\n旧版斜率'+projection(baseline.gridStrokes)
 }
 
 // Bilinear resampling in JS gives the device a second path from exactly
@@ -67,7 +73,7 @@ function report(canvas,doc,stages) {
   const saved=doc.rows.flatMap(row=>row.grids||[])
   const print=nativeExam.typeset(doc).word.tables
   return [
-    '2.4.1 · '+sw+'×'+sh+' → '+w+'×'+h+'（行×列）',
+    '2.4.2 · '+sw+'×'+sh+' → '+w+'×'+h+'（行×列）',
     '自检 '+control(),
     'v67 同画布 '+sizes(grids)+' · 软件缩放 '+software(canvas,w,h),
     '横线/框/侧边/列/分隔 '+[trace.rules,trace.frames,trace.sides,trace.columns,trace.cuts].join('/'),

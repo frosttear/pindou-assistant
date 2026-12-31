@@ -191,3 +191,4 @@ module.exports=(ctx,w,h)=>{
   trace={rules:0,frames:0,sides:0,columns:0,cuts:0}
   return {grids:ruledGrids(ctx,w,h),trace}
 }
+module.exports.gridStrokes=gridStrokes

@@ -103,6 +103,12 @@ const activeModelEdits=()=>[]
           examFormat,examTypography,reviewInstruction,reviewPayload,parseReview,equalLengthCorrection}"""
     ]
     js = '\n'.join(code)
+    # A mini-program build can lower the loop-local slope to a single var.
+    # Query the stored coefficients on each stroke, never the sweep variable.
+    projection = 'at:i=>mid+slope*(i-length/2)'
+    if js.count(projection) != 1:
+        raise ValueError('Review WeChat grid projection against the shared detector')
+    js = js.replace(projection, 'center:length/2,at(i){return this.mid+this.slope*(i-this.center)}')
     for name in ['canvas','crop']:
         js = js.replace("await new Promise(resolve=>" + name + ".toBlob(resolve,'image/png'))", 'await pngBytes(' + name + ')')
     (target / 'core.js').write_text(js)
