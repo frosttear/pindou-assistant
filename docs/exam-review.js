@@ -115,7 +115,7 @@ async function startLayout(input=source,keep=true,turn=0) {
       const columns=[...new Set(blanks.map(r=>r.columns))].sort((a,b)=>a-b)
       const prompts=blanks.flatMap(r=>r.items)
       layoutMessage(origin+'单词卷 · '+columns.join('、')+' 栏，已识别 '+prompts.length+' 项，重绘填空线。请核对橙色提示及遗漏，切换到原版可查看照片。')
-    } else layoutMessage(origin+(next.rows.length?'已识别 '+next.rows.length+' 行，隐藏 '+count+' 行疑似作答。'+(hiddenCells?'已清空 '+hiddenCells+' 个疑似手写单元格，可点选恢复。':'可对照原版、查看分区或调整版面。'):'未识别到文字，请更换清晰正向照片或手动补充。'))
+    } else layoutMessage(origin+(next.rows.length?'已识别 '+next.rows.length+' 行，隐藏 '+count+' 行疑似作答。'+(hiddenCells?'已清空 '+hiddenCells+' 个疑似手写单元格，可点选恢复。':''):'未识别到文字，请更换清晰正向照片或手动补充。'))
     if(version) recentExams.setBackup(version)
   } catch(error) {
     if(controller!==scanController) return
@@ -1010,7 +1010,7 @@ $('showCompare').onclick=()=>pageEditor.close('compare')
 $('showOriginal').onclick=()=>pageEditor.close('original')
 $('showSource').onclick=()=>pageEditor.close('regions')
 $('showLayout').onclick=()=>{if(!pageEditor.active) pageEditor.open()}
-$('save').onclick=$('autoLayout').onclick=()=>{
+$('save').onclick=()=>{
   if(!draft && !scanController) startLayout()
   showProof(true)
   $('proof').scrollIntoView({block:'nearest'})
@@ -1021,7 +1021,7 @@ $('closeProof').onclick=()=>{
 }
 $('returnProof').onclick=()=>{
   $('moreTools').open=false
-  $('autoLayout').click()
+  $('save').click()
 }
 $('downloadWord').onclick=()=>downloadPaper(false,true)
 const syncWord=()=>{$('downloadWord').disabled=$('downloadPdf').disabled}

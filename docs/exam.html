@@ -3,30 +3,29 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>卷如初 v64 · 试卷去手写</title>
-<link rel="stylesheet" href="exam.css?v=62">
+<title>卷如初 v65 · 试卷去手写</title>
+<link rel="stylesheet" href="exam.css?v=65">
 </head>
 <body>
 <header><nav>
 <a id="examBrand" href="index.html"><svg viewBox="0 0 13 11" width="34"><path fill="#794cff" d="M2 0h3v1h1v1h1V1h1V0h3v1h1v1h1v3h-1v1h-1v1h-1v1H9v1H8v1H7v1H6v-1H5V9H4V8H3V7H2V6H1V5H0V2h1V1h1"/><path fill="white" d="M2 2h2v1H3v1H2z"/></svg>卷如初</a>
-<h1>试卷去手写 <small>v64</small></h1><a class="back" href="index.html">拼豆图纸</a>
-<button class="primary" id="save" data-i="download">排版 PDF</button>
+<h1>试卷去手写 <small>v65</small></h1><a class="back" href="index.html">拼豆图纸</a>
+<button class="primary" id="save" data-i="scan" aria-controls="proof">校对电子版</button>
 </nav></header>
 <main>
 <aside>
 <h2 data-i="sliders-horizontal">处理设置</h2>
 <input type="file" hidden accept="image/jpeg,image/png,image/webp" id="file">
-<button id="drop"><span data-i="image-plus"></span><b id="name">点击上传或拖入试卷</b><small>JPG、PNG、WebP</small></button>
-<p role="status" id="status">当前为示例 · 图片仅在本机处理</p>
-<details id="recent"><summary>最近试卷（<span id="recentCount">0</span>）</summary>
+<button id="drop"><span data-i="image-plus"></span><b id="name">上传或拖入试卷</b><small>JPG、PNG、WebP</small>
+<span role="status" id="status">当前为示例 · 图片仅在本机处理</span></button>
+<details id="recent"><summary><span data-i="book-open" aria-hidden="true"></span>最近试卷 <span id="recentCount">0</span></summary>
 <p>原图和校对结果仅保存在此浏览器，最多 5 份。同一文件再次上传会恢复进度。</p>
 <button id="recentPractice" hidden>多卷错题集</button><div id="recentList"></div><button id="clearRecent" hidden>清空记录</button></details>
 <p role="status" id="recentNotice"></p>
-<button id="autoLayout">校对电子版</button>
-<p id="layoutStatus" role="status">上传后直接识别原图，自动分区并生成电子版。首次加载约 37 MB 组件，后续优先使用本机缓存，照片仅在本机处理。</p>
+<p id="layoutStatus" role="status">上传后自动分区并生成电子版。首次加载约 37 MB，之后优先使用本机缓存。</p>
 <p role="status" id="modelStatus"></p>
 <details id="moreTools">
-<summary>更多工具</summary>
+<summary><span data-i="sliders-horizontal" aria-hidden="true"></span>更多工具</summary>
 <div class="turns"><button id="turnLeft">↶ 左转 90°</button><button id="turnRight">↷ 右转 90°</button></div>
 <div class="model-tools"><button id="configureModel">大模型校对 · 未开启</button></div>
 <div id="repairEntry" hidden>
@@ -68,6 +67,7 @@
 <input type="range" id="width" min="3" max="80" value="22">
 </section>
 </div>
+<a class="bead-link" href="index.html">拼豆图纸</a>
 </details>
 </aside>
 <article id="photo">
@@ -90,16 +90,29 @@
 </div>
 </article>
 <article hidden id="proof" aria-labelledby="proofTitle">
-<div class="proof-head"><h2 id="proofTitle">电子试卷</h2><button id="rescanOriginal" aria-haspopup="dialog">用原图重新识别</button><button id="shareCompare" aria-haspopup="dialog">分享对比</button><button id="downloadWord" disabled>下载 Word</button><button class="primary" id="downloadPdf" disabled>下载 PDF</button></div>
-<div class="scan-info"><p id="proofStatus" role="status"></p><button id="openPractice" aria-haspopup="dialog">错题集</button><button id="undoScan" hidden>回退到上一版</button></div>
+<div class="proof-head">
+<h2 id="proofTitle">电子试卷</h2>
+<div class="sheet-actions" role="group" aria-label="试卷工具">
+<button id="rescanOriginal" data-i="scan" aria-haspopup="dialog" title="用原图重新识别" aria-label="用原图重新识别">重新识别</button>
+<button id="openPractice" data-i="book-open" aria-haspopup="dialog">错题集</button>
+<button id="shareCompare" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12m-5-7 5-5 5 5M5 12H3v9h18v-9h-2" stroke-linejoin="round"/></svg>分享对比</button>
+</div>
+<div class="sheet-exports" role="group" aria-label="下载试卷">
+<button id="downloadWord" data-i="download" aria-label="下载 Word" disabled>Word</button>
+<button class="primary" id="downloadPdf" data-i="download" aria-label="下载 PDF" disabled>PDF</button>
+</div>
+</div>
+<div class="scan-info"><p id="proofStatus" role="status"></p><button id="undoScan" hidden>回退到上一版</button></div>
 <button id="stopScan" hidden>停止识别</button><button id="retryScan" hidden>用原图重试</button>
 <div id="proofBody" hidden>
 <div class="proof-paper"><div class="group"><button id="showPrint" aria-pressed="true">电子版</button><button id="showOriginal" aria-pressed="false">原版</button><button id="showCompare" aria-pressed="false">对照</button><button id="showSource" aria-pressed="false">分区图</button><select aria-label="预览缩放" id="paperScale"><option value="100">100%</option><option value="150">150%</option><option value="200">200%</option><option value="300">300%</option></select></div>
 <button id="applyRegions" hidden>按分区图缩进</button>
 <div id="moveTools" hidden>
+<div class="move-scope" role="group" aria-label="移动方式">
 <button id="moveItem">单元块</button><button id="moveLine">整行</button><button id="panSheet" hidden title="暂停编辑，滑动查看放大的试卷">平移</button>
-<button id="snapMove" aria-pressed="true" title="拖动时自动对齐，按住 Alt 暂停吸附">吸附</button>
-<button id="moveLeft" aria-label="向左微调">←</button><output id="moveAmount"></output><button id="moveRight" aria-label="向右微调">→</button><button id="resetMove">归零</button>
+<button id="snapMove" aria-pressed="true" title="拖动时自动对齐，按住 Alt 暂停吸附">吸附</button></div>
+<div class="move-step" role="group" aria-label="水平微调">
+<button id="moveLeft" aria-label="向左微调">←</button><output id="moveAmount"></output><button id="moveRight" aria-label="向右微调">→</button><button id="resetMove">归零</button></div>
 </div>
 <div id="paperPair">
 <div class="sheetPane"><span>电子版</span><div class="paper-scroll"><canvas id="paperPreview"></canvas></div></div>
@@ -119,14 +132,16 @@
 <label>纸张方向<select id="paperDirection"><option value="">自动</option><option value="portrait">纵向</option><option value="landscape">横向</option></select></label>
 <label>页边距<select id="paperMargin"><option value="24">窄</option><option value="42">标准</option><option value="60">宽</option></select></label>
 </div>
-<p><span id="detectedLayout"></span>点选横线可取消，点表格线可隐藏，点虚线可补回。点选题干或配图后展开「标题序号」可设置一至四级编号。选中配图后拖四角缩放。文字和配图可左右拖动、吸附对齐，键盘 ← → 每次微调 1 pt。选中填空横线后可拖动右端调长度。修改会同步到 PDF 和 Word。</p>
+<details class="editor-help"><summary>版面调整说明</summary><p><span id="detectedLayout"></span>点选横线可取消，点表格线可隐藏，点虚线可补回。点选题干或配图后展开「标题序号」可设置一至四级编号。选中配图后拖四角缩放。文字和配图可左右拖动、吸附对齐，键盘 ← → 每次微调 1 pt。选中填空横线后可拖动右端调长度。修改会同步到 PDF 和 Word。</p></details>
 <select id="pageBlock" aria-label="选择排版区域"></select>
 <div id="blockTools"></div>
 </div>
-<div id="proofList"><button id="comparePdf" hidden>下载单页对照 PDF（含原图）</button><div class="picture-tools"><h3>自动分区</h3><button id="addPicture">＋ 从原图框选配图</button></div>
-<p>输入或选中拼音（如 da）可直接选声调。点电子版单元格或下方对应输入框可编辑表格。点电子版文字可定位校对框，切到「调整版面」可编辑该段。在分区图中点红框恢复、点绿框忽略。下划线上方可单独恢复填写内容。点「本行缩进」调整左右留白。点冒号或在输入框选中单个英数、标点可切换半角和全角。点算式中的紫色符号单独替换，或在文本框内改字。请核对数字、运算符和图表。橙色标出需优先检查的内容。</p>
+<div id="proofList"><button id="comparePdf" hidden>下载单页对照 PDF（含原图）</button><div class="proof-actions">
+<button id="addPicture" data-i="image-plus" title="从原图框选配图">框选配图</button>
+<button id="proofModel" data-i="sliders-horizontal">大模型校对设置</button>
+</div>
+<details class="editor-help"><summary>文字校对说明</summary><p>输入或选中拼音（如 da）可直接选声调。点电子版单元格或下方对应输入框可编辑表格。点电子版文字可定位校对框，切到「调整版面」可编辑该段。在分区图中点红框恢复、点绿框忽略。下划线上方可单独恢复填写内容。点「本行缩进」调整左右留白。点冒号或在输入框选中单个英数、标点可切换半角和全角。点算式中的紫色符号单独替换，或在文本框内改字。请核对数字、运算符和图表。橙色标出需优先检查的内容。</p></details>
 <div class="model-tools">
-<button id="proofModel">大模型校对设置</button>
 <button id="runModel" hidden>重新校对</button><button id="undoModel" hidden>撤销全部模型修改</button>
 <p role="status" id="proofModelStatus"></p>
 <details id="modelChanges" hidden><summary>查看修改</summary><div></div></details>
@@ -296,7 +311,7 @@
 <script src="exam-pictures.js?v=61"></script>
 <script src="exam-compare.js?v=34"></script>
 <script src="exam-rescan.js?v=57"></script>
-<script src="exam-review.js?v=61"></script>
+<script src="exam-review.js?v=65"></script>
 <script src="exam-share.js?v=63"></script>
 <script src="exam-corrections.js?v=57"></script>
 <script src="exam-api.js?v=57"></script>
