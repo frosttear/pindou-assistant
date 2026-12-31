@@ -394,6 +394,61 @@ const pageEditor=(()=>{
     tools.append(label)
     return label
   }
+  function pictureControlsForLayout(group) {
+    const box=document.createElement('div')
+    box.className='pictureTone'
+    const color=document.createElement('input'),range=document.createElement('input')
+    color.type='color'
+    color.setAttribute('aria-label','配图底色')
+    range.type='range'
+    range.min=0;range.max=150;range.step=1
+    range.setAttribute('aria-label','去底强度')
+    const title=document.createElement('label'),scale=document.createElement('label')
+    const value=document.createElement('span'),hint=document.createElement('small')
+    const auto=document.createElement('button'),original=document.createElement('button')
+    auto.textContent='自动白底'
+    original.textContent='保留原图'
+    hint.textContent='调低可保留浅灰细节，超过 100% 可减弱阴影。'
+    title.append('配图底色',color)
+    scale.append('去底强度',value,range)
+    const head=document.createElement('div')
+    head.append(title,auto,original)
+    box.append(head,scale,hint)
+    function sync(tone) {
+      const {strength=100,color:tint='#ffffff'}=tone||{}
+      range.value=strength
+      color.value=tint
+      value.textContent=strength+'%'
+      auto.setAttribute('aria-pressed',strength===100 && tint==='#ffffff')
+      original.setAttribute('aria-pressed',strength===0)
+    }
+    function set(tone) {
+      if(tone) group.pictureTone=tone
+      else delete group.pictureTone
+    }
+    function commit(tone) {
+      sync(tone)
+      edit(()=>set(tone),()=>{
+        refreshPaper()
+        $('undoPage').disabled=false
+      })
+    }
+    function read(e) {
+      return {strength:e.target===color && !+range.value?100:+range.value,color:color.value}
+    }
+    // Live preview is transient. One slider gesture creates one undo step.
+    range.oninput=color.oninput=e=>{
+      const before=group.pictureTone,tone=read(e)
+      sync(tone)
+      set(tone)
+      try {refreshPaper()} finally {set(before)}
+    }
+    range.onchange=color.onchange=e=>commit(read(e))
+    auto.onclick=()=>commit()
+    original.onclick=()=>commit({strength:0,color:color.value})
+    sync(group.pictureTone)
+    return box
+  }
   function numberControls(row,group,previous) {
     const current=examNumbers.resolved(row)
     const box=document.createElement('details'),caption=document.createElement('summary')
@@ -594,8 +649,10 @@ const pageEditor=(()=>{
         })
       }
     }
-    if(active.clip && !active.redraw) select('配图大小',[[.75,'75%'],[1,'100%'],[1.25,'125%'],[1.5,'150%']],group.pictureScale||1,v=>group.pictureScale=Number(v))
-    else select('字号',[['',active.autoSize?'自动 · '+active.autoSize+' pt':'自动'],[9,'9 pt'],[11,'11 pt'],[12,'12 pt'],[14,'14 pt'],[16,'16 pt'],[18,'18 pt'],[22,'22 pt'],[26,'26 pt'],[30,'30 pt']],group.size||'',v=>group.size=Number(v))
+    if(active.clip && !active.redraw) {
+      positions.unshift(pictureControlsForLayout(group))
+      select('配图大小',[[.75,'75%'],[1,'100%'],[1.25,'125%'],[1.5,'150%']],group.pictureScale||1,v=>group.pictureScale=Number(v))
+    } else select('字号',[['',active.autoSize?'自动 · '+active.autoSize+' pt':'自动'],[9,'9 pt'],[11,'11 pt'],[12,'12 pt'],[14,'14 pt'],[16,'16 pt'],[18,'18 pt'],[22,'22 pt'],[26,'26 pt'],[30,'30 pt']],group.size||'',v=>group.size=Number(v))
     select('下方留白',[['','自动'],[0,'无'],[24,'小'],[48,'中'],[96,'大'],[144,'特大']],group.space??'',v=>{
       if(v==='') delete group.space
       else group.space=Number(v)
@@ -756,7 +813,8 @@ const pageEditor=(()=>{
         pen.fillStyle=focus?'#794cff38':'#794cff0d'
         pen.strokeStyle=focus || !selection?'#794cff':'#794cff44'
         const rect=[r.x-2,r.y-r.size*.65,r.width+4,r.size*1.3]
-        pen.fillRect(...rect);pen.strokeRect(...rect)
+        if(!selection?.picture) pen.fillRect(...rect)
+        pen.strokeRect(...rect)
       }
       const scale=canvas.width/(2*(canvas.getBoundingClientRect().width||canvas.width))
       const rule=selectedRule()

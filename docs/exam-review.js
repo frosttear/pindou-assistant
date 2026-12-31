@@ -700,7 +700,7 @@ function renderParts() {
     const indent=document.createElement('button')
     indent.type='button'
     indent.className='lineIndent'
-    indent.textContent='本行缩进'
+    indent.textContent=row.clip && !row.redraw?'配图底色':'本行缩进'
     indent.hidden=!row.keep
     indent.onclick=()=>{
       const group=printableGroups(draft).find(r=>r.refs.some(([i])=>i===index))

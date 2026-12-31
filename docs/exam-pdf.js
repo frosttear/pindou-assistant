@@ -771,7 +771,7 @@ const nativeExam=(()=>{
             x+=left?offset:-offset
           }
           x=pictureLeft(x,span,left)
-          pictures.push({id:row.id,item:items[0],clip:row.clip,x,y:mid-h/2,w:span,h})
+          pictures.push({id:row.id,item:items[0],clip:row.clip,tone:row.pictureTone,x,y:mid-h/2,w:span,h})
           if(left) textX=x+span+18
           textWidth=left?margin+width-textX:x-margin-18
         } else if(row.figure) {
@@ -1005,8 +1005,8 @@ const nativeExam=(()=>{
       }
     }
     c.restore()
-    for(const {id,line,item,hits,clip,x,y,w,h} of pictures) {
-      c.drawImage(pictureCanvas(doc,clip,Math.ceil(Math.max(w,h)*3)),x,y,w,h)
+    for(const {id,line,item,hits,clip,tone,x,y,w,h} of pictures) {
+      c.drawImage(picturePreview(doc,clip,Math.ceil(Math.max(w,h)*3),tone),x,y,w,h)
       for(const hit of hits||[{item,x,width:w}]) canvas.regions.push({id,line,...hit,y:y+h/2,size:h,sourceY:clip.y})
     }
     c.fillStyle='#111';c.lineWidth=.7
@@ -1091,8 +1091,8 @@ const nativeExam=(()=>{
     }
     let currentFont=font
     page.setFont(font)
-    for(const {clip,x,y,w,h} of pictures) {
-      const crop=pictureCanvas(doc,clip)
+    for(const {clip,tone,x,y,w,h} of pictures) {
+      const crop=pictureCanvas(doc,clip,2200,tone)
       const png=await new Promise(resolve=>crop.toBlob(resolve,'image/png'))
       const image=await file.embedPng(await png.arrayBuffer())
       page.drawImage(image,{x,y:ph-y-h,width:w,height:h})

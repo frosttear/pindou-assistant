@@ -5,7 +5,85 @@ function pictureBox(doc,l,t,r,b) {
   l=Math.max(0,l);t=Math.max(0,t);r=Math.min(doc.w,r);b=Math.min(doc.h,b)
   return {x:(l+r)/2,y:(t+b)/2,w:r-l,h:b-t}
 }
-function pictureCanvas(doc,box,max=2200) {
+// Sample the original crop at a fixed resolution for both preview and PDF.
+// A crop can have its own tint, even on a white page. Prefer light neutral
+// pixels and fall back to the surrounding sheet in solid ink or colour.
+function picturePaper(left,top,width,height) {
+  const cols=Math.max(1,Math.min(24,Math.round(width/56)))
+  const rows=Math.max(1,Math.min(24,Math.round(height/56)))
+  const rgb=new Float32Array(3*cols*rows),d=raw.data
+  const neutral=(r,g,b)=>Math.min(r,g,b)>85 && Math.max(r,g,b)-Math.min(r,g,b)<42
+  const x=u=>Math.max(0,Math.min(raw.width-1,Math.floor(left+u*width/cols)))
+  const y=v=>Math.max(0,Math.min(raw.height-1,Math.floor(top+v*height/rows)))
+  for(let j=0;j<rows;j++) for(let i=0;i<cols;i++) {
+    const near=[]
+    for(let v=.5;v<10;v++) for(let u=.5;u<10;u++) {
+      const k=4*(y(j+v/10)*raw.width+x(i+u/10)),r=d[k],g=d[k+1],b=d[k+2]
+      if(neutral(r,g,b)) near.push(k)
+    }
+    near.sort((a,b)=>d[a+1]-d[b+1])
+    const k=near[Math.floor(near.length*.70)]
+    const t=3*(Math.floor(y(j+.5)/tile)*columns+Math.floor(x(i+.5)/tile))
+    const fallback=neutral(paper[t],paper[t+1],paper[t+2])
+    for(let c=0;c<3;c++) rgb[3*(j*cols+i)+c]=k!=null?d[k+c]:fallback?paper[t+c]:255
+  }
+  // A broad grey fill can occupy entire tiles. Bound the light from
+  // opposite edges, allowing paper brightness to vary across the crop.
+  for(let j=1;j<rows-1;j++) for(let i=1;i<cols-1;i++) {
+    const u=i/(cols-1),v=j/(rows-1)
+    for(let c=0;c<3;c++) {
+      const k=3*(j*cols+i)+c
+      const vertical=rgb[i*3+c]*(1-v)+rgb[((rows-1)*cols+i)*3+c]*v
+      const horizontal=rgb[j*cols*3+c]*(1-u)+rgb[((j+1)*cols-1)*3+c]*u
+      rgb[k]=Math.max(rgb[k],Math.min(vertical,horizontal)-4)
+    }
+  }
+  return {rgb,cols,rows}
+}
+
+function tonePicture(canvas,left,top,width,height,{strength=100,color='#ffffff'}={}) {
+  if(!strength || !paper) return
+  const {rgb,cols,rows}=picturePaper(left,top,width,height)
+  const target=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16))
+  const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height
+  const frame=ctx.getImageData(0,0,w,h),d=frame.data
+  const blend=Math.min(1,strength/100),extra=Math.max(0,strength-100)*.8
+  const xs=Array.from({length:w},(_,i)=>Math.max(0,Math.min(cols-1,(i+.5)*cols/w-.5)))
+  const levels=new Float32Array(cols*3)
+  for(let j=0;j<h;j++) {
+    const y=Math.max(0,Math.min(rows-1,(j+.5)*rows/h-.5))
+    const a=Math.floor(y)*cols*3,b=Math.ceil(y)*cols*3,f=y%1
+    for(let i=0;i<levels.length;i++) levels[i]=rgb[a+i]*(1-f)+rgb[b+i]*f
+    for(let i=0;i<w;i++) {
+      const x=xs[i],l=Math.floor(x)*3,r=Math.ceil(x)*3,t=x%1
+      for(let c=0;c<3;c++) {
+        const k=4*(j*w+i)+c
+        const light=levels[l+c]*(1-t)+levels[r+c]*t
+        // Map paper to the chosen colour, keeping continuous tones down
+        // to black. Leave clean white scans alone at the default setting.
+        const white=light-Math.min(3,(255-light)*.3)-extra
+        const v=Math.min(1,d[k]/white)
+        const mapped=v*target[c]*(1-.28*(1-v)*Math.min(1,(255-white)/40))
+        d[k]+=(mapped-d[k])*blend
+      }
+    }
+  }
+  ctx.putImageData(frame,0,0)
+}
+
+// Cache the last preview only. PDF export always starts from the source
+// pixels, and a newly loaded sheet invalidates all prior light estimates.
+const picturePreviews=new WeakMap()
+function picturePreview(doc,box,max,tone) {
+  if(box.printInk) return pictureCanvas(doc,box,max)
+  const key=[doc.w,doc.h,box.x,box.y,box.w,box.h,max,tone?.strength,tone?.color].join(',')
+  const saved=picturePreviews.get(box)
+  if(saved?.image===paper && saved?.key===key) return saved.canvas
+  const canvas=pictureCanvas(doc,box,max,tone)
+  picturePreviews.set(box,{image:paper,key,canvas})
+  return canvas
+}
+function pictureCanvas(doc,box,max=2200,tone) {
   const c=document.createElement('canvas')
   const sx=source.width/doc.w,sy=source.height/doc.h
   const w=box.w*sx,h=box.h*sy,scale=Math.min(1,max/Math.max(w,h))
@@ -24,7 +102,7 @@ function pictureCanvas(doc,box,max=2200) {
       d[k]=d[k+1]=d[k+2]=255-(ink-13)*2.4
     }
     ctx.putImageData(frame,0,0)
-  }
+  } else if(tone!==null) tonePicture(c,box.x*sx-w/2,box.y*sy-h/2,w,h,tone)
   return c
 }
 function pictureRow(clip) {
@@ -124,7 +202,7 @@ function pictureControls(group,row) {
   edit.textContent='重新框选'
   edit.onclick=()=>openPicture(row)
   if(!row.redraw) {
-    const thumb=pictureCanvas(draft,row.clip,420)
+    const thumb=pictureCanvas(draft,row.clip,420,null)
     thumb.className='picture-thumb'
     group.append(thumb)
     bar.append(edit)
@@ -144,7 +222,7 @@ function pictureControls(group,row) {
   group.append(bar)
   if(!row.redraw) {
     const hint=document.createElement('small')
-    hint.textContent='请检查截图里的手写痕迹。图内文字不重复排版。'
+    hint.textContent='此处显示原图。点「配图底色」可调整电子版和 PDF 的底色。'
     group.append(hint)
   }
 }

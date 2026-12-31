@@ -210,6 +210,16 @@ nav h1 small{font-size:12px;font-weight:600;color:#603bc6;background:#f0ebff;bor
 #clearRecent[hidden]{display:none}
 .picture-tools{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap}
 .picture-tools button:not(.primary){background:#f2eeff;color:var(--accent);font-size:13px;padding:7px 10px}
+#blockTools .pictureTone{background:#f7f6fc;border-radius:10px;padding:8px 10px;margin-bottom:10px}
+.pictureTone>div{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+#blockTools .pictureTone label{margin:0;gap:5px}
+#blockTools .pictureTone>div label{margin-right:auto}
+#blockTools .pictureTone button{margin:0;font-size:13px;padding:7px}
+#blockTools .pictureTone button[aria-pressed=true]{background:var(--accent);color:white}
+#blockTools .pictureTone input[type=color]{margin:0;padding:2px;width:40px;height:32px}
+#blockTools .pictureTone input[type=range]{margin:0;padding:0;height:26px}
+#blockTools .pictureTone>label{margin-top:8px}
+.pictureTone span{color:var(--accent);font-variant-numeric:tabular-nums}
 .picture-thumb{display:block;max-width:100%;max-height:140px;margin:8px auto}
 #pictureDialog{width:min(95vw,740px);border:0;border-radius:16px;padding:14px;color:inherit}
 #pictureDialog::backdrop{background:#17122d88}
