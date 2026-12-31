@@ -73,11 +73,17 @@ const assert=require('node:assert/strict')
       const doc=JSON.parse(JSON.stringify(draft))
       const c=document.createElement('canvas'),painted=[]
       c.getContext('2d').fillText=text=>painted.push(text)
+      const pen=c.getContext('2d'),strokes=[]
+      let start
+      pen.moveTo=(x,y)=>{start=[x,y]}
+      pen.lineTo=(x,y)=>strokes.push([...start,x,y])
       nativeExam.preview(doc,c)
-      return [c.rules.length,c.edges.filter(e=>e.visible).length,painted.includes('已知长度求面积。'),
+      // A complete 2 by 3 table has 17 touch targets but only seven
+      // continuous strokes. PDF readers need full border paths.
+      return [strokes.length,c.rules.length,c.edges.filter(e=>e.visible).length,painted.includes('已知长度求面积。'),
         doc.rows[0].items[0].text,(await nativeExam.pdf(doc)).type]
     })
-    assert.deepEqual(copy,[0,17,true,'已知长度','application/pdf'])
+    assert.deepEqual(copy,[7,0,17,true,'已知长度','application/pdf'])
     await p.getByText('恢复原表格线',{exact:true}).tap()
     assert.equal(await edge(middle),false)
     assert.deepEqual(errors,[])

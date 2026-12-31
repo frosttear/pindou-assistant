@@ -819,11 +819,27 @@ const nativeExam=(()=>{
             const x=X(xs[j]),v=Y(ys[i])
             const endX=horizontal?X(xs[j+1]):x,endY=horizontal?v:Y(ys[i+1])
             const segment={id:row.id,key,original,visible,x,y:v,endX,endY}
-            if(visible) lines.push([x,v,endX,endY])
             edges.push(segment)
             borders.set(key,segment)
             return segment
           }
+          // Keep individual hit targets but export uninterrupted rules as
+          // single vector lines for PDF table extraction and printing.
+          function stroke(segments) {
+            let run
+            for(const s of segments) {
+              if(!s.visible) {run=null;continue}
+              if(!run) {
+                run=[s.x,s.y,s.endX,s.endY]
+                lines.push(run)
+              } else {
+                run[2]=s.endX
+                run[3]=s.endY
+              }
+            }
+          }
+          for(let j=0;j<xs.length;j++) stroke(ys.slice(1).map((_,i)=>edge('v',i,j)))
+          for(let i=0;i<ys.length;i++) stroke(xs.slice(1).map((_,j)=>edge('h',i,j)))
           // Labels outside multiplication grids are separate from their cells.
           const labelled=top<ys[0]
           for(const [k,item] of items.slice(offset,offset+count).entries()) {
