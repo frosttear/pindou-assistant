@@ -13,7 +13,7 @@
       <button bindtap="rescan" data-i="{{index}}">重新识别</button>
       <button class="quiet" bindtap="remove" data-i="{{index}}">删除</button>
     </view>
-    <view class="foot">PaperNovo 2.4 · Refresh your papers. Renew your learning.</view>
+    <view class="foot">PaperNovo {{compareTables?'2.4.1 诊断版':'2.4'}} · Refresh your papers. Renew your learning.</view>
   </view>
   <view wx:if="{{screen!=='home'}}" class="row tools">
     <button class="quiet" bindtap="home">试卷首页</button>
@@ -48,6 +48,10 @@
     <view wx:if="{{screen==='edit' && mode==='photo' && !inBook}}" class="row">
       <button bindtap="frame">{{framing?'取消框选':'框取配图'}}</button>
       <text wx:if="{{framing}}">{{corner?'点另一个对角，可滚动原图':'点配图的一个角'}}</text>
+    </view>
+    <view wx:if="{{compareTables && screen==='edit' && !inBook && mode==='regions'}}" class="row">
+      <text class="muted">仅本机对照，不修改试卷</text>
+      <button bindtap="checkTables">表格诊断</button>
     </view>
     <view class="row" wx:if="{{screen==='edit' && !inBook && canRollback}}">
       <text class="grow muted">{{scanSummary || '已保留重新识别前的版本'}}</text>

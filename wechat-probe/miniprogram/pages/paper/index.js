@@ -1,3 +1,4 @@
+const gridCheck=require('../../grid-check')
 const bridge=require('../../bridge')
 const lib=require('../../generated/core')
 const {nativeExam,practiceBook}=lib
@@ -21,7 +22,7 @@ function itemInfo(row,i) {
 }
 Page({
   data:{
-    screen:'home',tip:'',busy:false,ratio:1.414,history:[],book:[],mode:'print',panel:'text',rows:[],selected:0,
+    compareTables:gridCheck.baseline,screen:'home',tip:'',busy:false,ratio:1.414,history:[],book:[],mode:'print',panel:'text',rows:[],selected:0,
     providers:providers.map(p=>p[0]),provider:0,model:'',ai:false,
     aligns:['自动','左对齐','居中','右对齐'],faces:['自动','黑体','宋体','楷体'],
     tabs:[{id:'text',name:'文字校对'},{id:'style',name:'调整排版'},{id:'choose',name:'选入错题集'}],
@@ -50,6 +51,13 @@ Page({
   },
   stop(){if(this.signal){this.signal.aborted=true;this.setData({tip:'正在停止…'})}},
   diagnostics(){wx.navigateTo({url:'/pages/index/index'})},
+  checkTables(){
+    this.task('正在本机对照格线',async()=>{
+      const content=gridCheck.report(this.image,this.sheet.doc,this.gridStages)
+      const copy=await action('showModal',{title:'表格诊断',content,confirmText:'复制结果',cancelText:'关闭'})
+      if(copy.confirm)await action('setClipboardData',{data:content})
+    })
+  },
   choose(e) {
     this.task('选取试卷',async()=>{
       const res=await action('chooseMedia',{count:1,sizeType:['original'],mediaType:['image'],sourceType:[e.currentTarget.dataset.source]})
@@ -87,14 +95,16 @@ Page({
     if(!scan.words)lib.detectPictures(doc,input)
     else lib.examFormat.measure(doc,scan.ctx.getImageData(0,0,doc.w,doc.h).data)
     lib.examRescan.track(doc)
-    if(!current)return this.edit(shelf.add(path,doc,turn,digest),input)
+    const count=rows=>(rows||[]).reduce((total,r)=>total+(r.grids?.length||0),0)
+    const stages=gridCheck.baseline?[count(scan.grids),count(doc.rows)]:null
+    if(!current)return this.edit(shelf.add(path,doc,turn,digest),input,-1,stages)
     if(!doc.rows.some(row=>row.keep))throw Error('没有识别到可用内容，已保留原卷。')
     const previous={...current.doc}
     delete previous.previousVersion
     const summary=keep?inherit(previous,doc):'已全新识别。'
     doc.previousVersion=previous
     const saved=shelf.save({...current,doc})
-    this.edit({...saved,doc},input)
+    this.edit({...saved,doc},input,-1,stages)
     this.setData({scanSummary:summary})
   },
   rescan(e) {
@@ -146,7 +156,8 @@ Page({
       this.setData({history:shelf.list()})
     }
   },
-  edit(sheet,input,bookIndex=-1) {
+  edit(sheet,input,bookIndex=-1,stages=null) {
+    this.gridStages=stages && [...stages,sheet.doc.rows.flatMap(row=>row.grids||[]).length]
     this.sheet=sheet;this.image=input;this.bookIndex=bookIndex
     this.dirty=false
     this.secret=''

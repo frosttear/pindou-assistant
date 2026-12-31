@@ -109,6 +109,17 @@ try {
   await page.scan(image)
   const doc=page.sheet.doc
   check(doc.rows.length>3,'OCR')
+  if(page.data.compareTables) {
+    const before=JSON.stringify(doc)
+    let summary
+    wx.setClipboardData=({data,success})=>{summary=data;success({})}
+    page.view(event({id:'regions'}))
+    page.checkTables();await job
+    console.log(summary)
+    check(summary.includes('自检 2×3合 · 斜率正常') && summary.includes('v67 同画布 无'),'table control')
+    check(!summary.includes('数学') && !summary.includes('小明') && JSON.stringify(doc)===before,'private read-only replay')
+    page.view(event({id:'print'}))
+  }
   check(detectorShapes.length>=3 && detectorShapes[0][0]>640 &&
     detectorShapes[0][1]<detectorShapes[1][1] && detectorShapes[1][0]===640,'overview then detail strips')
   const {inherit}=load(root+'rescan')
