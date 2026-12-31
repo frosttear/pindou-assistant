@@ -5,6 +5,8 @@
   const brand=$('examBrand').textContent.trim()
   const dialog=$('shareDialog'),preview=$('sharePreview'),anchor=$('shareAnchor')
   const zoom=$('shareZoom'),mask=$('shareMask'),status=$('shareStatus')
+  const showQr=$('shareQr'),qrPreference='exam.share.showQr'
+  try {showQr.checked=localStorage.getItem(qrPreference)!=='false'} catch {}
   const save=$('saveShare'),send=$('sendShare'),inspect=$('inspectShare')
   const pad=28,gap=22,width=844,label=60,top=100
   let page,panels,anchors,mode,drag,file,timer,frame,revision=0
@@ -155,6 +157,7 @@
     anchor.selectedIndex=anchors.reduce((best,a,i)=>Math.abs(a[1]-page.ph/2)<Math.abs(anchors[best][1]-page.ph/2)?i:best,0)
     $('shareMaskRow').hidden=!panels[0].masks.length
     mask.checked=true
+    showQr.disabled=false
     selectMode('detail')
   }
   function reset() {
@@ -173,7 +176,7 @@
   }
   function geometry() {
     const side=mode==='pair',detail=mode==='detail'
-    const footer=side?350:detail?175:215
+    const footer=showQr.checked?(side?350:detail?175:215):pad
     let bottom=top
     for(const [i,p] of panels.entries()) {
       p.left=pad+(side?i*(width+gap):0)
@@ -223,6 +226,7 @@
       if(i===0 && mask.checked) mosaic(c,p,p.masks)
       c.restore()
     }
+    if(!showQr.checked) return
     const factor=footer/175,mid=h-footer/2
     drawQr(c,(w/2-216*factor)*scale,mid*scale,143.5*factor*scale)
     text('扫码打开'+brand,w/2-112*factor,mid-5*factor,36*factor,ink,750)
@@ -268,6 +272,7 @@
     if(!draft || $('downloadPdf').disabled) return
     const id=++revision,doc=draft
     send.hidden=$('shareCrop').hidden=$('shareMaskRow').hidden=$('shareModes').hidden=true
+    showQr.disabled=true
     status.textContent='正在准备排版…'
     preview.hidden=true
     dialog.showModal()
@@ -292,6 +297,10 @@
   for(const b of $('shareModes').children) b.onclick=()=>selectMode(b.value)
   anchor.onchange=$('shareReset').onclick=reset
   zoom.oninput=mask.onchange=redraw
+  showQr.onchange=()=>{
+    try {localStorage.setItem(qrPreference,String(showQr.checked))} catch {}
+    redraw()
+  }
   preview.onpointerdown=e=>{
     if(mode!=='detail' || !panels || drag || e.button!==0) return
     const box=preview.getBoundingClientRect(),units=900/box.width
