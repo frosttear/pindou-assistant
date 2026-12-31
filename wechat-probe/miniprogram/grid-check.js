@@ -73,7 +73,7 @@ function report(canvas,doc,stages) {
   const saved=doc.rows.flatMap(row=>row.grids||[])
   const print=nativeExam.typeset(doc).word.tables
   return [
-    '2.5.2 · '+sw+'×'+sh+' → '+w+'×'+h+'（行×列）',
+    '2.5.3 · '+sw+'×'+sh+' → '+w+'×'+h+'（行×列）',
     '自检 '+control(),
     'v67 同画布 '+sizes(grids)+' · 软件缩放 '+software(canvas,w,h),
     '横线/框/侧边/列/分隔 '+[trace.rules,trace.frames,trace.sides,trace.columns,trace.cuts].join('/'),

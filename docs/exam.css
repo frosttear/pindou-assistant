@@ -309,7 +309,8 @@ main:has(#proof:not([hidden])) #name{grid-column:2/-1}
 #cropEdges>div,.pictureSize>div{display:flex;align-items:center;justify-content:space-between;gap:4px}
 #cropEdges input{min-width:0;width:65px;font-size:16px;text-align:center;border:1px solid #ddd6ee;padding:6px 0;border-radius:6px;appearance:textfield}
 #cropEdges input::-webkit-inner-spin-button{appearance:none}
-#cropEdges button,#pageEditor #cropPicture{padding:6px;background:#eee9ff;color:var(--accent);min-width:32px;min-height:36px}
+.pictureSize>div{flex-wrap:wrap}
+#cropEdges button,#pageEditor .pictureSize button{padding:6px;background:#eee9ff;color:var(--accent);min-width:32px;min-height:36px}
 #pictureDialog{width:min(95vw,740px);border:0;border-radius:16px;padding:14px;color:inherit}
 #pictureDialog::backdrop{background:#17122d88}
 #picturePicker{display:block;max-width:100%;max-height:66dvh;margin:10px auto;touch-action:none;cursor:crosshair}

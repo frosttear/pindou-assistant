@@ -132,6 +132,21 @@ const assert=require('node:assert/strict')
     await p.tap('#applyCrop')
     const restored=await rect()
     assert.equal(restored[1]/restored[2],2)
+    // Supplement a partial crop without replacing it or disturbing its edits.
+    const add=p.locator('#blockTools').getByText('补选漏图',{exact:true})
+    await add.tap()
+    await p.tap('#cancelPicture')
+    assert.ok(await add.isVisible())
+    await add.tap()
+    const box=await p.locator('#picturePicker').boundingBox()
+    await p.mouse.move(box.x+box.width*.15,box.y+box.height*.26)
+    await p.mouse.down()
+    await p.mouse.move(box.x+box.width*.7,box.y+box.height*.36,{steps:4})
+    await p.mouse.up()
+    await p.tap('#applyPicture')
+    assert.deepEqual(await p.evaluate(()=>[draft.rows.length,draft.rows[0].clip.w,
+      draft.layout.groups.slice(0,2).map(g=>g.source),printableGroups(draft).filter(r=>r.clip).length]),
+      [4,280,[0,3],3])
     assert.deepEqual(errors,[])
     console.log('Four corners, zoom, aspect lock, crop, reset, undo, caption, numbering and PDF passed')
   } finally {await browser.close()}

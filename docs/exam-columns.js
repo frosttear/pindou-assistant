@@ -492,7 +492,7 @@ const pageEditor=(()=>{
       else delete group.crop
     },()=>draw(false)))
     const actions=document.createElement('div')
-    actions.append(label,crop)
+    actions.append(label,crop,extraPictureButton(draft.rows[group.source]))
     box.append(preset,actions,hint)
     return box
   }

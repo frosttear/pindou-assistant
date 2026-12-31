@@ -70,6 +70,48 @@ const assert=require('node:assert/strict')
         shaded:pixel(fill,140,770)<220,label:doc.rows[0].items[0].text.includes('在□里')}
     })
     assert.deepEqual(result,{reference:true,noise:true,erased:true,restored:true,added:true,clean:true,count:3,squares:4,blank:true,restore:true,line:true,arc:true,shaded:true,label:true})
+    // The lower polygon touches its ray via a diagonal pencil stroke.
+    // An aligned ray without a matching polygon must not gain a fake one.
+    const pairs=await page.evaluate(async()=>{
+      const w=900,h=900
+      async function scan(lower,shade) {
+        loadSheet(w,h,c=>{
+          c.strokeStyle='#555';c.lineWidth=2
+          c.strokeRect(125,140,100,65)
+          if(lower==='broken'){
+            for(let i=0;i<6;i++){
+              c.strokeRect(150+12*i,280+14*i,4,5)
+              c.strokeRect(210-12*i,280+14*i,4,5)
+            }
+            c.strokeRect(178,354,5,4)
+          } else if(lower){
+            c.stroke(new Path2D('M140 310 L180 264 L225 310 L212 356 L152 356 Z'))
+            c.stroke(new Path2D('M225 310 L274 285 L300 310'))
+          }
+          c.strokeStyle='#555';c.stroke(new Path2D('M300 175 H760'))
+          c.strokeStyle=shade;c.stroke(new Path2D('M300 310 H760'))
+        })
+        const row={type:'题干',keep:true,y:100,items:[
+          {text:'把图形的边展开到直线上。',x:195,y:100,w:300,h:22},
+          {text:'36mh',x:430,y:100,w:50,h:22}]}
+        const doc={w,h,rows:[row]}
+        geometryPictures(doc,nativeExam.prepare(source,w,h))
+        const layout=await nativeExam.sharePage(doc)
+        const {clip}=layout.pictures[0]
+        const c=pictureCanvas(doc,clip)
+        const pen=c.getContext('2d')
+        function ink(x,y) {
+          x=Math.round(x-clip.x+clip.w/2);y=Math.round(y-clip.y+clip.h/2)
+          if(x<2||y<2||x>=c.width-2||y>=c.height-2)return false
+          return pen.getImageData(x-2,y-2,5,5).data.some((v,i)=>i%4===0&&v<190)
+        }
+        return [clip.geometry.strokes.length,ink(125,160),ink(710,175),ink(182,356),
+          ink(710,310),row.items.length,doc.rows.some(r=>!r.keep&&r.items[0].text==='36mh')]
+      }
+      return [await scan(true,'#555'),await scan(true,'#e9e9e9'),await scan(false,'#555'),await scan('broken','#555')]
+    })
+    assert.deepEqual(pairs,[[2,true,true,true,true,1,true],[2,true,true,true,true,1,true],
+      [1,true,true,false,false,1,true],[1,true,true,true,true,1,true]])
     console.log('Geometry groups, 4 choices, restoration, construction line and shading passed')
   } finally {await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

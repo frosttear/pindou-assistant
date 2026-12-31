@@ -325,11 +325,10 @@ function geometryPictures(doc,ctx) {
     // A construction line is paired with a separate shape at the same height.
     // Keep the printed endpoint and label, replace only the working span.
     const rays=lines.filter(g=>g.start>w*.1 && g.end<w*.98 && g.mid>8 && g.mid<height-8)
-    const shapes=parts.filter(p=>{
+    function outline(p,ink) {
       const dx=p.r-p.l,dy=p.b-p.t
       if(dx<w*.054 || dy<w*.042 || dx>w*.48 || dy>w*.32 || p.l<5 || p.r>w-5 ||
         dx/dy<.32 || dx/dy>4 || p.n<1.35*(dx+dy))return false
-      if(rays.some(g=>g.start<p.r && g.end>p.l && g.mid>=p.t-4 && g.mid<=p.b+4))return false
       // Require outlines spanning most rows and columns, not a few connected letters.
       let wide=0,tall=0
       for(let y=p.t;y<=p.b;y+=2) {
@@ -345,9 +344,60 @@ function geometryPictures(doc,ctx) {
         if(b-a>dy*.32)tall++
       }
       return wide>dy*.18 && tall>dx*.18
-    })
+    }
+    const shapes=parts.filter(p=>outline(p,ink) &&
+      !rays.some(g=>g.start<p.r && g.end>p.l && g.mid>=p.t-4 && g.mid<=p.b+4))
+    const hasShape=g=>shapes.some(p=>p.r<g.start && g.mid>=p.t-w*.025 && g.mid<=p.b+w*.025)
+    // Adjacent exercises can share a single band. A compass stroke or JPEG
+    // noise can join their outlines, or join an outline to its own ray.
+    // Recheck each unmatched row inside its own left-hand region. Require
+    // both a measured line and actual outline evidence, never copy a peer.
+    const uncertain=[]
+    if(rays.length) {
+      const aligned=(g,q)=>Math.abs(g.start-q.start)<w*.055 && Math.abs(g.end-q.end)<w*.10 &&
+        Math.abs(g.mid-q.mid)>w*.065
+      const faint=gridStrokes(w,height,(x,y)=>y>=0&&y<height&&original[(y*w+x)*4]<249,w*.22,.05)
+      for(const g of faint) {
+        if(g.mid>8 && g.mid<height-8 && rays.some(q=>aligned(g,q)) &&
+           !rays.some(q=>Math.abs(g.mid-q.mid)<w*.035))rays.push(g)
+      }
+      for(const g of rays) {
+        if(hasShape(g))continue
+        const siblings=rays.filter(q=>aligned(g,q))
+        if(!siblings.length)continue
+        let t=0,b=height
+        for(const q of siblings) {
+          const boundary=Math.round((g.mid+q.mid)/2)
+          if(q.mid<g.mid)t=Math.max(t,boundary)
+          else b=Math.min(b,boundary)
+        }
+        const strip=new Uint8Array(w*(b-t))
+        for(const limit of [210,232,248]) {
+          for(let y=t;y<b;y++)for(let x=0;x<g.start-1;x++)
+            strip[(y-t)*w+x]=d[(y*w+x)*4]<limit
+          const candidates=geometryComponents(strip,w,b-t).filter(p=>
+            g.mid-t>=p.t-w*.02 && g.mid-t<=p.b+w*.02 && outline(p,strip))
+          if(!candidates.length)continue
+          for(const p of candidates)shapes.push({...p,t:p.t+t,b:p.b+t})
+          break
+        }
+        // Broken sides can be too faint to form a component. Preserve the
+        // actual pixels of this lane when a confirmed neighbour and a broad
+        // distribution of ink support it. A bare ruled line is insufficient.
+        if(!hasShape(g)) {
+          const xs=new Set(),ys=new Set()
+          let left=w
+          for(let y=t;y<b;y++)for(let x=5;x<g.start-w*.025;x++){
+            if(d[4*(y*w+x)]>=240)continue
+            left=Math.min(left,x);xs.add(x);ys.add(y)
+          }
+          if(xs.size>w*.04 && ys.size>w*.035)uncertain.push({g,siblings,left,t,b})
+        }
+      }
+    }
     if(!shapes.length)continue
-    const paired=rays.filter(g=>shapes.some(p=>p.r<g.start && g.mid>=p.t-w*.025 && g.mid<=p.b+w*.025))
+    const paired=rays.filter(hasShape)
+    const retained=uncertain.filter(q=>q.siblings.some(hasShape))
     const squares=parts.filter(p=>{
       const dx=p.r-p.l,dy=p.b-p.t
       if(dx<w*.016 || dx>w*.052 || Math.abs(dx-dy)>dx*.23)return false
@@ -378,6 +428,10 @@ function geometryPictures(doc,ctx) {
       const margin=filled?Math.min(pad,4):pad
       return {l:p.l-margin,r:p.r+margin,t:y-(filled?0:pad),b:p.b+(choices?3:margin),filled}
     })
+    for(const {g,left,t,b} of retained) {
+      // Do not reconstruct a line or erase annotations in an ambiguous row.
+      panels.push({l:left-pad,r:g.end+pad,t,b})
+    }
     const strokes=paired.map(g=>{
       const x=g.start+pad-2
       let y=Math.round(g.at(x)),peak=0
@@ -446,7 +500,7 @@ function geometryPictures(doc,ctx) {
     if(paired.length && row.items.length>1){
       const last=row.items.at(-1),before=row.items.at(-2)
       if(/[。！？]$/.test(before.text) && last.x-before.x-(before.w+last.w)/2>w*.025 &&
-        /^[（(]?[\d. -]+(?:[cm]?m|厘米|毫米)?$/i.test(last.text) && /\d/.test(last.text)){
+        /^[（(]?[\d. -]+(?:[cm]?m|m[hｈ]|厘米|毫米)?$/i.test(last.text) && /\d/.test(last.text)){
         row.items.pop()
         added.push({type:'答题区',keep:false,y:last.y,items:[last],left:last.x-last.w/2,width:last.w})
       }
@@ -541,7 +595,7 @@ function pictureControls(group,row) {
       group.querySelector('.lineIndent').click()
       $('cropPicture')?.click()
     }
-    bar.append(crop,edit)
+    bar.append(crop,edit,extraPictureButton(row))
     if(row.clip.geometry){
       const mode=document.createElement('button')
       mode.textContent=row.clip.original?'清理作图痕迹':'保留原图痕迹'
@@ -656,13 +710,26 @@ function openPictureCrop(doc,box,previous,apply) {
   dialog.showModal()
 }
 
-function openPicture(row) {
+function extraPictureButton(anchor) {
+  const button=document.createElement('button')
+  button.textContent='补选漏图'
+  button.onclick=()=>openPicture(null,anchor)
+  return button
+}
+
+function openPicture(row,anchor) {
   const dialog=$('pictureDialog'),c=$('picturePicker'),pen=c.getContext('2d')
   const doc=draft,apply=$('applyPicture')
   let selection=row?.clip,start
+  $('pictureTitle').textContent=anchor?'框选漏掉的部分，原配图会保留':row?'重新框选配图':'从试卷框选配图'
   c.width=doc.w;c.height=doc.h
   function draw() {
     pen.drawImage(scanPhoto(doc),0,0,c.width,c.height)
+    if(anchor) {
+      const {x,y,w,h}=anchor.clip
+      pen.strokeStyle='#20845c';pen.lineWidth=3
+      pen.strokeRect(x-w/2,y-h/2,w,h)
+    }
     apply.disabled=!selection || selection.w<10 || selection.h<10
     if(!selection) return
     const {x,y,w,h}=selection
@@ -692,12 +759,14 @@ function openPicture(row) {
   apply.onclick=()=>{
     dialog.close()
     if(draft!==doc || !selection) return
+    if(anchor && pageEditor.active)pageEditor.close('print')
     if(!row) {
       row=pictureRow(selection)
       const index=doc.rows.push(row)-1
       if(doc.layout) {
         const groups=doc.layout.groups
-        const pos=groups.findIndex(g=>doc.rows[g.source].y>row.y)
+        const at=anchor?groups.findIndex(g=>doc.rows[g.source]===anchor):-1
+        const pos=at<0?groups.findIndex(g=>doc.rows[g.source].y>row.y):at+(row.y>=anchor.y?1:0)
         groups.splice(pos<0?groups.length:pos,0,pageGroup(row,index))
       } else doc.rows.sort((a,b)=>a.y-b.y)
     } else {
