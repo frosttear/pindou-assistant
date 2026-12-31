@@ -87,6 +87,36 @@ const examDocx=(()=>{
     } else content=run(b,text,scale)
     return {left,end:left+width*scale/100,content}
   }
+  // PDF places numbers in fixed columns. Word tabs can widen short labels
+  // or jump to the next stop when a font substitution makes a label wider.
+  // Flow each prefix inline instead, with a real hanging indent for wraps.
+  function numberSpacing(word,ctx,dy) {
+    const runs=word.blocks.map(b=>({...b,y:b.y+dy}))
+    let previous
+    for(const {start,count,depth,compact} of word.numbers) {
+      const body=runs[start+count]
+      if(!compact) {previous=null;continue}
+      if(!count) {
+        if(previous?.depth===depth && Math.abs(body.x-previous.x)<1)
+          body.continuation=previous.left
+        continue
+      }
+      const first=runs[start]
+      let left=first.x
+      for(let i=start;i<start+count;i++) {
+        const b=runs[i]
+        b.text=b.text.trim()
+        const r=prepare(b,ctx,b.available)
+        // Closing full-width punctuation already includes trailing space.
+        const gap=/[、．。）]$/.test(b.text)?'':' '
+        b.afterNumber=gap
+        left+=r.end-r.left+ctx.measureText(gap).width
+      }
+      first.hanging=left-first.x
+      previous={depth,x:body.x,left}
+    }
+    return runs
+  }
   const spacing=(before,height)=>'<w:spacing w:before="'+tw(Math.max(0,before))+'" w:after="0" w:line="'+
     Math.max(1,tw(height))+'" w:lineRule="exact"/>'
   function paragraph(blocks,ctx,margin,right,before,height) {
@@ -94,9 +124,15 @@ const examDocx=(()=>{
     blocks.sort((a,b)=>a.x-b.x)
     for(const [i,b] of blocks.entries()) {
       const room=Math.max(1,Math.min(b.available,(blocks[i+1]?.x??right)-b.x))
-      const r=prepare(b,ctx,room)
-      if(!i) indent=r.left-margin
-      else if(r.left>end+3) {
+      const r=prepare(b,ctx,room),prev=blocks[i-1]
+      // Adjacent OCR fragments can measure slightly narrower in Word.
+      // A font difference is not a column break or an answer blank.
+      const joined=prev && !prev.center && !prev.right && !b.center && !b.right &&
+        prev.id===b.id && Math.abs(b.x-prev.x-prev.available)<.1
+      if(!i) indent=(b.continuation??r.left)-margin
+      else if(prev.afterNumber!=null) {
+        if(prev.afterNumber) body+=run(prev,prev.afterNumber)
+      } else if(!joined && r.left>end+3) {
         tabs+='<w:tab w:val="left" w:pos="'+tw(r.left-margin)+'"/>'
         body+='<w:r><w:tab/></w:r>'
       }
@@ -104,7 +140,9 @@ const examDocx=(()=>{
       end=r.end
     }
     const centered=blocks.length===1 && blocks[0].center && Math.abs(blocks[0].x+blocks[0].available/2-(right+margin)/2)<1
-    const alignment=centered?'<w:jc w:val="center"/>':'<w:ind w:left="'+tw(indent)+'"/>'
+    const hanging=blocks[0].hanging||0
+    const alignment=centered?'<w:jc w:val="center"/>':'<w:ind w:left="'+tw(indent+hanging)+'"'+
+      (hanging?' w:hanging="'+tw(hanging)+'"':'')+'/>'
     return '<w:p><w:pPr><w:widowControl w:val="0"/>'+(tabs?'<w:tabs>'+tabs+'</w:tabs>':'')+
       '<w:autoSpaceDE w:val="0"/><w:autoSpaceDN w:val="0"/>'+spacing(before,height)+
       alignment+'</w:pPr>'+body+'</w:p>'
@@ -169,7 +207,8 @@ const examDocx=(()=>{
     const tables=[]
     for(const {word,dy} of page.wordParts||[{word:page.word,dy:0}]) {
       const cells=new Set(word.tables.flatMap(t=>t.cells))
-      for(const b of word.blocks) if(!cells.has(b) && b.text) blocks.push({...b,y:b.y+dy})
+      const runs=numberSpacing(word,ctx,dy)
+      for(const [i,b] of runs.entries()) if(!cells.has(word.blocks[i]) && b.text) blocks.push(b)
       for(const t of word.tables) tables.push({...t,heights:t.heights.map(y=>y+dy)})
       for(let [x,y,u,v,weight=.7] of word.lines) {
         // Some readers discard a horizontal or vertical line with negative extent.

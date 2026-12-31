@@ -28,8 +28,11 @@ const practiceBook=(()=>{
   function defaults({style},settings) {
     return {face:style.face||settings.face,size:style.size||settings.size,indent:style.indent,space:style.space??settings.space}
   }
+  function lastGroup(doc) {
+    return doc.layout?.groups.findLast(g=>g.refs.some(([i])=>doc.rows[i].keep))
+  }
   function questionDoc(entry,settings,heading,reserveTop) {
-    const {sheet,style,edited}=entry,doc=edited||sheet.doc
+    const {sheet,edited}=entry,doc=edited||sheet.doc
     const plan=edited?(edited.layout?.groups||edited.rows.map(pageGroup))
       .filter(g=>heading || !doc.rows[g.source].practiceHeading):originalGroups(entry,heading)
     // Do not reapply the book defaults over changes made in the full editor.
@@ -44,9 +47,18 @@ const practiceBook=(()=>{
       g.space??=row.workSpace?96:0
       return g
     })
-    const last=groups.findLast(g=>g.refs.some(([i])=>doc.rows[i].keep))
-    if(last && values.space!==prior?.space) last.space=edited?values.space:style.space??Math.max(settings.space,last.space)
-    return {...doc,layout:{...doc.layout,groups,reserveTop,margin:settings.margin,direction:settings.direction}}
+    const result={...doc,layout:{...doc.layout,groups,reserveTop,margin:settings.margin,direction:settings.direction}}
+    // Only replace the trailing work area, keeping spaces inside the question.
+    const last=lastGroup(result)
+    if(last) {
+      last.space=values.space
+      const row=doc.rows[last.source]
+      if(row.figure && row.pair) {
+        const caption=groups[groups.indexOf(last)-1]
+        if(caption && doc.rows[caption.source].pair===row.pair) caption.space=values.space
+      }
+    }
+    return result
   }
   // Compact only the chosen OCR references. Preserve coordinates for crops,
   // manual offsets and comparison against the original photograph.
@@ -180,5 +192,5 @@ const practiceBook=(()=>{
   async function editorSource(sheet) {
     return sheet.current?source:decode(sheet,true)
   }
-  return {build,editable,editorSource}
+  return {build,editable,editorSource,lastGroup}
 })()

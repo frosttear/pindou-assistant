@@ -474,3 +474,7 @@ nav h1 small{font-size:12px;font-weight:600;color:#603bc6;background:#f0ebff;bor
   #questionDialog button{padding:8px}
   #questionTitle{font-size:15px}
 }
+#practiceList .question-space,#practiceOrder .question-space{align-items:center;justify-content:space-between;margin:0;padding:7px 0 0;color:#504874;font-size:13px}
+#practiceList .question-space{margin:0 10px;padding:6px 0 8px 25px;border-top:1px solid var(--border)}
+#practiceDialog .question-space select{max-width:70%;font-size:14px;padding:6px 8px}
+#practiceDialog .question-space select:not(:has(option:first-child:checked)){color:#5830bc;border-color:#c1aff9;background:#f7f5ff}

@@ -38,7 +38,7 @@ const questionEditor=(()=>{
       frame.remove()
     }
     const ready=new Promise(resolve=>{frame.onload=resolve})
-    frame.src='exam.html?question-editor=61'
+    frame.src='exam.html?question-editor=62'
     dialog.append(frame)
     try {
       const doc=practiceBook.editable(entry,settings)

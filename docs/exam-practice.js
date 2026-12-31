@@ -145,7 +145,30 @@ const practiceSet=(()=>{
     sheet.state.keys=[...keys]
     update(true)
   }
+  function spaceControl(entry) {
+    const label=document.createElement('label'),input=document.createElement('select')
+    label.className='question-space'
+    label.append('题后留白',input)
+    input.add(new Option('跟随默认',''))
+    const options=[[0,'无留白'],[8,'紧凑'],[36,'标准'],[80,'宽松'],[150,'加大'],[240,'特大']]
+    const {style,id}=entry
+    if(style.space!=null && !options.some(([n])=>n===style.space)) options.push([style.space,'自定义'])
+    for(const [n,name] of options) input.add(new Option(name+(n?' · '+(n*2.54/72).toFixed(1)+' cm':''),n))
+    input.value=style.space??''
+    input.onchange=()=>{
+      settings.styles[id]=style
+      if(input.value==='') delete style.space
+      else style.space=Number(input.value)
+      update(false,id)
+    }
+    return label
+  }
   function checks() {
+    const picked=new Map(entries.map(e=>[e.q,e]))
+    for(const q of selected.groups) {
+      const entry=picked.get(q)
+      q.spaceSlot.replaceChildren(...(entry?[spaceControl(entry)]:[]))
+    }
     const keys=new Set(selected.state.keys)
     for(const {input,refs} of boxes) {
       const count=refs.filter(r=>keys.has(key(r))).length
@@ -177,6 +200,8 @@ const practiceSet=(()=>{
         for(const part of q.items) checkbox(details,part.text,part.children||part.refs,part.stem)
         card.append(details)
       }
+      q.spaceSlot=document.createElement('div')
+      card.append(q.spaceSlot)
       list.append(card)
     }
     if(!boxes.length) list.textContent='本卷暂无可选题目，请先在文字校对中保留题干。'
@@ -193,6 +218,7 @@ const practiceSet=(()=>{
     $('practiceChoose').hidden=on
     $('practiceSettings').hidden=!on
     if(on) renderOrder()
+    else checks()
   }
   $('practicePick').onclick=()=>editLayout(false)
   $('practiceLayout').onclick=()=>editLayout(true)
@@ -200,6 +226,9 @@ const practiceSet=(()=>{
     if(!entry) return
     questionEditor.open(entry,settings,doc=>{
       const {id,style,selection}=entry
+      // A last-row spacing change in the editor also sets the card value.
+      const gap=practiceBook.lastGroup(doc)?.space
+      if(gap!=null && gap!==doc.practiceDefaults?.space) style.space=gap
       settings.styles[id]=style
       style.edits??={}
       style.edits[selection]=doc
@@ -263,7 +292,6 @@ const practiceSet=(()=>{
         input.value=style[prop]??''
         input.onchange=()=>set(prop,input.value===''?undefined:numeric?Number(input.value):input.value)
       }
-      field('留白','space',[[0,'无'],[8,'紧凑'],[36,'标准'],[80,'宽松'],[150,'加大'],[240,'特大']])
       field('字号','size',[10,12,14,16,18].map(n=>[n,n+' pt']))
       field('字体','face',[['sans','黑体'],['serif','宋体'],['kai','楷体']],false)
       field('缩进','indent',[0,1,2,3,4].map(n=>[n,n+' 字']))
@@ -278,7 +306,7 @@ const practiceSet=(()=>{
         }
         details.append(reset)
       }
-      card.append(info,text,bar,details)
+      card.append(info,text,bar,spaceControl(entry),details)
       order.append(card)
     }
   }

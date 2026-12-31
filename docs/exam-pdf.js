@@ -584,9 +584,25 @@ const nativeExam=(()=>{
         prefix.right=false
       }
     }
+    // Tell the Word exporter exactly which runs are list labels. Inferring
+    // them again from the text would mistake prices and decimals for numbers.
+    const wordNumbers=[]
+    function textLine(row,items,left,span,baseline=0,indent=0) {
+      const start=blocks.length,plan=row.numbering
+      layoutText(row,items,left,span,baseline,indent)
+      if(!plan) return
+      const count=baseline?0:plan.prefixes.filter(p=>p.text).length
+      const first=blocks[start+count]
+      const auto=row.hanging==null && (row.align||row.autoAlign||'left')==='left'
+      // A marker can precede an image or an empty line. Never attach it
+      // to an unrelated run, or erase a deliberate horizontal adjustment.
+      const compact=auto && first && items.includes(first.item) &&
+        (!count || Math.abs(blocks[start+count-1].x+blocks[start+count-1].available+2*unit-first.x)<.1)
+      wordNumbers.push({start,count,depth:plan.depth,compact})
+    }
     // Each level has a shared number column. Continuations start at the
     // same body position, including the lines beside a cropped diagram.
-    function textLine(row,items,left,span,baseline=0,indent=0) {
+    function layoutText(row,items,left,span,baseline,indent) {
       const size=row.size||row.autoSize||row.bodySize||11.8
       const rightPad=Math.min(span*.3,(row.rightIndent??row.autoRight??0)*size*unit)
       span-=rightPad
@@ -1008,7 +1024,7 @@ const nativeExam=(()=>{
       y+=height/2+work(row,i)*unit
     }
     // Split at visual boundaries only. Source offsets stay valid for editing.
-    const word={blocks,tables,lines:lines.filter(line=>!tableLines.has(line))}
+    const word={blocks,tables,numbers:wordNumbers,lines:lines.filter(line=>!tableLines.has(line))}
     const decorated=[],checkSymbols=[]
     for(const b of blocks) {
       const {item,text,size,offset=0}=b
