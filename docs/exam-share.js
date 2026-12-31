@@ -9,6 +9,33 @@
   const pad=28,gap=22,width=844,label=60,top=100
   let page,panels,anchors,mode,drag,file,timer,frame,revision=0
 
+  // Fixed QR v4-M for https://frosttear.github.io/pindou-assistant/exam.html
+  // One 33-bit row per number, without the quiet zone. No network request
+  // or user data (including the current query string) goes into the code.
+  const qr=[
+    0x1fc89f67f,0x104de0541,0x1755a1c5d,0x175e7855d,0x1751afb5d,0x105734d41,
+    0x1fd55557f,0x001965800,0x17c7f947c,0x0d2f1ba6f,0x064e31c56,0x092954f9f,
+    0x0d43074bb,0x1c2ff7ecf,0x074a00dde,0x159e50ee4,0x195e0a6b1,0x142c4f26d,
+    0x047279836,0x1fb39fafc,0x15cdd079a,0x1517e7ac9,0x12737c89e,0x15b327d6d,
+    0x1f556e5f2,0x0016d7d15,0x1fc334b56,0x105063f1d,0x175b865fb,0x17517a897,
+    0x175c091ec,0x10421589c,0x1fdb4a32a
+  ].map(row=>row.toString(2).padStart(33,'0'))
+  function drawQr(c,cx,cy,size) {
+    // Snap modules to whole output pixels, including on downscaled long pages.
+    const module=Math.max(1,Math.round(size/(qr.length+8)))
+    const side=(qr.length+8)*module
+    c.save()
+    c.resetTransform()
+    c.translate(Math.round(cx-side/2),Math.round(cy-side/2))
+    c.fillStyle='white'
+    c.fillRect(0,0,side,side)
+    c.fillStyle='black'
+    qr.forEach((row,y)=>{
+      for(let x=0;x<row.length;x++) if(row[x]==='1') c.fillRect((x+4)*module,(y+4)*module,module,module)
+    })
+    c.restore()
+  }
+
   function prepare(doc,layout) {
     page=layout
     panels=[
@@ -64,18 +91,19 @@
   }
   function geometry() {
     const side=mode==='pair',detail=mode==='detail'
+    const footer=side?350:detail?175:215
     let bottom=top
     for(const [i,p] of panels.entries()) {
       p.left=pad+(side?i*(width+gap):0)
       p.top=(side?top:bottom)+label
-      p.height=detail?398:Math.round(width*p.h/p.w)
+      p.height=detail?354:Math.round(width*p.h/p.w)
       p.scale=detail?Math.max(width/p.w,p.height/p.h)*Number(zoom.value)/100:width/p.w
       bottom=Math.max(bottom,p.top+p.height+gap)
     }
-    return [side?2*pad+2*width+gap:900,bottom+65]
+    return [side?2*pad+2*width+gap:900,bottom-gap+footer,footer]
   }
   function paint(canvas,scale) {
-    const [w,h]=geometry()
+    const [w,h,footer]=geometry()
     canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale)
     const c=canvas.getContext('2d')
     c.scale(scale,scale)
@@ -116,7 +144,10 @@
       }
       c.restore()
     }
-    text('frosttear.github.io/pindou-assistant/exam.html',w/2,h-32,23,'#5a498e',550,'center')
+    const factor=footer/175,mid=h-footer/2
+    drawQr(c,(w/2-216*factor)*scale,mid*scale,143.5*factor*scale)
+    text('扫码打开'+brand,w/2-112*factor,mid-5*factor,36*factor,ink,750)
+    text('上传试卷照片，生成可编辑的电子版',w/2-112*factor,mid+38*factor,25*factor,'#5a498e',550)
   }
   // Encode before the tap so file sharing retains the browser's user activation.
   function redraw() {

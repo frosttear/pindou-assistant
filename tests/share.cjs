@@ -1,6 +1,7 @@
 const {chromium,webkit}=require('playwright')
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
+const {execFileSync}=require('node:child_process')
 ;(async()=>{
   const browser=await (process.env.WK?webkit:chromium).launch({executablePath:process.env.WK||process.env.CHROME_BIN})
   try {
@@ -46,6 +47,19 @@ const fs=require('node:fs')
     assert.match(await p.textContent('#shareStatus'),/1800 × 2250/)
     assert.ok(await p.evaluate(()=>painted.includes('卷如初 · 试卷去手写')))
     assert.ok(await p.evaluate(()=>painted.join('').includes('计算下列各题')))
+    // CHECK_QR=1 uses OpenCV to read the actual PNGs, not a mock of the drawing API.
+    async function checkFooter(download) {
+      assert.ok(await p.evaluate(()=>painted.includes('扫码打开卷如初') && !painted.some(s=>s.includes('github.io'))))
+      if(!process.env.CHECK_QR) return
+      if(!download) [download]=await Promise.all([p.waitForEvent('download'),p.click('#saveShare')])
+      const url=execFileSync('python3',['-c',`
+import cv2,sys
+image=cv2.imread(sys.argv[1],cv2.IMREAD_GRAYSCALE)
+print(cv2.QRCodeDetector().detectAndDecode(image)[0])
+`,await download.path()],{encoding:'utf8'})
+      assert.equal(url.trim(),'https://frosttear.github.io/pindou-assistant/exam.html')
+    }
+    await checkFooter()
     const before=await pixels()
     const box=await p.locator('#sharePreview').boundingBox()
     await p.mouse.move(box.x+box.width/2,box.y+box.height*.25)
@@ -80,6 +94,7 @@ const fs=require('node:fs')
     assert.ok(await red()>1000)
     const [download]=await Promise.all([p.waitForEvent('download'),p.click('#saveShare')])
     assert.equal(download.suggestedFilename(),'卷如初-试卷前后对比.png')
+    await checkFooter(download)
     const data=fs.readFileSync(await download.path())
     assert.equal(data.toString('ascii',1,4),'PNG')
     assert.equal(data.readUInt32BE(16),1800)
@@ -93,6 +108,7 @@ const fs=require('node:fs')
     })
     await p.click('#shareModes [value=pair]')
     await ready()
+    await checkFooter()
     await p.click('#sendShare')
     await p.waitForFunction(()=>window.sent)
     const [mime,width,height]=await p.evaluate(()=>sent)
