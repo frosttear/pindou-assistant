@@ -1,0 +1,234 @@
+'use strict'
+// Each panel has its own centre: OCR reflow and paper margins change the
+// position of the same question. Keep centres in page coordinates.
+;(()=>{
+  const dialog=$('shareDialog'),preview=$('sharePreview'),anchor=$('shareAnchor')
+  const zoom=$('shareZoom'),mask=$('shareMask'),status=$('shareStatus')
+  const save=$('saveShare'),send=$('sendShare'),inspect=$('inspectShare')
+  const pad=28,gap=22,width=844,label=60,top=100
+  let page,panels,anchors,mode,drag,file,timer,frame,revision=0
+
+  function prepare(doc,layout) {
+    page=layout
+    panels=[
+      {w:source.width,h:source.height,draw:c=>c.drawImage(source,0,0),masks:[]},
+      {w:page.pw,h:page.ph,draw:page.draw,masks:[]}
+    ]
+    for(const row of doc.rows) {
+      if(row.type!=='信息栏') continue
+      const scale=source.height/doc.h
+      const half=Math.max(doc.h*.012,...row.items.map(i=>(i.h||0)*.85))
+      panels[0].masks.push([scale*(row.y-half),scale*half*2])
+    }
+    const byId=new Map()
+    for(const b of page.blocks) {
+      if(!byId.has(b.id)) byId.set(b.id,b.y)
+    }
+    for(const b of page.pictures) if(!byId.has(b.id)) byId.set(b.id,b.y+b.h/2)
+    anchors=[]
+    anchor.replaceChildren()
+    for(const row of page.groups) {
+      const y=byId.get(row.id)
+      if(y==null || !Number.isFinite(row.y)) continue
+      if(row.type==='信息栏') {
+        for(const b of page.blocks) if(b.id===row.id) panels[1].masks.push([b.y-b.size*.68,b.size*1.36])
+        continue
+      }
+      const name=row.items.map(i=>i.text).join(' ').trim().slice(0,26)||row.type
+      anchor.add(new Option(name,String(anchors.length)))
+      anchors.push([row.y/doc.h*source.height,y])
+    }
+    if(!anchors.length) {
+      anchor.add(new Option('页面中央','0'))
+      anchors.push(panels.map(p=>p.h/2))
+    }
+    anchor.selectedIndex=anchors.reduce((best,a,i)=>Math.abs(a[1]-page.ph/2)<Math.abs(anchors[best][1]-page.ph/2)?i:best,0)
+    $('shareMaskRow').hidden=!panels.some(p=>p.masks.length)
+    mask.checked=true
+    selectMode('detail')
+  }
+  function reset() {
+    zoom.value='105'
+    panels.forEach((p,i)=>{p.x=p.w/2;p.y=anchors[anchor.selectedIndex][i]})
+    redraw()
+  }
+  function selectMode(value) {
+    mode=value
+    for(const b of $('shareModes').children) b.setAttribute('aria-pressed',b.value===mode)
+    $('shareCrop').hidden=mode!=='detail'
+    preview.classList.toggle('detail',mode==='detail')
+    $('shareView').scrollTop=0
+    if(panels[0].x==null) reset()
+    else redraw()
+  }
+  function geometry() {
+    const side=mode==='pair',detail=mode==='detail'
+    let bottom=top
+    for(const [i,p] of panels.entries()) {
+      p.left=pad+(side?i*(width+gap):0)
+      p.top=(side?top:bottom)+label
+      p.height=detail?398:Math.round(width*p.h/p.w)
+      p.scale=detail?Math.max(width/p.w,p.height/p.h)*Number(zoom.value)/100:width/p.w
+      bottom=Math.max(bottom,p.top+p.height+gap)
+    }
+    return [side?2*pad+2*width+gap:900,bottom+65]
+  }
+  function paint(canvas,scale) {
+    const [w,h]=geometry()
+    canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale)
+    const c=canvas.getContext('2d')
+    c.scale(scale,scale)
+    c.imageSmoothingQuality='high'
+    const ink='#241943',purple='#643ade'
+    const text=(str,x,y,size,color=ink,weight=650,align='left')=>{
+      c.font=weight+' '+size+'px system-ui, "Noto Sans CJK SC", sans-serif'
+      c.textAlign=align;c.fillStyle=color;c.fillText(str,x,y)
+    }
+    const bg=c.createLinearGradient(0,0,w,h)
+    bg.addColorStop(0,'#f1edff');bg.addColorStop(1,'#ded8ff')
+    c.fillStyle=bg;c.fillRect(0,0,w,h)
+    c.save()
+    c.translate(pad+2,31);c.scale(4,4);c.fillStyle=purple
+    c.fill(new Path2D(document.querySelector('nav a svg path').getAttribute('d')))
+    c.restore()
+    text('豆格 · 试卷去手写',pad+68,67,37)
+    text('写过的试卷，再练一次',w-pad,64,27,purple,650,'right')
+    for(const [i,p] of panels.entries()) {
+      c.save()
+      c.translate(p.left,p.top)
+      c.beginPath();c.roundRect(0,-label,width,p.height+label,18);c.clip()
+      c.fillStyle='white';c.fillRect(0,-label,width,p.height+label)
+      c.fillStyle=i?purple:'#484264';c.beginPath();c.roundRect(15,-49,118,38,10);c.fill()
+      text(i?'处理后':'处理前',74,-21,24,'white',700,'center')
+      text(i?'电子试卷':'原始照片',150,-20,25)
+      c.beginPath();c.rect(0,0,width,p.height);c.clip()
+      const offset=(span,n,centre)=>mode!=='detail'?0:Math.min(0,Math.max(span-n*p.scale,span/2-centre*p.scale))
+      const x=offset(width,p.w,p.x),y=offset(p.height,p.h,p.y)
+      if(mode==='detail') {
+        p.x=(width/2-x)/p.scale;p.y=(p.height/2-y)/p.scale
+      }
+      c.translate(x,y);c.scale(p.scale,p.scale)
+      c.save();p.draw(c);c.restore()
+      if(mask.checked) {
+        c.fillStyle='#e5e3ee'
+        for(const [start,size] of p.masks) c.fillRect(0,start,p.w,size)
+      }
+      c.restore()
+    }
+    text('frosttear.github.io/pindou-assistant/exam.html',w/2,h-32,23,'#5a498e',550,'center')
+  }
+  // Encode before the tap so file sharing retains the browser's user activation.
+  function redraw() {
+    const id=++revision
+    clearTimeout(timer);cancelAnimationFrame(frame)
+    inspect.disabled=save.disabled=send.disabled=true
+    file=null
+    status.textContent='正在生成…'
+    $('sharePercent').textContent=zoom.value+'%'
+    frame=requestAnimationFrame(()=>{
+      try {
+        const [,h]=geometry()
+        paint(preview,mode==='detail'?1.25:Math.min(.8,4600/h))
+        if(!drag) timer=setTimeout(()=>encode(id),150)
+      } catch {status.textContent='绘制失败，请重新打开。'}
+    })
+  }
+  async function encode(id) {
+    const out=document.createElement('canvas')
+    try {
+      const [w,h]=geometry()
+      // Limit both the longest edge and total memory on mobile Safari.
+      const scale=Math.min(2,7800/Math.max(w,h),Math.sqrt(12000000/(w*h)))
+      paint(out,scale)
+      const blob=await new Promise(resolve=>out.toBlob(resolve,'image/png'))
+      if(id!==revision) return
+      if(!blob) throw Error()
+      file=new File([blob],'豆格-试卷前后对比.png',{type:'image/png'})
+      status.textContent=out.width+' × '+out.height+' PNG'
+      inspect.disabled=save.disabled=false
+      send.hidden=true
+      if(navigator.share && navigator.canShare?.({files:[file]})) send.hidden=false
+      send.disabled=false
+    } catch {
+      if(id===revision) status.textContent='生成失败，请切换版式重试。'
+    } finally {out.width=out.height=1}
+  }
+  $('shareCompare').onclick=async()=>{
+    if(!draft || $('downloadPdf').disabled) return
+    const id=++revision,doc=draft
+    send.hidden=$('shareCrop').hidden=$('shareMaskRow').hidden=$('shareModes').hidden=true
+    status.textContent='正在准备排版…'
+    preview.hidden=true
+    dialog.showModal()
+    try {
+      const layout=await nativeExam.sharePage(doc)
+      if(id!==revision || doc!==draft) return
+      $('shareModes').hidden=false
+      prepare(doc,layout)
+      preview.hidden=false
+    } catch(error) {
+      if(id===revision) status.textContent=error.message||'无法生成对比图。'
+    }
+  }
+  $('closeShare').onclick=()=>dialog.close()
+  dialog.onclose=()=>{
+    revision++;clearTimeout(timer);cancelAnimationFrame(frame)
+    page=panels=drag=file=null
+    inspect.disabled=save.disabled=send.disabled=true
+    anchor.replaceChildren()
+    preview.width=preview.height=1
+  }
+  for(const b of $('shareModes').children) b.onclick=()=>selectMode(b.value)
+  anchor.onchange=$('shareReset').onclick=reset
+  zoom.oninput=mask.onchange=redraw
+  preview.onpointerdown=e=>{
+    if(mode!=='detail' || !panels || drag || e.button!==0) return
+    const box=preview.getBoundingClientRect(),units=900/box.width
+    const y=(e.clientY-box.top)*units
+    const panel=panels.find(p=>y>=p.top && y<=p.top+p.height)
+    if(!panel) return
+    preview.setPointerCapture(e.pointerId)
+    drag={id:e.pointerId,panel,x:e.clientX,y:e.clientY,step:units/panel.scale}
+  }
+  preview.onpointermove=e=>{
+    if(drag?.id!==e.pointerId) return
+    drag.panel.x-=(e.clientX-drag.x)*drag.step
+    drag.panel.y-=(e.clientY-drag.y)*drag.step
+    drag.x=e.clientX;drag.y=e.clientY
+    redraw()
+  }
+  preview.onlostpointercapture=e=>{
+    if(drag?.id===e.pointerId) {drag=null;redraw()}
+  }
+  const viewer=$('shareImage'),image=$('fullShare')
+  inspect.onclick=()=>{
+    if(!file) return
+    image.src=URL.createObjectURL(file)
+    image.classList.remove('enlarged')
+    $('enlargeShare').textContent='放大'
+    viewer.showModal()
+    image.parentElement.scrollTo(0,0)
+  }
+  $('backShare').onclick=()=>viewer.close()
+  $('enlargeShare').onclick=()=>{
+    $('enlargeShare').textContent=image.classList.toggle('enlarged')?'适应宽度':'放大'
+  }
+  viewer.onclose=()=>{
+    URL.revokeObjectURL(image.src)
+    image.removeAttribute('src')
+  }
+  save.onclick=()=>{
+    if(!file) return
+    const a=document.createElement('a')
+    a.href=URL.createObjectURL(file);a.download=file.name;a.target='_blank';a.rel='noopener'
+    a.click()
+    setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+  }
+  send.onclick=async()=>{
+    if(!file) return
+    try {await navigator.share({files:[file]})}
+    catch(error) {
+      if(error.name!=='AbortError') status.textContent='分享不可用，请保存后发送。'
+    }
+  }
+})()

@@ -1,0 +1,106 @@
+const {chromium,webkit}=require('playwright')
+const assert=require('node:assert/strict')
+const fs=require('node:fs')
+;(async()=>{
+  const browser=await (process.env.WK?webkit:chromium).launch({executablePath:process.env.WK||process.env.CHROME_BIN})
+  try {
+    const p=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true})
+    const errors=[]
+    p.on('pageerror',err=>errors.push(err.message))
+    p.setDefaultTimeout(12000)
+    await p.goto(process.argv[2]||'http://127.0.0.1:8655/exam.html')
+    await p.evaluate(async()=>{
+      Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>false})
+      loadSheet(500,700,c=>{
+        c.fillStyle='white';c.fillRect(0,0,500,700)
+        c.fillStyle='#df2121';c.fillRect(0,60,500,20)
+        c.fillStyle='#184099';c.fillRect(0,300,500,40)
+        c.fillStyle='black';c.fillRect(20,370,350,5)
+      })
+      const rows=['信息栏','题干','题干'].map((type,i)=>{
+        const y=[70,320,490][i]
+        return {type,y,keep:true,items:[{x:240,y,w:380,h:22,conf:1,text:['姓名（　　）','1. 求两个数的和。','2. 求两个数的积。'][i]}]}
+      })
+      draft={w:500,h:700,rows}
+      await nativeExam.fonts()
+      renderParts()
+    })
+    const ready=()=>p.waitForFunction(()=>!$('saveShare').disabled)
+    const pixels=()=>p.evaluate(()=>$('sharePreview').toDataURL())
+    await p.fill('#parts input[type=text]:enabled >> nth=1','1. 计算下列各题。')
+    await p.click('#showSource')
+    const initial=await p.evaluate(()=>{
+      const fill=CanvasRenderingContext2D.prototype.fillText
+      window.painted=[]
+      CanvasRenderingContext2D.prototype.fillText=function(...args){
+        if(this.canvas===$('sharePreview')) painted.push(args[0])
+        return fill.apply(this,args)
+      }
+      return [paperView,source.toDataURL(),JSON.stringify(draft)]
+    })
+    await p.click('#shareCompare')
+    await ready()
+    assert.ok(await p.isHidden('#sendShare'))
+    assert.match(await p.textContent('#shareStatus'),/1800 × 2250/)
+    assert.ok(await p.evaluate(()=>painted.join('').includes('计算下列各题')))
+    const before=await pixels()
+    const box=await p.locator('#sharePreview').boundingBox()
+    await p.mouse.move(box.x+box.width/2,box.y+box.height*.25)
+    await p.mouse.down()
+    await p.mouse.move(box.x+box.width/2,box.y+box.height*.35,{steps:4})
+    await p.mouse.up()
+    await ready()
+    assert.ok(before!==await pixels())
+    await p.click('#shareReset')
+    await ready()
+    assert.ok(before===await pixels())
+    await p.selectOption('#shareAnchor','1')
+    await p.fill('#shareZoom','200')
+    await ready()
+    assert.equal(await p.textContent('#sharePercent'),'200%')
+    await p.click('#inspectShare')
+    await p.waitForFunction(()=>$('fullShare').naturalWidth===1800)
+    await p.click('#enlargeShare')
+    assert.equal(await p.evaluate(()=>$('fullShare').clientWidth),1800)
+    await p.click('#backShare')
+    await p.click('#shareModes [value=stack]')
+    await ready()
+    const red=()=>p.evaluate(()=>{
+      const c=$('sharePreview'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data
+      let count=0
+      for(let i=0;i<d.length;i+=4) if(d[i]>180 && d[i+1]<75) count++
+      return count
+    })
+    assert.equal(await red(),0)
+    await p.uncheck('#shareMask')
+    await ready()
+    assert.ok(await red()>1000)
+    const [download]=await Promise.all([p.waitForEvent('download'),p.click('#saveShare')])
+    const data=fs.readFileSync(await download.path())
+    assert.equal(data.toString('ascii',1,4),'PNG')
+    assert.equal(data.readUInt32BE(16),1800)
+    assert.ok(data.readUInt32BE(20)>5000)
+    await p.evaluate(()=>{
+      Object.defineProperty(navigator,'canShare',{configurable:true,value:data=>data.files.length===1})
+      Object.defineProperty(navigator,'share',{configurable:true,value:async({files})=>{
+        const file=files[0],view=new DataView(await file.arrayBuffer())
+        window.sent=[file.type,view.getUint32(16),view.getUint32(20)]
+      }})
+    })
+    await p.click('#shareModes [value=pair]')
+    await ready()
+    await p.click('#sendShare')
+    await p.waitForFunction(()=>window.sent)
+    const [mime,width,height]=await p.evaluate(()=>sent)
+    assert.equal(mime,'image/png')
+    assert.ok(width>3000 && height>2000 && width*height<=12010000)
+    await p.click('#closeShare')
+    assert.ok(await p.evaluate(([view,photo,doc])=>paperView===view && source.toDataURL()===photo && JSON.stringify(draft)===doc,initial))
+    await p.click('#shareCompare')
+    await ready()
+    assert.ok(await p.isChecked('#shareMask'))
+    assert.equal(await p.getAttribute('#shareModes [value=detail]','aria-pressed'),'true')
+    assert.deepEqual(errors,[])
+    console.log('Share layouts, edits, independent drag, mask, zoom, high-res preview, PNG and simulated file share passed')
+  } finally {await browser.close()}
+})()

@@ -1014,7 +1014,8 @@ const nativeExam=(()=>{
     return printText(s?s.out.slice(0,s.starts[end]):block.text.slice(0,end))
   }
   function preview(doc,canvas,resize) {
-    const {pw,ph,blocks,lines,pictures,rules,edges,groups,checkSymbols}=typeset(doc,resize)
+    const layout=typeset(doc,resize)
+    const {pw,ph,blocks,rules,edges,groups,checkSymbols}=layout
     canvas.formats=new Map(groups.map(r=>[r.id,{imageRange:r.imageRange,autoSize:r.autoSize,autoIndent:r.regionIndent??(r.numbering && !r.numbering.letter?null:r.autoIndent),autoRight:r.autoRight,numbered:!!r.numbering,autoAlign:r.autoAlign,autoBold:r.autoBold,autoFace:r.autoFace}]))
     if(!canvas.loadingFace) {
       const pending=pendingFaces(blocks)
@@ -1033,6 +1034,10 @@ const nativeExam=(()=>{
     canvas.edges=edges
     canvas.regions=[]
     c.scale(2,2)
+    paintSheet(doc,layout,c,canvas)
+  }
+  // The share image uses the same page geometry, without editor hits or highlights.
+  function paintSheet(doc,{pw,ph,blocks,lines,pictures},c,canvas) {
     c.fillStyle='white';c.fillRect(0,0,pw,ph)
     // Paint the paper and all label backgrounds before any foreground ink.
     c.save()
@@ -1048,7 +1053,7 @@ const nativeExam=(()=>{
     c.restore()
     for(const {id,line,item,hits,clip,tone,image,x,y,w,h} of pictures) {
       c.drawImage(picturePreview(doc,clip,Math.ceil(Math.max(w,h)*3),tone),x,y,w,h)
-      for(const hit of hits||[{item,image,x,width:w}]) canvas.regions.push({id,line,...hit,y:y+h/2,size:h,sourceY:clip.y})
+      if(canvas) for(const hit of hits||[{item,image,x,width:w}]) canvas.regions.push({id,line,...hit,y:y+h/2,size:h,sourceY:clip.y})
     }
     c.fillStyle='#111';c.lineWidth=.7
     for(const [x,y,u,v,thickness=.7] of lines) {
@@ -1062,12 +1067,12 @@ const nativeExam=(()=>{
       const width=c.measureText(displayed(b)).width
       const scale=Math.min(1,b.available/(width||1))
       const left=b.x+Math.max(0,b.available-width)*(b.center ? .5 : b.right?1:0)
-      canvas.regions.push({id:b.id,line:b.line,imageMarker:b.imageMarker,answerSide:b.answerSide,item:b.editor||b.item,x:left,y:b.y,width:width*scale,size:b.size,...b.cell,sourceY:b.item.y})
-      for(let index=0;index<b.text.length;index++) if(operators.includes(b.text[index]) || /[:：]/.test(b.text[index])) {
+      if(canvas) canvas.regions.push({id:b.id,line:b.line,imageMarker:b.imageMarker,answerSide:b.answerSide,item:b.editor||b.item,x:left,y:b.y,width:width*scale,size:b.size,...b.cell,sourceY:b.item.y})
+      if(canvas) for(let index=0;index<b.text.length;index++) if(operators.includes(b.text[index]) || /[:：]/.test(b.text[index])) {
         const radius=c.measureText(b.text[index]).width*scale/2
         canvas.symbols.push({item:b.item,index:index+(b.offset||0),x:left+c.measureText(displayed(b,index)).width*scale+radius,y:b.y,radius:Math.max(4,radius)})
       }
-      for(const edit of activeModelEdits(doc,b.item)) {
+      if(canvas) for(const edit of activeModelEdits(doc,b.item)) {
         const pos=Array.from(b.item.text).slice(0,edit.index).join('').length-(b.offset||0)
         if(pos<0 || !b.text.startsWith(edit.to,pos)) continue
         const x=left+c.measureText(displayed(b,pos)).width*scale
@@ -1098,17 +1103,25 @@ const nativeExam=(()=>{
       c.fillStyle='#111'
     }
   }
-  async function pdf(doc,original=null) {
-    const photo=original && new Promise(resolve=>original.toBlob(resolve,'image/jpeg',.94))
-    await Promise.all([script('pdf-lib.min.js'),script('fontkit.umd.min.js'),fonts()])
+  async function printLayout(doc) {
+    await fonts()
     let layout=typeset(doc)
     const pending=pendingFaces(layout.blocks)
     if(pending.length) {
       await Promise.all(pending)
       layout=typeset(doc)
     }
+    if(!layout.blocks.length && !layout.pictures.length) throw new Error('没有要导出的文字，请先勾选题干。')
+    return layout
+  }
+  async function sharePage(doc) {
+    const layout=await printLayout(doc)
+    return {...layout,draw:ctx=>paintSheet(doc,layout,ctx)}
+  }
+  async function pdf(doc,original=null) {
+    const photo=original && new Promise(resolve=>original.toBlob(resolve,'image/jpeg',.94))
+    const [layout]=await Promise.all([printLayout(doc),script('pdf-lib.min.js'),script('fontkit.umd.min.js')])
     const {pw,ph,blocks,lines,pictures}=layout
-    if(!blocks.length && !pictures.length) throw new Error('没有要导出的文字，请先勾选题干。')
     const file=await PDFLib.PDFDocument.create()
     file.registerFontkit(fontkit)
     const font=await file.embedFont(fontBytes,{subset:false})
@@ -1182,5 +1195,5 @@ const nativeExam=(()=>{
     }
     return new Blob([await file.save()],{type:'application/pdf'})
   }
-  return {recognize,preview,pdf,fonts,prepare}
+  return {recognize,preview,sharePage,pdf,fonts,prepare}
 })()

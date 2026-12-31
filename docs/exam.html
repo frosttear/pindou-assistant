@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>试卷去手写 v51 · 豆格</title>
-<link rel="stylesheet" href="exam.css?v=51">
+<title>试卷去手写 v52 · 豆格</title>
+<link rel="stylesheet" href="exam.css?v=52">
 </head>
 <body>
 <header><nav>
 <a href="index.html"><svg viewBox="0 0 13 11" width="34"><path fill="#794cff" d="M2 0h3v1h1v1h1V1h1V0h3v1h1v1h1v3h-1v1h-1v1h-1v1H9v1H8v1H7v1H6v-1H5V9H4V8H3V7H2V6H1V5H0V2h1V1h1"/><path fill="white" d="M2 2h2v1H3v1H2z"/></svg>豆格</a>
-<h1>试卷去手写 <small>v51</small></h1><a class="back" href="index.html">拼豆图纸</a>
+<h1>试卷去手写 <small>v52</small></h1><a class="back" href="index.html">拼豆图纸</a>
 <button class="primary" id="save" data-i="download">排版 PDF</button>
 </nav></header>
 <main>
@@ -90,7 +90,7 @@
 </div>
 </article>
 <article hidden id="proof" aria-labelledby="proofTitle">
-<div class="proof-head"><h2 id="proofTitle">电子试卷</h2><button id="rescanOriginal">用原图重新识别</button><button class="primary" id="downloadPdf" disabled>下载 PDF</button></div>
+<div class="proof-head"><h2 id="proofTitle">电子试卷</h2><button id="rescanOriginal">用原图重新识别</button><button id="shareCompare" aria-haspopup="dialog">分享对比</button><button class="primary" id="downloadPdf" disabled>下载 PDF</button></div>
 <p id="proofStatus" role="status"></p>
 <button id="stopScan" hidden>停止识别</button><button id="retryScan" hidden>用原图重试</button>
 <div id="proofBody" hidden>
@@ -148,6 +148,25 @@
 </div>
 </article>
 </main>
+<dialog id="shareDialog" aria-labelledby="shareTitle">
+<div class="share-head"><h2 id="shareTitle">分享前后对比</h2><button id="closeShare" autofocus>关闭</button></div>
+<div class="group" id="shareModes" aria-label="对比图版式">
+<button value="detail" aria-pressed="true">局部特写</button><button value="stack" aria-pressed="false">上下长图</button><button value="pair" aria-pressed="false">左右并排</button>
+</div>
+<div id="shareView"><canvas id="sharePreview" width="1" height="1" aria-label="试卷处理前后对比图"></canvas></div>
+<div id="shareCrop">
+<label>定位<select id="shareAnchor"></select></label>
+<div class="share-zoom"><label for="shareZoom">放大</label><input id="shareZoom" type="range" min="100" max="350" step="5" value="105"><output id="sharePercent" for="shareZoom"></output><button id="shareReset" type="button">重置</button></div>
+<p>上下两张图可分别拖动，调整展示范围。</p>
+</div>
+<label id="shareMaskRow" hidden><input type="checkbox" id="shareMask" checked>遮挡识别到的信息栏</label>
+<p>含原图，请检查姓名、学号等个人信息后再分享。</p>
+<div class="share-actions"><span id="shareStatus" role="status"></span><button id="inspectShare" disabled>查看大图</button><button id="saveShare" disabled>保存高清图</button><button class="primary" id="sendShare" hidden disabled>分享</button></div>
+</dialog>
+<dialog id="shareImage" aria-label="高清对比图">
+<div class="share-head"><button id="backShare">返回</button><span>可长按图片保存</span><button id="enlargeShare">放大</button></div>
+<div><img id="fullShare" alt="试卷原图与校对后电子版对比"></div>
+</dialog>
 <dialog id="cropDialog" aria-labelledby="cropTitle">
 <div class="cellHead"><h2 id="cropTitle">裁剪配图</h2><button id="cancelCrop" autofocus>取消</button></div>
 <p>拖动边线或四角保留框内部分。下方可按原图像素微调。</p>
@@ -227,12 +246,13 @@
 <script src="exam-layout.js?v=47"></script>
 <script src="exam-words.js?v=47"></script>
 <script src="exam-numbers.js?v=43"></script>
-<script src="exam-pdf.js?v=49"></script>
+<script src="exam-pdf.js?v=52"></script>
 <script src="exam.js?v=51"></script>
 <script src="exam-columns.js?v=51"></script>
 <script src="exam-pictures.js?v=51"></script>
 <script src="exam-compare.js?v=34"></script>
 <script src="exam-review.js?v=51"></script>
+<script src="exam-share.js?v=52"></script>
 <script src="exam-corrections.js?v=7"></script>
 <script src="exam-api.js?v=34"></script>
 <script src="exam-recent.js?v=51"></script>
