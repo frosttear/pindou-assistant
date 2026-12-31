@@ -24,7 +24,13 @@ def generate(root):
         name = face + '.ttf'
         fonts[face] = dict(file=name, sha1=hashlib.sha1((docs / 'native' / name).read_bytes()).hexdigest())
     (target / 'fonts.js').write_text('module.exports=' + json.dumps(fonts))
-    for name in ['pdf-lib.min.js', 'fontkit.umd.min.js', 'LICENSE-font.txt', 'LICENSE-kai.txt',
+    ink = docs / 'native/handwriting-v1.onnx'
+    parts = [ink.name + '.part1', ink.name + '.part2']
+    data = b''.join((ink.parent / name).read_bytes() for name in parts)
+    model = dict(id='ink', parts=parts, title='手写擦除', file=ink.name, input='input', output='logits',
+                 sha1=hashlib.sha1(data).hexdigest())
+    (target / 'handwriting.js').write_text('module.exports=' + json.dumps(model))
+    for name in ['LICENSE-handwriting.txt', 'NOTICE-handwriting.txt', 'pdf-lib.min.js', 'fontkit.umd.min.js', 'LICENSE-font.txt', 'LICENSE-kai.txt',
                  'LICENSE-pdf-lib.txt', 'LICENSE-fontkit.txt', 'LICENSE-pinyin.txt']:
         shutil.copyfile(docs / 'native' / name, target / name)
 
@@ -43,8 +49,15 @@ let source,raw,paper,columns,tile
 const operators='+-−×÷=≠<>≤≥±%✓√/＋－＊＝*'
 const activeModelEdits=()=>[]
 """,
-        read('fields'), *common, read('rescan'),
+        read('fields'), read('handwriting'), *common, read('rescan'),
         part('', 'function measurePaper','const shapeHint'),
+        part('', 'function renderClean','function paint('),
+        """function cleanPreview(doc) {
+          const c=document.createElement('canvas')
+          c.width=source.width;c.height=source.height
+          renderClean(c,cleanRegions(doc),fieldShapes(fieldDark(source)))
+          return c
+        }""",
         part('', 'function sideways','let checkDirection'),
         part('columns',end='const pageEditor='),
         part('pictures',end='function pictureControls'),
@@ -59,16 +72,12 @@ const activeModelEdits=()=>[]
         """    const engine=inference(progress,signal)
         const load=async file=>file
         const call=msg=>msg.model?engine.open(msg.model):engine.run(msg)
+        return {load,call,start:engine.open,close:engine.close}
+        }
         """,
-        part('pdf','    function run(ctx','    const load=(file'),
-        """    try {
-      await call({model:'ch_PP-OCRv4_det_infer.onnx'})""",
-        part('pdf','      const scale=Math.min(960','      const dictionary='),
-        part('pdf',"      const rec=await load","      signal.removeEventListener"),
-        """      engine.close()
-            }
-          }
-          const faceName=id=>id==='serif'?'serif':id==='kai'?'KaiTi':'sans-serif'
+        part('pdf','  async function recognize(','      const dictionary='),
+        part('pdf',"      const rec=await load","  const faces={"),
+        """    const faceName=id=>id==='serif'?'serif':id==='kai'?'KaiTi':'sans-serif'
         """,
         part('pdf','  function printText','  function preview'),
         part('pdf','  function paintSheet','  async function printLayout'),
@@ -99,7 +108,7 @@ const activeModelEdits=()=>[]
         part('practice-book','  async function crops'),
         part('corrections','const reviewInstruction','function collectEntries'),
         part('corrections','function reviewPayload','function validEdit'),
-        """module.exports={nativeExam,examRescan,examDocx,questions,practiceBook,setSource,sideways,detectPictures,pictureBox,pictureRow,pageGroup,
+        """module.exports={nativeExam,cleanPreview,examRescan,examDocx,questions,practiceBook,setSource,sideways,detectPictures,pictureBox,pictureRow,pageGroup,
           examFormat,examTypography,reviewInstruction,reviewPayload,parseReview,equalLengthCorrection}"""
     ]
     js = '\n'.join(code)

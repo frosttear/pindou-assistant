@@ -342,3 +342,34 @@ function sheetChecks(d,w,h,queue,seen) {
   }
   return result
 }
+
+// The same field and checkbox pass runs on the phone without the stroke trees.
+function fieldDark(canvas) {
+  const scale=Math.min(760/Math.min(canvas.width,canvas.height),1500/Math.max(canvas.width,canvas.height))
+  const sample=document.createElement('canvas')
+  const w=sample.width=Math.max(1,Math.round(canvas.width*scale))
+  const h=sample.height=Math.max(1,Math.round(canvas.height*scale))
+  const ctx=sample.getContext('2d')
+  ctx.imageSmoothingQuality='high'
+  ctx.drawImage(canvas,0,0,w,h)
+  const pixels=ctx.getImageData(0,0,w,h).data
+  const gray=new Uint8Array(w*h),bg=new Uint8Array(w*h),dark=new Uint8Array(w*h)
+  for(let i=0;i<gray.length;i++) gray[i]=(pixels[4*i]+2*pixels[4*i+1]+pixels[4*i+2])/4
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++) {
+    let peak=0
+    for(let j=Math.max(0,x-11);j<=Math.min(w-1,x+11);j++) peak=Math.max(peak,gray[y*w+j])
+    bg[y*w+x]=peak
+  }
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++) {
+    let peak=0
+    for(let j=Math.max(0,y-11);j<=Math.min(h-1,y+11);j++) peak=Math.max(peak,bg[j*w+x])
+    const i=y*w+x
+    dark[i]=Math.max(0,255*(peak-gray[i])/(peak||1)-7)
+  }
+  return {w,h,dark}
+}
+function fieldShapes({w,h,dark}) {
+  const fields=new Uint8Array(w*h)
+  const labels=headerFields(dark,w,h,fields)
+  return {w,h,fields,labels,...sheetChecks(dark,w,h,new Int32Array(w*h),new Uint8Array(w*h))}
+}

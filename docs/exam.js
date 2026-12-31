@@ -33,9 +33,7 @@ const shapeHint=$('shapeTip').textContent
 function processSheet() {
   clearTimeout(pending)
   pending=null
-  const {width:w,height:h,data:d}=raw
-  const frame=new ImageData(new Uint8ClampedArray(d),w,h)
-  const out=frame.data, ink=$('ink').checked, pencil=$('pencil').checked
+  const ink=$('ink').checked, pencil=$('pencil').checked
   const pen=$('pen').checked, minBlue=Number($('sensitivity').value)/255
   const shape=$('shape').checked
   const identity=$('identity').checked,ticks=$('ticks').checked
@@ -44,6 +42,20 @@ function processSheet() {
   if(structured && (!shapes || (shape && !shapes.mask))) shapes=handwritingMask(source,shape)
   $('shapeTip').textContent=shape?'请核对姓名、学号和题号。叠在一起的笔画可能残留或误擦。':shapeHint
   const cutoff=0.66-Number($('strength').value)*0.0044
+  renderClean(clean,zone,shapes,{shape,ink,pencil,pen,minBlue,identity,ticks,cutoff,boxes:$('boxes').checked})
+  redraw()
+}
+
+// The editable repair layer and both clean previews share the same second
+// pass. Protect print and diagrams, remove remaining answer regions.
+function renderClean(clean,zone,shapes,{shape=false,ink=true,pencil=true,pen=true,minBlue=10/255,
+  identity=true,ticks=true,cutoff=.462,boxes:fixBoxes=true}={}) {
+  const {width:w,height:h,data:d}=raw
+  const frame=clean.getContext('2d').createImageData(w,h)
+  const out=frame.data,structured=shape || !!zone
+  out.set(d)
+  const ai=zone?.cleanMask
+  const overlay=ai && examHandwriting.unpack(ai)
   // Keep the soft edges of dark print. Colored cores take precedence over
   // the adjacent ink halo so a check mark can cross a printed rule.
   const marks=new Uint8Array(w*h)
@@ -77,6 +89,10 @@ function processSheet() {
         continue
       }
       if(region===1 || region===3) {marks[i]=1;continue}
+    }
+    if(ai && overlay[Math.floor((y+.5)*ai.h/h)*ai.w+Math.floor((x+.5)*ai.w/w)]) {
+      marks[i]=2
+      continue
     }
     if(zone && !shape && !region && color>.15 && light>.55) continue
     if(shape) {
@@ -124,7 +140,7 @@ function processSheet() {
     for(const [a,y,b] of zone.rules) {pen.moveTo(a,y);pen.lineTo(b,y)}
     pen.stroke()
     pen.restore()
-  } else if(structured && $('boxes').checked) {
+  } else if(structured && fixBoxes) {
     const boxes=zone?shapes.boxes.filter(b=>{
       const x=Math.floor((b.left+b.right)*zone.w/(2*shapes.w))
       const y=Math.floor((b.top+b.bottom)*zone.h/(2*shapes.h))
@@ -135,7 +151,32 @@ function processSheet() {
       return Array.from(paper.subarray(t,t+3))
     })
   }
-  redraw()
+  if(ai) {
+    // Put back the original panels before cleaning construction lines.
+    const ctx=clean.getContext('2d')
+    for(const box of zone.diagrams) {
+      const x=(box.x-box.w/2)*w/zone.w,y=(box.y-box.h/2)*h/zone.h
+      const width=box.w*w/zone.w,height=box.h*h/zone.h
+      if(box.geometry && !box.original) {
+        const crop=document.createElement('canvas')
+        crop.width=Math.ceil(width);crop.height=Math.ceil(height)
+        crop.getContext('2d').drawImage(source,x,y,width,height,0,0,crop.width,crop.height)
+        const k=3*(Math.floor(box.y*h/zone.h/tile)*columns+Math.floor(box.x*w/zone.w/tile))
+        const tint='#'+Array.from(paper.subarray(k,k+3),v=>v.toString(16).padStart(2,'0')).join('')
+        cleanGeometry(crop,box,tint,0)
+        ctx.drawImage(crop,x,y,width,height)
+      } else ctx.drawImage(source,x,y,width,height,x,y,width,height)
+    }
+  }
+}
+
+function cleanRegions(doc) {
+  const zone=buildRegionMask(doc,source)
+  if(zone && doc.cleanMask) {
+    zone.cleanMask=doc.cleanMask
+    zone.diagrams=doc.rows.filter(r=>r.keep && r.clip).map(r=>r.clip)
+  }
+  return zone
 }
 
 function paint(stroke,a,b,pen=output,restore=originalPattern,erase=paperPattern) {

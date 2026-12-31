@@ -6,6 +6,7 @@ function layoutMessage(message) {
 }
 function setScanning(active) {
   $('stopScan').hidden=!active
+  $('skipClean').hidden=true
   $('closeProof').disabled=$('rescanOriginal').disabled=active
 }
 function resetLayout() {
@@ -28,7 +29,7 @@ function resetLayout() {
 }
 function syncRegions() {
   if(questionFrame) return
-  regionsMask=draft?buildRegionMask(draft,source):null
+  regionsMask=draft?cleanRegions(draft):null
   processSheet()
 }
 async function startLayout(input=source,keep=true,turn=0) {
@@ -51,7 +52,12 @@ async function startLayout(input=source,keep=true,turn=0) {
   const display=()=>{
     if(controller===scanController) layoutMessage((repair?'修补图 · ':'')+stage+' · 已用 '+Math.floor((Date.now()-started)/1000)+' 秒')
   }
-  const report=msg=>{stage=msg;changed=Date.now();display()}
+  const ink=new AbortController()
+  signal.addEventListener('abort',()=>ink.abort(),{once:true})
+  const report=msg=>{
+    if(controller!==scanController)return
+    stage=msg;changed=Date.now();display()
+  }
   showProof(true)
   setScanning(true)
   display()
@@ -66,13 +72,21 @@ async function startLayout(input=source,keep=true,turn=0) {
   }
   const timer=setInterval(()=>{
     display()
-    if(Date.now()-changed>60000) {timedOut=true;controller.abort()}
+    if(Date.now()-changed<=60000)return
+    if(!$('skipClean').hidden) {
+      ink.abort()
+      report('擦除超时，继续用原图识别…')
+    } else {timedOut=true;controller.abort()}
   },1000)
   try {
     if(checkpoint) await checkpoint
     if(signal.aborted) throw signal.reason
     const auto=input===source && checkDirection
-    const scan=await nativeExam.recognize(input,report,signal,auto?()=>rotateSheet(2):null)
+    const erase=!repair && $('autoClean').checked
+    $('skipClean').hidden=!erase
+    $('skipClean').onclick=()=>ink.abort()
+    ink.signal.addEventListener('abort',()=>{if(controller===scanController)$('skipClean').hidden=true},{once:true})
+    const scan=await nativeExam.recognize(input,report,signal,auto?()=>rotateSheet(2):null,erase,ink.signal,()=>{if(controller===scanController)$('skipClean').hidden=true})
     if(auto && !signal.aborted) checkDirection=false
     if(signal.aborted) throw signal.reason
     report('合并分区并保护印刷内容…')
@@ -112,7 +126,7 @@ async function startLayout(input=source,keep=true,turn=0) {
     const count=next.rows.filter(r=>!r.keep).length
     const hiddenCells=next.rows.reduce((sum,r)=>sum+r.items.filter(i=>i.cellBackup && !i.text).length,0)
     if(next.modelEdits) modelReview.restore()
-    const origin=summary+(repair?'已用修补图识别。':'')
+    const origin=summary+(repair?'已用修补图识别。':next.cleanFailed?'擦除不可用，已用原图识别。':next.cleanMask?'已先擦除手写，请核对清洁版。':'')
     if(next.vocabulary) {
       const blanks=next.rows.filter(r=>r.type==='填空')
       const columns=[...new Set(blanks.map(r=>r.columns))].sort((a,b)=>a-b)
@@ -147,13 +161,15 @@ $('stopScan').onclick=()=>scanController?.abort()
 $('retryScan').onclick=()=>startLayout()
 function refreshPaper(resize) {
   const c=$('paperPreview')
-  $('showRepair').hidden=!draft?.repairPhoto
-  if(paperView==='repair' && !draft?.repairPhoto)paperView='print'
+  $('showRepair').hidden=!(draft?.repairPhoto || draft?.cleanMask)
+  $('showRepair').textContent=draft?.cleanMask?'清洁版':'修补图'
+  if(paperView==='repair' && $('showRepair').hidden)paperView='print'
   if(['print','compare'].includes(paperView)) nativeExam.preview(draft,c,resize)
   else {
     c.width=source.width;c.height=source.height
     const pen=c.getContext('2d')
-    pen.drawImage(paperView==='original'?source:scanPhoto(draft),0,0)
+    const preview=paperView==='repair' && draft.cleanMask?result:null
+    pen.drawImage(preview || (paperView==='original'?source:scanPhoto(draft)),0,0)
     if(paperView==='regions') drawRegions(pen,c)
   }
   $('editModes').hidden=paperView!=='print'
@@ -979,10 +995,13 @@ $('insertLine').onclick=()=>{
 function chooseScan(repair) {
   if(!draft) return rescan(repair,true)
   $('scanTitle').textContent=repair?'用修补后的照片重新识别':'用原图重新识别'
+  $('scanCleanOption').hidden=repair
+  $('scanClean').checked=$('autoClean').checked
   $('keepScan').checked=true
   $('confirmScan').onclick=()=>{
     $('practiceDialog').close()
   $('scanDialog').close()
+    if(!repair)$('autoClean').checked=$('scanClean').checked
     rescan(repair,$('keepScan').checked)
   }
   $('scanDialog').showModal()

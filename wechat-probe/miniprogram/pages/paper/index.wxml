@@ -3,7 +3,8 @@
     <view class="hero">
       <view class="row"><image class="logo" src="/icon.png"/><view><view class="title">卷知新 <text>PaperNovo</text></view><view class="muted">旧卷焕新，错题再练。</view></view></view>
       <view class="row buttons"><button class="main" data-source="camera" bindtap="choose">拍摄试卷</button><button data-source="album" bindtap="choose">相册选取</button></view>
-      <view class="muted">在手机上识别，首次约下载 17 MiB 模型。照片保存在本机。</view>
+      <view class="row gap">先擦手写再识别<switch checked="{{autoClean}}" bindchange="autoClean" color="#6942dc"/></view>
+      <view class="muted">本机处理。首次下载基础模型约 17 MiB，擦除额外约 42 MiB，之后优先使用缓存。</view>
     </view>
     <view class="card row link" bindtap="book"><view class="grow"><view class="heading">我的错题集</view><view class="muted">跨卷选题 · 调整顺序 · 留白再练</view></view><text>{{book.length}} 题　›</text></view>
     <view class="row section"><text class="heading">最近试卷</text><button class="quiet" bindtap="diagnostics">模型验证 · 导入离线包</button></view>
@@ -13,7 +14,7 @@
       <button bindtap="rescan" data-i="{{index}}">重新识别</button>
       <button class="quiet" bindtap="remove" data-i="{{index}}">删除</button>
     </view>
-    <view class="foot">PaperNovo 2.5.3 · Refresh your papers. Renew your learning.</view>
+    <view class="foot">PaperNovo 2.6 · Refresh your papers. Renew your learning.</view>
   </view>
   <view wx:if="{{screen!=='home'}}" class="row tools">
     <button class="quiet" bindtap="home">试卷首页</button>
@@ -41,6 +42,7 @@
   <view hidden="{{screen!=='edit' && screen!=='preview'}}">
     <view class="row tabs" wx:if="{{screen==='edit'}}">
       <button wx:for="{{views}}" wx:key="id" class="{{mode===item.id?'active':''}}" bindtap="view" data-id="{{item.id}}">{{item.name}}</button>
+      <button wx:if="{{hasClean && !inBook}}" class="{{mode==='clean'?'active':''}}" bindtap="view" data-id="clean">清洁版</button>
       <button wx:if="{{!inBook}}" class="rescan" bindtap="rescan">重新识别</button>
       <button wx:if="{{!inBook}}" bindtap="rotate">旋转重识</button>
     </view>
@@ -57,6 +59,7 @@
       <text class="grow muted">{{scanSummary || '已保留重新识别前的版本'}}</text>
       <button class="quiet" bindtap="rollback">回退上个版本</button>
     </view>
+    <view class="muted" wx:if="{{cleanFailed && !inBook}}">擦除不可用，已用原图识别。可从首页导入新版离线包后重试。</view>
     <scroll-view scroll-y class="sheet" style="height:{{screen==='preview'?65:36}}vh">
       <canvas type="2d" id="preview" bindtouchstart="touch" bindtap="tap" style="width:690rpx;height:{{690*ratio}}rpx"/>
     </scroll-view>
@@ -138,12 +141,13 @@
   <view class="cover" wx:if="{{scanDialog}}" catchtouchmove="noop">
     <view class="card wait">
       <view class="heading">用原图重新识别</view>
+      <view class="row gap">先擦手写再识别<switch checked="{{autoClean}}" bindchange="autoClean" color="#6942dc"/></view>
       <view class="row gap">保留手工校对和排版<switch checked="{{keepScan}}" bindchange="keepScan" color="#6942dc"/></view>
       <view class="muted">{{keepScan?'按位置合并已修改的内容。':'全新识别，不继承修改。'}}可回退到本次识别前的版本。</view>
       <view class="row buttons"><button bindtap="cancelScan">取消</button><button class="main" bindtap="confirmScan">重新识别</button></view>
     </view>
   </view>
   <view class="cover" wx:if="{{busy}}" catchtouchmove="noop">
-    <view class="card wait"><view class="heading">{{tip}}</view><button class="gap" wx:if="{{scanning}}" bindtap="stop">取消识别</button></view>
+    <view class="card wait"><view class="heading">{{tip}}</view><button class="gap" wx:if="{{erasing}}" bindtap="skipClean">跳过擦除，直接识别</button><button class="gap" wx:if="{{scanning}}" bindtap="stop">取消识别</button></view>
   </view>
 </view>

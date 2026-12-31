@@ -27,9 +27,9 @@ try {
     return mod.exports
   }
   const buffer=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer
-  for(const m of [...load(root+'fixtures').models,...Object.values(load(root+'generated/fonts'))]) {
-    const bytes=await (await fetch('/docs/native/'+m.file)).arrayBuffer()
-    files['/data/jzx-probe/'+m.file]=bytes
+  for(const m of [...load(root+'fixtures').models,load(root+'generated/handwriting'),...Object.values(load(root+'generated/fonts'))]) {
+    const parts=await Promise.all((m.parts||[m.file]).map(async file=>(await fetch('/docs/native/'+file)).arrayBuffer()))
+    files['/data/jzx-probe/'+m.file]=await new Blob(parts).arrayBuffer()
   }
   const fs={
     accessSync(p){if(!(p in files))throw Error('missing')},mkdirSync(){},
@@ -54,7 +54,7 @@ try {
     canvasToTempFilePath({canvas,success}){files.pic=buffer(canvas.toDataURL().split(',')[1]);success({tempFilePath:'pic'})},
     createInferenceSession(opts){
       const worker=new Worker('/docs/exam-infer.mjs',{type:'module'})
-      const model=load(root+'fixtures').models.find(m=>opts.model.endsWith(m.file))
+      const model=[...load(root+'fixtures').models,load(root+'generated/handwriting')].find(m=>opts.model.endsWith(m.file))
       let error,ready,done
       worker.onmessage=({data})=>{
         if(data.error)error(Error(data.error))
@@ -107,6 +107,9 @@ try {
   let job
   page.task=(tip,fn)=>job=run(tip,fn)
   await page.scan(image)
+  check(page.sheet.doc.cleanMask && page.data.hasClean,'missing handwriting pass')
+  page.view(event({id:'clean'}));page.view(event({id:'print'}))
+  page.autoClean(event({},false))
   const doc=page.sheet.doc
   check(doc.rows.length>3,'OCR')
   {

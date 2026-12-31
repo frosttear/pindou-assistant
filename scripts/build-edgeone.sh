@@ -15,6 +15,7 @@ cp edgeone.json "$site/"
 for file in index.html exam.html exam-poster.html downloads.html app.js exam.js \
   exam-infer.mjs native/ort.wasm.min.mjs native/ort-wasm-simd-threaded.{mjs,wasm} \
   native/ch_PP-OCRv4_{det,rec}_infer.onnx native/{print-style,question-number}-v1.onnx \
+  exam-handwriting.js native/handwriting-v1.onnx.part{1,2} \
   native/{kai,print,serif}.ttf downloads/DHP-104-border.png; do
   if [[ ! -s "$site/$file" ]]; then
     printf '缺少文件或文件为空：%s\n' "$file" >&2

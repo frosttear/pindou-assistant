@@ -38,15 +38,15 @@ const assert=require('node:assert/strict')
       const table=plan.grids[0]
       const fine={xs:[100,200,300],ys:[30,60,90],cuts:[[false,true]]}
       const merged=nativeExam.mergeGrids([fine],[{xs:[100,150,200,300],ys:fine.ys}])
-      const prompts=['在合适的选项后画“”','用“√”选择','计算√9','根号用“√”表示','请填写“”'].map(text=>({
+      const prompts=['请勾画““','在合适的选项后画“”','用“√”选择','计算√9','根号用“√”表示','请填写“”'].map(text=>({
         keep:true,type:'题干',items:[{text}]
       }))
-      instructionTicks([prompts[0],{choiceBoxes:true},{choiceBoxes:true},...prompts.slice(1)])
+      instructionTicks([prompts[0],{choiceBoxes:true},{choiceBoxes:true},prompts[1],{choiceBoxes:true},{choiceBoxes:true},...prompts.slice(2)])
       return [plan.grids.length,table?.xs.length,table?.ys.length,table?.cuts,
         boxes.length,repeated.length,merged[0].xs.length,prompts.map(r=>r.items[0].text)]
     })
     assert.deepEqual(result,[1,5,3,[[false,true,true,true]],1,1,3,
-      ['在合适的选项后画“✓”','用“✓”选择','计算√9','根号用“√”表示','请填写“”']])
+      ['请勾画“✓”','在合适的选项后画“✓”','用“✓”选择','计算√9','根号用“√”表示','请填写“”']])
     console.log('Source hairlines, merged and open borders, seam recovery, ticks and radicals passed')
   } finally {await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

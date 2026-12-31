@@ -1,7 +1,7 @@
 // Native WeChat transport for the shared exam pipeline. Only a session's
 // active model stays resident. No OCR input goes over the network.
 const files=require('./files')
-const {models}=require('./fixtures')
+const models=[...require('./fixtures').models,require('./generated/handwriting')]
 const fonts=require('./generated/fonts')
 const fs=wx.getFileSystemManager()
 const document={createElement:()=>wx.createOffscreenCanvas({type:'2d',width:1,height:1})}
@@ -76,7 +76,7 @@ function inference(progress,signal) {
     close();check()
     model=models.find(m=>m.file===file)
     progress('准备'+model.title)
-    await files.prepare(model,p=>progress(model.title+' · '+p))
+    await files.prepare(model,p=>progress(model.title+' · '+p),signal)
     check()
   }
   async function run({dims,data},retry=true) {
@@ -101,7 +101,7 @@ function inference(progress,signal) {
       const t=out[model.output]
       if(!t || t.type!=='float32') throw Error('返回类型异常')
       const [n,,h,w]=dims
-      const expected={rec:[n,Math.max(Math.floor(w/8),Math.min(t.shape[1],Math.ceil(w/8))),6625],det:[n,1,h,w],style:[n,428],number:[n,43]}[model.id]
+      const expected={ink:[n,4,h,w],rec:[n,Math.max(Math.floor(w/8),Math.min(t.shape[1],Math.ceil(w/8))),6625],det:[n,1,h,w],style:[n,428],number:[n,43]}[model.id]
       if(t.shape.join()!==expected.join() || t.data.byteLength!==4*expected.reduce((a,b)=>a*b))
         throw Error('返回尺寸异常 '+t.shape.join('×'))
       return {data:new Float32Array(t.data),dims:t.shape}

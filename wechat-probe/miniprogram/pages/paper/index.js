@@ -22,7 +22,7 @@ function itemInfo(row,i) {
 }
 Page({
   data:{
-    screen:'home',tip:'',busy:false,ratio:1.414,history:[],book:[],mode:'print',panel:'text',rows:[],selected:0,
+    autoClean:true,screen:'home',tip:'',busy:false,ratio:1.414,history:[],book:[],mode:'print',panel:'text',rows:[],selected:0,
     providers:providers.map(p=>p[0]),provider:0,model:'',ai:false,
     aligns:['自动','左对齐','居中','右对齐'],faces:['自动','黑体','宋体','楷体'],
     tabs:[{id:'text',name:'文字校对'},{id:'style',name:'调整排版'},{id:'choose',name:'选入错题集'}],
@@ -41,7 +41,7 @@ Page({
     q.exec(([p,c])=>{this.canvas=p.node;bridge.attach(c.node);if(this.sheet)this.render()})
   },
   onHide(){if(this.dirty)this.save()},
-  onUnload(){if(this.signal)this.signal.aborted=true;this.secret=''},
+  onUnload(){if(this.signal)this.stop();this.secret=''},
   async task(tip,work) {
     if(this.data.busy)return
     this.setData({busy:true,tip})
@@ -49,7 +49,7 @@ Page({
       if(!/cancel|已取消/i.test(message(e)))wx.showModal({title:'操作未完成',content:message(e).slice(0,300),showCancel:false})
     }finally{this.signal=null;this.setData({busy:false,tip:'',scanning:false})}
   },
-  stop(){if(this.signal){this.signal.aborted=true;this.setData({tip:'正在停止…'})}},
+  stop(){if(this.signal){this.signal.aborted=true;this.signal.cancelDownload?.();this.skipClean();this.setData({tip:'正在停止…'})}},
   diagnostics(){wx.navigateTo({url:'/pages/index/index'})},
   checkTables(){
     this.task('正在本机对照格线',async()=>{
@@ -71,6 +71,12 @@ Page({
       await this.scan(path,undefined,digest)
     })
   },
+  skipClean(){
+    if(!this.inkSignal)return
+    this.inkSignal.aborted=true
+    this.inkSignal.cancelDownload?.()
+    this.setData({erasing:false})
+  },
   async scan(path,turn,digest,current,keep=true) {
     const signal=this.signal={aborted:false}
     this.setData({scanning:true,tip:'读取照片'})
@@ -80,6 +86,7 @@ Page({
       turn=lib.sideways(input)?3:0
       if(turn) input=await bridge.loadImage(path,turn)
     }
+    if(signal.aborted)return
     const flip=()=>{
       const copy=bridge.document.createElement()
       copy.width=input.width;copy.height=input.height
@@ -88,7 +95,11 @@ Page({
       input.getContext('2d').drawImage(copy,0,0)
       turn=(turn+2)%4
     }
-    const scan=await nativeExam.recognize(input,tip=>this.setData({tip}),signal,auto?flip:null)
+    const ink=this.inkSignal={aborted:false}
+    this.setData({erasing:this.data.autoClean})
+    const done=()=>{this.inkSignal=null;this.setData({erasing:false})}
+    const scan=await nativeExam.recognize(input,tip=>this.setData({tip}),signal,auto?flip:null,this.data.autoClean,ink,done)
+    this.inkSignal=null
     if(signal.aborted)return
     const doc=scan.words||scan.layout
     if(!doc.rows.length)throw Error('未找到题干，请把整张卷子拍清楚后重试。')
@@ -115,6 +126,7 @@ Page({
     this.pendingSheet=sheet
     this.setData({scanDialog:true,keepScan:true})
   },
+  autoClean(e){this.setData({autoClean:e.detail.value})},
   keepScan(e){this.setData({keepScan:e.detail.value})},
   cancelScan(){this.pendingSheet=null;this.setData({scanDialog:false})},
   confirmScan(){
@@ -164,6 +176,7 @@ Page({
     lib.setSource(input)
     this.undoStack=[]
     this.setData({screen:'edit',framing:false,corner:null,inBook:bookIndex>=0,mode:'print',panel:'text',ai:false,exported:'',
+      hasClean:!!sheet.doc.cleanMask,cleanFailed:!!sheet.doc.cleanFailed,
       canRollback:!!sheet.doc.previousVersion,scanSummary:'',rows:sheet.doc.rows.map(itemInfo),selected:0,canUndo:false,title:sheet.title})
     this.select(0)
     this.render()
@@ -252,7 +265,8 @@ Page({
         this.targets.push({i:row.source,x:b.x,y:b.h?b.y:b.y-height/2,w:b.w||b.available,h:height})
       }
     } else {
-      c.drawImage(this.image,0,0,w,h)
+      const clean=this.data.mode==='clean' && doc.cleanMask
+      c.drawImage(clean?lib.cleanPreview(doc):this.image,0,0,w,h)
       if(this.data.framing && this.data.corner){
         const {x,y}=this.data.corner
         c.fillStyle='#6942dc'

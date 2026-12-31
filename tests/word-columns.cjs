@@ -15,6 +15,22 @@ const {chromium}=require('playwright')
         wordHeading(box('Unit 5'),[box('【',34,10,82),box('】',200,10)]).text]
     })
     assert.deepEqual(titles,['【Unit 1】','[Unit 12]','［Unit 7］','Unit 8','（Unit 23）','【Unit 3】','Unit 6】','【Unit 99','【Unit 9】','Unit 5'])
+    // A weak reading below a check mark should not truncate a column.
+    assert.deepEqual(await page.evaluate(()=>{
+      const c=document.createElement('canvas')
+      c.width=400;c.height=350
+      const ctx=c.getContext('2d')
+      ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height)
+      ctx.fillStyle='black'
+      const lines=[{text:'单词练习',x:80,y:22,w:90,h:24},{text:'Unit 1',x:72,y:60,w:80,h:24}]
+      for(const y of [96,132,168,204]) {
+        ctx.fillRect(32,y-10,18,20)
+        if(y===132) continue
+        ctx.fillRect(65,y+10,120,2)
+        lines.push({text:'词',x:42,y,w:20,h:25})
+      }
+      return wordGrid(lines,c.width,c.height,ctx)[0].prompts.map(p=>p.row)
+    }),[0,1,2,3])
     const counts=[2,4,1,3,5]
     const sheet=await page.evaluate(async counts=>{
       await nativeExam.fonts()

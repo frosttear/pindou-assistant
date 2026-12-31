@@ -551,3 +551,7 @@ main:has(#proof:not([hidden])) #name{grid-column:2/-1}
   #drop small{display:none}
   #name{grid-column:2/-1}
 }
+
+.clean-option{grid-column:1/-1;display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:2px 0;font-size:14px}
+.clean-option small{color:#6c6780}
+main:has(#proof:not([hidden])) .clean-option{display:none}

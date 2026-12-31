@@ -78,10 +78,26 @@ function wordGrid(lines,w,h,ctx) {
       }
       const top=spans.find(s=>s.b-s.a>pitch*.37 && s.a>=unit.y+pitch*.18 && s.a<unit.y+pitch*1.6)
       if(!top) continue
+      const anchors=candidates[col].slice().sort((a,b)=>a.y-b.y)
       let expected=Math.round(top.a+Math.min(top.b-top.a,pitch*.66)/2)
       for(let row=0;expected<Math.min(end-pitch*.45,h-1);row++) {
+        // Interpolate a missing detection between known rows in this
+        // column before looking for a baseline. This avoids cumulative
+        // drift from long check marks crossing the prompt.
+        const next=anchors.findIndex(p=>p.y>=expected)
+        const above=anchors[next-1],below=anchors[next]
+        let between=false
+        if(above && below && Math.min(expected-above.y,below.y-expected)>pitch*.5) {
+          const steps=Math.round((below.y-above.y)/pitch)
+          const index=Math.round((expected-above.y)/pitch)
+          const predicted=Math.round(above.y+(below.y-above.y)*index/steps)
+          if(index>0 && index<steps && Math.abs(predicted-expected)<pitch*.32) {
+            expected=predicted
+            between=true
+          }
+        }
         const span=spans.find(s=>s.a<=expected+pitch*.19 && s.b>=expected-pitch*.19 && s.b-s.a>pitch*.35)
-        const y=span && span.b-span.a<pitch*.87?Math.round((span.a+span.b)/2):expected
+        const y=span && !between && span.b-span.a<pitch*.87?Math.round((span.a+span.b)/2):expected
         const near=body.find(l=>Math.abs(l.y-y)<pitch*.48 && Math.abs(left(l)-x)<pitch*1.25)
         // Trace the long baseline under the handwritten response, allowing
         // small breaks and camera tilt. Keep its left edge for the OCR crop.
@@ -97,7 +113,9 @@ function wordGrid(lines,w,h,ctx) {
           }
         }
         if(best<pitch*1.3) {
-          if(best<pitch*.85 && (!span || (!near && row>0))) break
+          // A tick or a partially erased reading can interrupt a column.
+          // Bridge only a visible glyph span bracketed by aligned prompts.
+          if(best<pitch*.85 && (!span || (!near && row>0 && !between))) break
           if(best<pitch*.85) edge=x+Math.round((near?.text.match(/^[一-龥；：，、（）]+/)?.[0].length||2)*pitch*.78)
         }
         if(!span && !near && best<pitch*1.7) break
@@ -107,8 +125,10 @@ function wordGrid(lines,w,h,ctx) {
           for(let j=y-Math.round(pitch*.31);j<y+pitch*.18;j++) if(dark(i,j,110)) n++
           if(n>=3 && i-endInk<6) endInk=i
         }
-        const l=Math.max(0,x-6),r=Math.min(right-10,endInk+4)
-        prompts.push({col,row,x:(l+r)/2,y,w:r-l,h:Math.round(pitch*.86),slope:0,end:right-16,ruled:best>=pitch*1.3,
+        // Allow for skew between the two surviving left edges.
+        const start=between?Math.max(x-pitch*.45,Math.min(above.x,below.x,x)):x
+        const l=Math.max(0,Math.round(start)-6),r=Math.min(right-10,endInk+4)
+        prompts.push({col,row,between,x:(l+r)/2,y,w:r-l,h:Math.round(pitch*.86),slope:0,end:right-16,ruled:best>=pitch*1.3,
           ruleRatio:best>=pitch*1.3?best/(right-x):undefined})
         expected=Math.round(y+pitch)
       }
@@ -122,7 +142,7 @@ function wordGrid(lines,w,h,ctx) {
   }
   if(groups.length===units.length) return groups
 }
-async function wordLayout(groups,lines,w,h,read,progress) {
+async function wordLayout(groups,lines,w,h,read,progress,originalPrompt) {
   const rows=[]
   const header=lines.filter(l=>l.y<groups[0].unit.y)
   const title=header.find(l=>/单词|词汇|默写/.test(l.text))
@@ -165,6 +185,16 @@ async function wordLayout(groups,lines,w,h,read,progress) {
             label=next
             conf=other.conf
           }
+        }
+      }
+      // Only retry the printed side of a recovered blank. Never read
+      // the answer area back into a prompt after erasure.
+      if(originalPrompt && p.between && (conf<.9 || label.length*p.h<p.w*.6)) {
+        const source=await originalPrompt(p)
+        const next=clean(source.text)
+        if(next && source.conf>.8 && (source.conf>conf || next.length>label.length)) {
+          label=next
+          conf=source.conf
         }
       }
       items.push({...p,text:label||'？',conf})

@@ -17,6 +17,17 @@ const nativeExam=(()=>{
   const cacheName='pindou-exam-ocr-v1'
   async function asset(file,label,progress=()=>{},signal) {
     const url=new URL(file,base)
+    // Keep every asset below the site's 25 MB limit and reuse a completed
+    // first part on a slow or interrupted connection.
+    if(file===examHandwriting.file) {
+      const bytes=new Uint8Array(44275697)
+      bytes.set(new Uint8Array(await asset(file+'.part1',label+' 1/2',progress,signal)))
+      if(signal.aborted)throw signal.reason
+      bytes.set(new Uint8Array(await asset(file+'.part2',label+' 2/2',progress,signal)),22000000)
+      return bytes.buffer
+    }
+    const partSize=file===examHandwriting.file+'.part1'?22000000:file===examHandwriting.file+'.part2'?22275697:0
+    const complete=bytes=>!partSize || bytes.byteLength===partSize
     let cache
     try {
       cache=await caches.open(cacheName)
@@ -24,7 +35,7 @@ const nativeExam=(()=>{
       if(hit) {
         progress('从本机缓存读取'+label+'…')
         const bytes=await hit.arrayBuffer()
-        if(bytes.byteLength===Number(hit.headers.get('Content-Length'))) return bytes
+        if(complete(bytes) && bytes.byteLength===Number(hit.headers.get('Content-Length'))) return bytes
         await cache.delete(url)
       }
     } catch { /* Private browsing or storage restrictions: use HTTP instead. */ }
@@ -33,6 +44,7 @@ const nativeExam=(()=>{
     if(!response.ok) throw new Error(label+'加载失败')
     const total=Number(response.headers.get('Content-Length'))
     async function store(buffer) {
+      if(!complete(buffer))throw Error(label+'文件不完整')
       if(cache && buffer.byteLength && !signal?.aborted) {
         try {
           await cache.put(url,new Response(buffer,{headers:{'Content-Length':String(buffer.byteLength)}}))
@@ -215,7 +227,7 @@ const nativeExam=(()=>{
     }
     return reconcile(regions({data,dims:[1,1,h,w]}),plan,vertical,seams)
   }
-  async function recognize(canvas,progress,signal,flip) {
+  function transport(progress,signal) {
     const worker=new Worker(new URL('exam-infer.mjs',document.baseURI),{type:'module'})
     let failure,rejectPending
     worker.onerror=()=>{failure=new Error('识别组件启动失败');rejectPending?.(failure)}
@@ -234,19 +246,57 @@ const nativeExam=(()=>{
         worker.postMessage(message,transfer)
       })
     }
+    const load=(file,label)=>asset(file,label,progress,signal)
+    async function start(file,label) {
+      const model=await load(file,label)
+      const wasm=await load('ort-wasm-simd-threaded.wasm','识别引擎')
+      progress('启动'+label+'…')
+      await call({model,wasm},[model,wasm])
+    }
+    function close() {
+      signal.removeEventListener('abort',abort)
+      worker.terminate()
+    }
+    return {load,call,start,close}
+  }
+  async function recognize(original,progress,signal,flip,erase=true,inkSignal=signal,afterInk) {
+    let canvas=original,cleanMask,cleanFailed=false
+    if(erase) {
+      // Release the segmentation heap before opening the OCR models.
+      const ink=transport(progress,inkSignal)
+      try {
+        await ink.start(examHandwriting.file,'手写擦除模型')
+        const mask=await examHandwriting.segment(original,m=>ink.call(m,[m.data.buffer]),progress,inkSignal)
+        if(inkSignal.aborted)throw Error('已跳过擦除')
+        canvas=examHandwriting.paint(original,mask)
+        cleanMask=mask
+      } catch(error) {
+        if(signal.aborted) throw error
+        if(!inkSignal.aborted) {
+          console.warn('手写擦除不可用，继续原图识别',error)
+          cleanFailed=true
+        }
+      } finally {ink.close();afterInk?.()}
+    }
+    if(signal.aborted)throw signal.reason||Error('已取消')
+    const {load,call,start,close}=transport(progress,signal)
     function run(ctx,det) {
       const input=tensor(ctx,det)
       return call(input,[input.data.buffer])
     }
-    const load=(file,label)=>asset(file,label,progress,signal)
+    function result(scan) {
+      const doc=scan.layout||scan.words
+      if(cleanMask)doc.cleanMask=cleanMask
+      if(cleanFailed)doc.cleanFailed=true
+      return scan
+    }
     try {
-      const wasm=await load('ort-wasm-simd-threaded.wasm','识别引擎')
-      const det=await load('ch_PP-OCRv4_det_infer.onnx','定位模型')
-      progress('启动本机识别引擎…')
-      await call({model:det,wasm},[det,wasm])
+      await start('ch_PP-OCRv4_det_infer.onnx','定位模型')
       const scale=Math.min(960/Math.min(canvas.width,canvas.height),1664/Math.max(canvas.width,canvas.height))
       const w=Math.max(32,Math.round(canvas.width*scale/32)*32),h=Math.max(32,Math.round(canvas.height*scale/32)*32)
-      const plan=await overview(canvas,w,h,run,progress,signal)
+      // A removed mark can leave a rectangular gap inside a shaded figure.
+      // Only the original page is authoritative for grid boundaries.
+      const plan=await overview(original,w,h,run,progress,signal)
       let ctx=prepare(canvas,w,h)
       const boxes=await detect(ctx,run,progress,plan)
       const dictionary=await load('ppocr_keys_v1.txt','字典')
@@ -256,7 +306,7 @@ const nativeExam=(()=>{
       await call({model:rec},[rec])
       const lines=[]
       const crop=surface(1,48)
-      async function read(box,alternate,inverted=false) {
+      async function read(box,alternate,inverted=false,context=ctx) {
         const {x,y,slope}=box
         const sw=Math.max(16,Math.min(1800,Math.round(box.w*(alternate?44:box.w>box.h*10?37:48)/box.h)))
         crop.canvas.width=sw
@@ -265,7 +315,7 @@ const nativeExam=(()=>{
         crop.scale(sw/box.w,48/box.h)
         crop.rotate((inverted?Math.PI:0)-Math.atan(slope))
         if(alternate) crop.drawImage(canvas,-x,-y,w,h)
-        else crop.drawImage(ctx.canvas,-x,-y)
+        else crop.drawImage(context.canvas,-x,-y)
         const {data,dims}=await run(crop,false)
         const scores=[],positions=[]
         let text='',last=0,conf=0
@@ -298,6 +348,10 @@ const nativeExam=(()=>{
         if(signal.aborted) throw signal.reason
         if(votes>=2 && margin>.25) {
           flip()
+          if(cleanMask) {
+            examHandwriting.flip(cleanMask)
+            canvas=examHandwriting.paint(original,cleanMask)
+          }
           for(const g of plan.grids) {
             g.xs=g.xs.reverse().map(x=>w-1-x)
             g.ys=g.ys.reverse().map(y=>h-1-y)
@@ -314,12 +368,15 @@ const nativeExam=(()=>{
         const first=samples.get(box)?.[0] || await read(box,false)
         if(first.text.trim() && (first.conf>.36 || blankFragment(first.text) && first.conf>.2)) lines.push({...box,...first})
       }
-      const tables=mergeGrids(ruledGrids(ctx,w,h),plan.grids)
-      const grid=!tables.length && wordGrid(lines,w,h,ctx)
+      // Recover thin rules and diagram strokes independently of the ink mask.
+      const reference=cleanMask?prepare(original,w,h):ctx
+      const tables=mergeGrids(ruledGrids(reference,w,h),plan.grids)
+      const grid=!tables.length && wordGrid(lines,w,h,reference)
       if(grid) {
         const privacyBands=identityBands(lines,h,w)
-        const words=await wordLayout(grid,lines,w,h,read,progress)
-        return {ctx,words,privacyBands}
+        const originalPrompt=cleanMask?box=>read(box,false,false,reference):null
+        const words=await wordLayout(grid,lines,w,h,read,progress,originalPrompt)
+        return result({ctx,words,privacyBands})
       }
       await splitCalculations(lines,w,read,progress)
       const review=lines.filter(line=>line.conf>.6 && line.text.length>=2 &&
@@ -337,7 +394,7 @@ const nativeExam=(()=>{
         delete line.scores
       }
       const scan={w,h,ctx,privacyBands:identityBands(lines,h,w),...await readGrids(tables,lines,ctx,read,progress)}
-      const layout=examLayout(scan,canvas)
+      const layout=examLayout(scan,canvas,!!cleanMask)
       let loaded=false
       try {
         await examTypography.refine(layout,canvas,async(data,dims)=>{
@@ -367,10 +424,9 @@ const nativeExam=(()=>{
         if(signal.aborted) throw error
         console.warn('题号复核失败，保留原始识别结果',error)
       }
-      return {...scan,layout}
+      return result({...scan,layout,ctx:reference})
     } finally {
-      signal.removeEventListener('abort',abort)
-      worker.terminate()
+      close()
     }
   }
   const faces={

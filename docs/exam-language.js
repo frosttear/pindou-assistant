@@ -105,6 +105,18 @@ const examLanguage=(()=>{
         row.items=items.map((i,col)=>({...clue(i,splitWord(i),left(i),right(i),i.y,Math.min(height,i.h)),col}))
         if(answers) {
           next.type='答题区'
+          // A partially erased answer can split one baseline into multiple
+          // OCR rows. Accept only fragments in unoccupied clue columns.
+          const column=i=>items.findIndex(p=>Math.abs(i.x-p.x)<w/items.length*.38)
+          const used=new Set(next.items.map(column))
+          for(let j=index+2;j<rows.length;j++) {
+            const part=rows[j]
+            if(part.type || Math.abs(part.y-next.y)>height*.55 ||
+               !part.items.every(i=>i.w<w/items.length*1.15 && (!letter.test(i.text) || (i.h<height*.5 && i.w<height*.6)) &&
+                 column(i)>=0 && !used.has(column(i)))) break
+            part.type='答题区'
+            for(const i of part.items) used.add(column(i))
+          }
           const pitch=mathMedian(items.slice(1).map((i,j)=>i.x-items[j].x))
           const delta=mathMedian(next.items.map(i=>i.y))-mathMedian(items.map(i=>i.y))
           next.answerCells=items.map(i=>({x:i.x,y:i.y+delta,w:pitch*.79,h:Math.min(height*1.46,delta*1.12)}))

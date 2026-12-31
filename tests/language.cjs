@@ -7,6 +7,13 @@ const {chromium,webkit}=require('playwright')
     const errors=[]
     page.on('pageerror',e=>errors.push(e))
     await page.goto(process.argv[2]||'http://127.0.0.1:8314/exam.html')
+    assert.deepEqual(await page.evaluate(()=>{
+      const row=(y,cells)=>({y,text:cells.map(c=>c[1]).join(''),items:cells.map(([x,text])=>({text,x,y,w:72,h:22}))})
+      const rows=[row(40,[[90,'一、看拼音，写词语。']]),row(80,[[80,'lan tian'],[220,'bai yun'],[360,'xue xi']]),
+        row(114,[[360,'学习']]),row(121,[[80,'蓝天'],[220,'白云']]),row(150,[[80,'新题目']])]
+      examLanguage.detect(rows,440,700,()=>false)
+      return rows.map(r=>r.type||'')
+    }),['大题','拼音填空','答题区','答题区',''])
     const result=await page.evaluate(async()=>{
       await nativeExam.fonts()
       const w=800,h=1080,lines=[]
@@ -50,7 +57,7 @@ const {chromium,webkit}=require('playwright')
     assert.equal(await page.evaluate(()=>examLanguage.useClip(draft.rows[1].items[0])),false)
     assert.equal(await field.inputValue(),'lán  tiān')
     await page.click('#showLayout')
-    await page.getByLabel('字体').selectOption('kai')
+    await page.locator('#blockTools').getByLabel('字体').selectOption('kai')
     assert.ok(await page.evaluate(async()=> (await nativeExam.pdf(draft)).size>10000))
     assert.deepEqual(errors,[])
     console.log('Pinyin grid, spaces, two inline blanks, protected emphasis, tap restoration, Kai PDF passed')

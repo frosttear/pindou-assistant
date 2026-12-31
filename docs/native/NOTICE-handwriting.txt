@@ -1,0 +1,16 @@
+PaperNovo modification: store convolution weights as per-output-channel
+signed int8 values with FP32 dequantization (tools/pack-handwriting.py).
+Upstream: https://huggingface.co/guoguo27/handwriting-segmenter
+Original file: finetuned_e.onnx, SHA-256
+e396488615dff875476934b2d43c94ecc1d1545ad608e67be79bf8ef9d0b0087
+
+Handwriting Segmenter
+Copyright 2026 Daniel Guo
+
+This product includes software derived from DIS / IS-Net
+(https://github.com/xuebinqin/DIS), Copyright Xuebin Qin et al.,
+licensed under the Apache License, Version 2.0.
+
+The released model weights are fine-tuned from Inoob/DIS-Handwriting-Remover
+(https://huggingface.co/Inoob/DIS-Handwriting-Remover), licensed under the
+Apache License, Version 2.0.

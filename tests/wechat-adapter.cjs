@@ -20,6 +20,8 @@ module.exports=async function testAdapter(outputs) {
       catch(e) {fail(e)}
     },
     copyFile({srcPath,destPath,success}) {fs.copyFileSync(srcPath,destPath);success()},
+    readFile({filePath,success}) {success({data:fs.readFileSync(filePath)})},
+    appendFile({filePath,data,success}) {fs.appendFileSync(filePath,data);success()},
     unzip({zipFilePath,targetPath,success}) {
       execFileSync('python3',['-m','zipfile','-e',zipFilePath,targetPath])
       success()
@@ -97,6 +99,15 @@ module.exports=async function testAdapter(outputs) {
     await run()
     assert.equal(page.data.passed,4)
     assert.equal(downloads,5)
+    const ink=require('../wechat-probe/miniprogram/generated/handwriting')
+    const assets=require('../wechat-probe/miniprogram/files')
+    assert.equal(await assets.prepare(ink,()=>{}),'缓存')
+    assets.clear()
+    mode=''
+    assert.equal(await assets.prepare(ink,()=>{}),'下载')
+    assert.equal(downloads,7)
+    assert.equal(await assets.prepare(ink,()=>{}),'缓存')
+    assert.equal(downloads,7)
     for(const [name,status] of [['loadError','failed'],['fixed','fixed'],['different','different'],['invalid','failed']]) {
       mode=name
       const result=await run('rec')

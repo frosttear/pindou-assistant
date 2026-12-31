@@ -82,8 +82,8 @@ Page({
     if(this.data.busy) return
     this.setData({busy:true,tip:'请选择聊天中的 jzx-models.zip'})
     try {
-      await files.importZip()
-      this.setData({tip:'已校验 4 个模型，可以开始测试。'})
+      const full=await files.importZip()
+      this.setData({tip:full?'已校验基础模型和手写擦除模型。':'已校验 4 个基础模型，旧包不含手写擦除模型。'})
     } catch(e) {
       this.setData({tip:'导入未完成 · '+files.message(e)})
     } finally {

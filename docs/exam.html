@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" type="image/svg+xml" href="exam-icon.svg?v=67">
 <link rel="apple-touch-icon" sizes="180x180" href="exam-touch-icon.png?v=67">
-<title>卷知新 PaperNovo v75 · 旧卷焕新，错题再练。 Refresh your papers. Renew your learning.</title>
+<title>卷知新 PaperNovo v76 · 旧卷焕新，错题再练。 Refresh your papers. Renew your learning.</title>
 <meta name="description" content="拍照去除试卷手写痕迹，校对电子版，从多份试卷中选题制作错题集，导出 PDF 或 Word。">
-<link rel="stylesheet" href="exam.css?v=75">
+<link rel="stylesheet" href="exam.css?v=76">
 </head>
 <body>
 <header><nav>
-<h1><a id="examBrand" href="index.html"><img id="examLogo" src="exam-icon.svg?v=67" width="34" height="34" alt=""><span id="examName">卷知新</span> <span lang="en" id="examEnglish">PaperNovo</span></a><small>v75</small>
+<h1><a id="examBrand" href="index.html"><img id="examLogo" src="exam-icon.svg?v=67" width="34" height="34" alt=""><span id="examName">卷知新</span> <span lang="en" id="examEnglish">PaperNovo</span></a><small>v76</small>
 <span class="tagline"><span id="examSlogan">旧卷焕新，错题再练。</span><span lang="en" id="examEnglishSlogan">Refresh your papers. Renew your learning.</span></span></h1><a class="back" href="index.html">拼豆图纸</a>
 <button class="primary" id="save" data-i="scan" aria-controls="proof">校对电子版</button>
 </nav></header>
@@ -21,11 +21,12 @@
 <input type="file" hidden accept="image/jpeg,image/png,image/webp" id="file">
 <button id="drop"><span data-i="image-plus"></span><b id="name">上传或拖入试卷</b><small>JPG、PNG、WebP</small>
 <span role="status" id="status">当前为示例 · 图片仅在本机处理</span></button>
+<label class="clean-option"><input type="checkbox" id="autoClean" checked>先擦手写再识别 <small>首次额外下载约 44 MB</small></label>
 <details id="recent"><summary><span data-i="book-open" aria-hidden="true"></span>最近试卷 <span id="recentCount">0</span></summary>
 <p>原图和校对结果仅保存在此浏览器，最多 5 份。同一文件再次上传会恢复进度。</p>
 <button id="recentPractice" hidden>多卷错题集</button><div id="recentList"></div><button id="clearRecent" hidden>清空记录</button></details>
 <p role="status" id="recentNotice"></p>
-<p id="layoutStatus" role="status">上传后自动分区并生成电子版。首次加载约 37 MB，之后优先使用本机缓存。</p>
+<p id="layoutStatus" role="status">上传后自动分区并生成电子版。基础识别首次加载约 37 MB，之后优先使用本机缓存。</p>
 <p role="status" id="modelStatus"></p>
 <details id="moreTools">
 <summary><span data-i="sliders-horizontal" aria-hidden="true"></span>更多工具</summary>
@@ -106,7 +107,7 @@
 </div>
 </div>
 <div class="scan-info"><p id="proofStatus" role="status"></p><button id="undoScan" hidden>回退到上一版</button></div>
-<button id="stopScan" hidden>停止识别</button><button id="retryScan" hidden>用原图重试</button>
+<button id="skipClean" hidden>跳过擦除，直接识别</button><button id="stopScan" hidden>停止识别</button><button id="retryScan" hidden>用原图重试</button>
 <div id="proofBody" hidden>
 <div class="proof-paper"><div class="group"><button id="showPrint" aria-pressed="true">电子版</button><button id="showOriginal" aria-pressed="false">原版</button><button id="showRepair" aria-pressed="false" hidden>修补图</button><button id="showCompare" aria-pressed="false">对照</button><button id="showSource" aria-pressed="false">分区图</button><select aria-label="预览缩放" id="paperScale"><option value="100">100%</option><option value="150">150%</option><option value="200">200%</option><option value="300">300%</option></select></div>
 <button id="applyRegions" hidden>按分区图缩进</button>
@@ -204,6 +205,7 @@
 <dialog id="scanDialog" aria-labelledby="scanTitle">
 <h2 id="scanTitle">重新识别</h2>
 <p>成功后可回退到识别前的版本。每份试卷只保留上一版。</p>
+<label id="scanCleanOption"><input type="checkbox" id="scanClean">先擦手写再识别（首次约 44 MB）</label>
 <label><input name="scanMode" type="radio" id="keepScan" checked>保留校对和排版</label>
 <p>沿用已修改的文字、表格和版面，更新其余内容。</p>
 <label><input name="scanMode" type="radio" id="freshScan">全新识别</label>
@@ -296,25 +298,26 @@
 </dialog>
 <script src="icons.js"></script>
 <script src="stroke-model.js"></script>
-<script src="exam-fields.js?v=56"></script>
-<script src="handwriting.js?v=56"></script>
+<script src="exam-fields.js?v=76"></script>
+<script src="handwriting.js?v=76"></script>
 <script src="exam-tables.js?v=71"></script>
 <script src="exam-format.js?v=47"></script>
 <script src="exam-structure.js?v=56"></script>
 <script src="exam-blanks.js?v=45"></script>
-<script src="exam-language.js?v=36"></script>
+<script src="exam-language.js?v=76"></script>
 <script src="exam-typography.js?v=47"></script>
 <script src="exam-emphasis.js?v=34"></script>
-<script src="exam-layout.js?v=73"></script>
-<script src="exam-words.js?v=47"></script>
+<script src="exam-layout.js?v=76"></script>
+<script src="exam-words.js?v=76"></script>
 <script src="exam-numbers.js?v=43"></script>
-<script src="exam-pdf.js?v=73"></script>
-<script src="exam.js?v=74"></script>
+<script src="exam-handwriting.js?v=76"></script>
+<script src="exam-pdf.js?v=76"></script>
+<script src="exam.js?v=76"></script>
 <script src="exam-columns.js?v=75"></script>
 <script src="exam-pictures.js?v=75"></script>
 <script src="exam-compare.js?v=34"></script>
 <script src="exam-rescan.js?v=74"></script>
-<script src="exam-review.js?v=74"></script>
+<script src="exam-review.js?v=76"></script>
 <script src="exam-share.js?v=68"></script>
 <script src="exam-corrections.js?v=57"></script>
 <script src="exam-api.js?v=57"></script>

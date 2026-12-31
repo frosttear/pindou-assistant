@@ -16,13 +16,14 @@ out.mkdir(exist_ok=True, parents=True)
 source = project / 'miniprogram'
 native = root / 'docs/native'
 models = json.loads((source / 'fixtures.js').read_text().split('module.exports=')[1])['models']
+models.append(json.loads((source / 'generated/handwriting.js').read_text().split('module.exports=')[1]))
 bundle = out / 'jzx-models.zip'
 with zipfile.ZipFile(bundle, 'w') as z:
     for m in models:
-        data = (native / m['file']).read_bytes()
+        data = b''.join((native / name).read_bytes() for name in m.get('parts', [m['file']]))
         assert hashlib.sha1(data).hexdigest() == m['sha1'], 'Refresh the web baseline first'
         z.writestr(zipfile.ZipInfo(m['file']), data)
-    for license_file in ['LICENSE-paddle.txt', 'LICENSE-gutenye.txt']:
+    for license_file in ['LICENSE-paddle.txt', 'LICENSE-gutenye.txt', 'NOTICE-handwriting.txt', 'LICENSE-handwriting.txt']:
         z.writestr(zipfile.ZipInfo(license_file), (native / license_file).read_bytes())
 digest = hashlib.sha1(bundle.read_bytes()).hexdigest()
 expected = f"module.exports='{digest}'\n"

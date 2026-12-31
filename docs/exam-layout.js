@@ -181,7 +181,7 @@ function instructionTicks(rows) {
         item.text=item.text.replace(/^["“]?[✓✔√]/,'✓')
       }
       item.text=item.text.replace(/([“"‘「])\s*[√✔]\s*([”"’」])/g,'$1✓$2')
-      if(boxes) item.text=item.text.replace(/((?:画|打|划|标上)\s*)[“"]\s*[”"](?=[。．.!！]?\s*$)/,'$1“✓”')
+      if(boxes) item.text=item.text.replace(/((?:画|打|划|标上)\s*)[“"]\s*[“”"](?=[。．.!！]?\s*$)/,'$1“✓”')
     }
     row.text=row.items.map(i=>i.text).join('')
   }
@@ -251,7 +251,7 @@ function instructionSquares(rows) {
 
 // Group by physical row before deciding which small fragments are answers.
 // Coordinates are always relative to the current scan, never to a template.
-function examLayout({lines,w,h,ctx,grids=[]},canvas) {
+function examLayout({lines,w,h,ctx,grids=[]},canvas,cleaned=false) {
   const rows=[]
   const data=ctx.getImageData(0,0,w,h).data
   const dark=(x,y)=>data[4*(Math.round(y)*w+Math.round(x))]<156
@@ -276,6 +276,14 @@ function examLayout({lines,w,h,ctx,grids=[]},canvas) {
     const row=rows.at(-1)
     if(!row || row.type || Math.abs(item.y-row.y)>Math.min(16,item.h*.44)) rows.push({y:item.y,items:[item]})
     else row.items.push(item)
+  }
+  if(cleaned) for(const row of rows.slice()) {
+    if(row.type || row.items.length!==2)continue
+    const [prompt,note]=row.items.slice().sort((a,b)=>a.x-b.x)
+    if(!examHandwriting.faintNote(prompt,note,canvas,w,h))continue
+    row.items=[prompt]
+    row.y=prompt.y
+    rows.splice(rows.indexOf(row)+1,0,{y:note.y,items:[note],type:'答题区'})
   }
   const graphics=[]
   // Long horizontal edges above and below a set of aligned cells identify
