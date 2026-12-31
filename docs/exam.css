@@ -85,7 +85,13 @@ article[hidden]{display:none}
 #rescanOriginal{color:#572fc6;background:#f3efff;border:1px solid #cfc1ff;font-weight:600}
 #rescanOriginal:hover{background:#e9e1ff}
 #proof:has(#proofBody[hidden]) #rescanOriginal{display:none}
-#closeProof{margin-left:auto}
+#proofTitle{margin-right:auto}
+#closeProof[hidden],#photoActions[hidden]{display:none}
+#closeProof{width:100%;margin:10px 0;color:var(--accent);border:1px solid #ddd5f8}
+#photoActions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 12px 0}
+#photoActions p{width:100%}
+#photoActions button{color:var(--accent);background:#f3efff;font-size:13px}
+#photoActions #returnProof{background:var(--accent);color:white}
 #proofStatus{margin:8px 0}
 #proofBody:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:16px;height:72dvh}
 .proof-paper,#pageEditor,#proofList{min-width:0;overflow:auto;padding:10px;border-radius:10px}
@@ -108,7 +114,6 @@ article[hidden]{display:none}
 .proof-head button{padding:7px 6px;min-height:38px;font-size:13px}
 #parts input[type=text]{font-size:16px}
 }
-@media(max-width:359px){#rescanOriginal{order:1;width:100%}}
 .formula:not(:empty){display:flex;align-items:center;flex-wrap:wrap;gap:5px;padding:6px 0;font-size:17px}
 .formula button,#operatorChoices button{background:#ede7ff;color:#572fc6;font-size:21px;line-height:1;padding:0;min-width:34px;height:36px}
 .formula button:hover,#operatorChoices button:hover{color:white;background:var(--accent)}
@@ -175,7 +180,7 @@ nav h1 small{font-size:12px;font-weight:600;color:#603bc6;background:#f0ebff;bor
 .workflow #autoLayout{flex:1;margin:0;min-width:110px;background:#7044e8;color:white}
 #moreTools{margin-top:12px}
 #moreTools summary{padding:10px 0;cursor:pointer;color:#625a76;font-weight:500}
-#moreTools summary::after{content:"旋转 · 模型校对 · 擦除";float:right;font-size:12px;line-height:22px;color:#71668d}
+#moreTools summary::after{content:"旋转 · 模型校对 · 修补";float:right;font-size:12px;line-height:22px;color:#71668d}
 #modelStatus:empty{display:none}
 @media(max-width:800px){
 .workflow,#moreTools{margin:0}

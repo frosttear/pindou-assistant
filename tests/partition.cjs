@@ -19,7 +19,9 @@ const {chromium}=require('playwright')
     await page.waitForSelector('#stopScan')
     await page.click('#stopScan')
     await page.waitForSelector('#retryScan')
+    await page.click('#moreTools summary')
     await page.click('#closeProof')
+    assert.ok(await page.isHidden('#photoActions'))
     await page.evaluate(()=>{
       loadSheet(760,1000,c=>{
         c.fillStyle='black'

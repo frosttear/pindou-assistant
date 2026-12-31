@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>试卷去手写 v49 · 豆格</title>
-<link rel="stylesheet" href="exam.css?v=49">
+<title>试卷去手写 v50 · 豆格</title>
+<link rel="stylesheet" href="exam.css?v=50">
 </head>
 <body>
 <header><nav>
 <a href="index.html"><svg viewBox="0 0 13 11" width="34"><path fill="#794cff" d="M2 0h3v1h1v1h1V1h1V0h3v1h1v1h1v3h-1v1h-1v1h-1v1H9v1H8v1H7v1H6v-1H5V9H4V8H3V7H2V6H1V5H0V2h1V1h1"/><path fill="white" d="M2 2h2v1H3v1H2z"/></svg>豆格</a>
-<h1>试卷去手写 <small>v49</small></h1><a class="back" href="index.html">拼豆图纸</a>
+<h1>试卷去手写 <small>v50</small></h1><a class="back" href="index.html">拼豆图纸</a>
 <button class="primary" id="save" data-i="download">排版 PDF</button>
 </nav></header>
 <main>
@@ -30,6 +30,8 @@
 <summary>更多工具</summary>
 <div class="turns"><button id="turnLeft">↶ 左转 90°</button><button id="turnRight">↷ 右转 90°</button></div>
 <div class="model-tools"><button id="configureModel">大模型校对 · 未开启</button></div>
+<button hidden id="closeProof" aria-controls="photo">照片修补 · 擦除、补线、补框</button>
+<div id="photoSettings">
 <div class="shape-option">
 <label><input type="checkbox" id="shape">按字形识别黑笔（试用）</label>
 <div id="extraOptions" hidden>
@@ -63,9 +65,15 @@
 <label for="width">笔刷大小<output id="pixels"></output></label>
 <input type="range" id="width" min="3" max="80" value="22">
 </section>
+</div>
 </details>
 </aside>
 <article id="photo">
+<div id="photoActions" hidden>
+<button id="returnProof">返回电子版</button>
+<button id="rescan">用修补后的照片重新识别</button>
+<p>返回会保留已有校对和排版。重新识别会替换当前结果。</p>
+</div>
 <div class="head"><h2 data-i="scan">试卷预览</h2>
 <div class="group" id="views"><button>原图</button><button>处理后</button><button>对比</button></div></div>
 <div id="stage">
@@ -80,7 +88,7 @@
 </div>
 </article>
 <article hidden id="proof" aria-labelledby="proofTitle">
-<div class="proof-head"><h2 id="proofTitle">电子试卷</h2><button id="closeProof">照片工具</button><button id="rescanOriginal">用原图重新识别</button><button class="primary" id="downloadPdf" disabled>下载 PDF</button></div>
+<div class="proof-head"><h2 id="proofTitle">电子试卷</h2><button id="rescanOriginal">用原图重新识别</button><button class="primary" id="downloadPdf" disabled>下载 PDF</button></div>
 <p id="proofStatus" role="status"></p>
 <button id="stopScan" hidden>停止识别</button><button id="retryScan" hidden>重新识别</button>
 <div id="proofBody" hidden>
@@ -132,7 +140,7 @@
 <p role="status" id="reviewNotice"></p><div id="suggestions"></div>
 </details>
 <div id="parts"></div>
-<button id="rescan">用处理后的图重新识别</button><button id="insertLine">＋ 补充一行</button>
+<button id="insertLine">＋ 补充一行</button>
 </div>
 </div>
 </div>
@@ -222,7 +230,7 @@
 <script src="exam-columns.js?v=49"></script>
 <script src="exam-pictures.js?v=49"></script>
 <script src="exam-compare.js?v=34"></script>
-<script src="exam-review.js?v=49"></script>
+<script src="exam-review.js?v=50"></script>
 <script src="exam-corrections.js?v=7"></script>
 <script src="exam-api.js?v=34"></script>
 <script src="exam-recent.js?v=42"></script>

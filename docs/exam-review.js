@@ -7,11 +7,11 @@ function layoutMessage(message) {
 function resetLayout() {
   $('cellPicker').close()
   pageEditor.clear()
-  showProof(false)
   modelReview.reset()
   scanController?.abort()
   scanController=null
   draft=null
+  showProof(false)
   clearReview()
   regionsMask=null
   $('proofBody').hidden=true
@@ -887,6 +887,9 @@ $('rescan').onclick=()=>{
   startLayout(snapshot)
 }
 function showProof(show) {
+  $('closeProof').hidden=!show
+  $('photoSettings').hidden=show
+  $('photoActions').hidden=show || !draft
   $('photo').hidden=show
   $('proof').hidden=!show
   if(!show) resize(zoom)
@@ -902,7 +905,14 @@ $('save').onclick=$('autoLayout').onclick=()=>{
   showProof(true)
   $('proof').scrollIntoView({block:'nearest'})
 }
-$('closeProof').onclick=()=>showProof(false)
+$('closeProof').onclick=()=>{
+  showProof(false)
+  $('photo').scrollIntoView({block:'start'})
+}
+$('returnProof').onclick=()=>{
+  $('moreTools').open=false
+  $('autoLayout').click()
+}
 $('downloadPdf').onclick=()=>downloadPaper(false)
 $('comparePdf').onclick=()=>downloadPaper(true)
 async function downloadPaper(compare) {
