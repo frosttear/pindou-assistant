@@ -7,6 +7,27 @@ const assert=require('node:assert/strict')
     const errors=[]
     page.on('pageerror',e=>errors.push(e))
     await page.goto(process.argv[2]||'http://127.0.0.1:8314/exam.html')
+    const routes=await page.evaluate(()=>{
+      const input=document.createElement('canvas')
+      input.width=900;input.height=600
+      const pen=input.getContext('2d')
+      pen.fillStyle='white';pen.fillRect(0,0,900,600)
+      pen.fillStyle='#aaa';pen.fillRect(100,230,500,2)
+      function sample(mid,second){
+        const line=(type,y,labels)=>({type,y,keep:true,items:labels.map(([x,text])=>({x,y,text,w:65,h:20}))})
+        const doc={w:900,h:600,rows:[
+          line('算式',215,[[240,'1.5km'],[480,second]]),
+          line('答题区',230,[[355,mid]]),
+          line('题干',250,[[100,'甲站'],[360,'乙站'],[600,'丙站']]),
+          line('题干',310,[[200,'请计算路程。']])
+        ]}
+        detectPictures(doc,input)
+        return printableGroups(doc).map(r=>r.type)
+      }
+      return [sample('##','800米'),sample('另起一题','800米'),sample('##','12+3')]
+    })
+    assert.deepEqual(routes[0],['配图','题干'])
+    assert.ok(!routes[1].includes('配图') && !routes[2].includes('配图'))
     const count=await page.evaluate(async()=>{
       await nativeExam.fonts()
       loadSheet(960,1280,c=>{

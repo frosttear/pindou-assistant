@@ -93,7 +93,7 @@ const activeModelEdits=()=>[]
         part('practice-book','  async function crops'),
         part('corrections','const reviewInstruction','function collectEntries'),
         part('corrections','function reviewPayload','function validEdit'),
-        """module.exports={nativeExam,examDocx,questions,practiceBook,setSource,sideways,detectPictures,
+        """module.exports={nativeExam,examDocx,questions,practiceBook,setSource,sideways,detectPictures,pictureBox,pictureRow,pageGroup,
           examFormat,examTypography,reviewInstruction,reviewPayload,parseReview,equalLengthCorrection}"""
     ]
     js = '\n'.join(code)

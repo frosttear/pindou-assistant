@@ -12,7 +12,7 @@
       <view class="grow" data-i="{{index}}" bindtap="open"><view class="heading">{{item.title}}</view><view class="muted">{{item.date}} · 继续校对</view></view>
       <button class="quiet" bindtap="remove" data-i="{{index}}">删除</button>
     </view>
-    <view class="foot">PaperNovo 2.0 · Refresh your papers. Renew your learning.</view>
+    <view class="foot">PaperNovo 2.1 · Refresh your papers. Renew your learning.</view>
   </view>
   <view wx:if="{{screen!=='home'}}" class="row tools">
     <button class="quiet" bindtap="home">试卷首页</button>
@@ -43,6 +43,11 @@
       <button wx:if="{{!inBook}}" bindtap="rotate">旋转重识</button>
     </view>
     <view wx:else class="row"><button data-i="-1" bindtap="pageMove" disabled="{{!page}}">上一页</button>{{page+1}} / {{pages}}<button data-i="1" bindtap="pageMove" disabled="{{page+1>=pages}}">下一页</button></view>
+    <view wx:if="{{screen==='edit' && mode==='photo' && !inBook}}" class="row">
+      <button bindtap="frame">{{framing?'取消框选':'框取配图'}}</button>
+      <text wx:if="{{framing}}">{{corner?'点另一个对角，可滚动原图':'点配图的一个角'}}</text>
+      <button wx:else bindtap="rescan">用原图重新识别</button>
+    </view>
     <scroll-view scroll-y class="sheet" style="height:{{screen==='preview'?65:36}}vh">
       <canvas type="2d" id="preview" bindtouchstart="touch" bindtap="tap" style="width:690rpx;height:{{690*ratio}}rpx"/>
     </scroll-view>
@@ -74,13 +79,19 @@
       </view>
       <view class="row"><text>保留这一行</text><switch checked="{{row.keep}}" bindchange="toggle" color="#6942dc"/><button class="quiet" disabled="{{!canUndo}}" bindtap="undo">撤销</button></view>
       <block wx:if="{{panel==='text'}}">
-        <view wx:for="{{row.items}}" wx:key="index" class="field">
+        <view wx:if="{{row.clip}}">
+          配图去底强度 · {{row.pictureTone?row.pictureTone.strength:100}}%
+          <slider min="0" max="100" value="{{row.pictureTone?row.pictureTone.strength:100}}" data-key="pictureTone" bindchange="style" activeColor="#6942dc"/>
+          <view class="muted">调到 0% 保留原图灰度，100% 自动提白纸张。</view>
+        </view>
+        <view wx:if="{{!row.clip}}" wx:for="{{row.items}}" wx:key="index" class="field">
           <textarea auto-height maxlength="-1" value="{{item.text}}" data-row="{{selected}}" data-i="{{index}}" bindblur="text" bindconfirm="text" placeholder="输入校对文字" disabled="{{!!row.clip}}"/>
           <view class="change" wx:if="{{item.aiBefore}}">模型修改前　{{item.aiBefore}}<view>校正后　<text wx:for="{{changes[index]}}" wx:for-item="part" wx:key="index" class="{{part.changed?'mark':''}}">{{part.ch}}</text></view><button bindtap="restore" data-i="{{index}}" data-prop="aiBefore">撤销此处</button></view>
+          <button wx:if="{{blanks[index]}}" data-i="{{index}}" bindtap="blank">仅清空括号内数字或问号</button>
           <button wx:if="{{row.grids && (item.text || item.cellBackup)}}" data-i="{{index}}" data-prop="cellBackup" bindtap="restore">{{item.text?'清空单元格':'恢复单元格'}}</button>
           <button wx:if="{{item.alternative && item.alternative!==item.text}}" data-i="{{index}}" data-prop="alternative" bindtap="restore">采用复核　{{item.alternative}}</button>
         </view>
-        <button class="gap" bindtap="toggleAI">{{ai?'关闭':'用大模型等字数校对'}}</button>
+        <button wx:if="{{!row.clip}}" class="gap" bindtap="toggleAI">{{ai?'关闭':'用大模型等字数校对'}}</button>
         <view wx:if="{{ai}}">
           <view class="muted">仅主动确认后发送题干文字。密钥仅用于本次校对。服务商须在小程序 request 域名中配置。</view>
           <picker range="{{providers}}" value="{{provider}}" bindchange="provider"><view class="box">{{providers[provider]}} ▾</view></picker>

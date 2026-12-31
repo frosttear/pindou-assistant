@@ -43,7 +43,10 @@ function ruledGrids(ctx,w,h) {
       xs.some((v,i)=>i && v-xs[i-1]<12)) continue
     grids.push({xs,ys})
   }
-  return recoverGrids(grids,pixels,w,h)
+  recoverGrids(grids,pixels,w,h)
+  // Retry faint rules after downsampling. Require a closed frame and keep
+  // all previously confirmed dividers before replacing a partial grid.
+  return recoverGrids(grids,pixels,w,h,239)
 }
 
 // A photo can have sloping rules and dividers that stop at a merged cell.
@@ -109,8 +112,8 @@ function gridStrokes(length,across,ink,minLength,tilt) {
   return lines
 }
 
-function recoverGrids(grids,pixels,w,h) {
-  const ink=(x,y)=>x>=0 && x<w && y>=0 && y<h && pixels[4*(y*w+x)]<221
+function recoverGrids(grids,pixels,w,h,threshold=221) {
+  const ink=(x,y)=>x>=0 && x<w && y>=0 && y<h && pixels[4*(y*w+x)]<threshold
   const rules=gridStrokes(w,h,ink,Math.max(42,w*.1),.08)
   const frames=[]
   for(const top of rules) for(const bottom of rules) {
@@ -128,7 +131,7 @@ function recoverGrids(grids,pixels,w,h) {
     const {l,r,t,b,top,bottom,inner}=frame
     const partial=grids.filter(g=>overlap(frame,g))
     const mid=(l+r)/2
-    if(partial.some(g=>t>=g.ys[0]-8 && b<=g.ys.at(-1)+8 &&
+    if(threshold===221 && partial.some(g=>t>=g.ys[0]-8 && b<=g.ys.at(-1)+8 &&
       inner.every(line=>g.ys.some(y=>Math.abs(line.at(mid)-y)<8)))) continue
     // Search for full-height column edges in coordinates relative to the
     // tilted upper and lower rules. An isolated box or tick is insufficient.
@@ -159,7 +162,7 @@ function recoverGrids(grids,pixels,w,h) {
         let hits=0
         for(let u=xs[j]+3;u<x-2;u++) {
           const v=Math.round(y+(u-mid)*(top.slope+bottom.slope)/2)
-          for(let k=v-3;k<=v+3;k++) if(pixels[4*(k*w+u)]<235) {hits++;break}
+          for(let k=v-3;k<=v+3;k++) if(pixels[4*(k*w+u)]<Math.max(235,threshold)) {hits++;break}
         }
         return hits>(x-xs[j]-5)*.67
       })
@@ -173,6 +176,7 @@ function recoverGrids(grids,pixels,w,h) {
     // A strict match may cover only the rows below a merged header.
     if(partial.some(g=>Math.abs(g.xs[0]-l)>9 || Math.abs(g.xs.at(-1)-r)>9 ||
        g.ys.some(y=>!ys.some(v=>Math.abs(v-y)<8)) || g.xs.some(x=>!xs.some(u=>Math.abs(u-x)<8)))) continue
+    if(partial.some(g=>g.xs.length===xs.length && g.ys.length===ys.length)) continue
     for(const g of partial) grids.splice(grids.indexOf(g),1)
     grids.push(grid)
   }

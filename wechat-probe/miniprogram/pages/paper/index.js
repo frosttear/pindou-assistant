@@ -7,6 +7,7 @@ const {providers,suggest}=require('../../review')
 const bookSettings={space:52,margin:36,direction:'portrait',title:'错题集',showSource:false}
 const align=['','left','center','right']
 const faces=['','sans','serif','kai']
+const filledBlank=/([（(])\s*[0-9０-９?？]+(?:[.．]\d+)?\s*([）)])/
 const clone=bridge.structuredClone
 const action=(name,params)=>new Promise((success,fail)=>wx[name]({...params,success,fail}))
 const ask=async(content,title='请确认')=>(await action('showModal',{title,content})).confirm
@@ -50,7 +51,7 @@ Page({
   diagnostics(){wx.navigateTo({url:'/pages/index/index'})},
   choose(e) {
     this.task('选取试卷',async()=>{
-      const res=await action('chooseMedia',{count:1,mediaType:['image'],sourceType:[e.currentTarget.dataset.source]})
+      const res=await action('chooseMedia',{count:1,sizeType:['original'],mediaType:['image'],sourceType:[e.currentTarget.dataset.source]})
       const path=res.tempFiles[0].tempFilePath
       const digest=await shelf.digest(path)
       const saved=digest && shelf.list().find(row=>row.digest===digest)
@@ -87,6 +88,12 @@ Page({
     const sheet=shelf.add(path,doc,turn,digest)
     this.edit(sheet,input)
   },
+  rescan() {
+    this.task('重新识别',async()=>{
+      if(this.save() && await ask('按当前方向重新识别并另存一份，原卷和手工校对仍保留在历史记录。'))
+        await this.scan(this.sheet.path,this.sheet.turn,this.sheet.digest)
+    })
+  },
   rotate() {
     this.task('旋转后重新识别',async()=>{
       if(!this.save())return
@@ -114,7 +121,7 @@ Page({
     this.secret=''
     lib.setSource(input)
     this.undoStack=[]
-    this.setData({screen:'edit',inBook:bookIndex>=0,mode:'print',panel:'text',ai:false,exported:'',
+    this.setData({screen:'edit',framing:false,corner:null,inBook:bookIndex>=0,mode:'print',panel:'text',ai:false,exported:'',
       rows:sheet.doc.rows.map(itemInfo),selected:0,canUndo:false,title:sheet.title})
     this.select(0)
     this.render()
@@ -128,7 +135,7 @@ Page({
       const before=Array.from(item.aiBefore)
       return Array.from(item.text).map((ch,k)=>({ch,changed:ch!==before[k]}))
     })
-    this.setData({selected:i,row,changes,alignment:Math.max(0,align.indexOf(row.align)),face:Math.max(0,faces.indexOf(row.face)),
+    this.setData({selected:i,row,changes,blanks:row.grids?row.items.map(item=>filledBlank.test(item.text)):[],alignment:Math.max(0,align.indexOf(row.align)),face:Math.max(0,faces.indexOf(row.face)),
       previous:i===0,next:i===this.sheet.doc.rows.length-1})
   },
   moveRow(e){this.select(this.data.selected+index(e))},
@@ -142,7 +149,34 @@ Page({
     this.secret=''
     this.setData({panel,ai:false})
   },
-  view(e){this.setData({mode:e.currentTarget.dataset.id});this.render()},
+  view(e){this.setData({mode:e.currentTarget.dataset.id,framing:false,corner:null});this.render()},
+  frame(){
+    this.setData({framing:!this.data.framing,corner:null})
+    this.render()
+  },
+  markCorner(x,y){
+    const a=this.data.corner
+    if(!a){
+      this.setData({corner:{x,y}})
+      this.render()
+      return
+    }
+    const doc=this.sheet.doc
+    const clip=lib.pictureBox(doc,Math.min(a.x,x),Math.min(a.y,y),Math.max(a.x,x),Math.max(a.y,y))
+    if(clip.w<12 || clip.h<12)return toast('范围太小，请点另一个对角')
+    const row=lib.pictureRow(clip)
+    this.setData({mode:'print',panel:'text',framing:false,corner:null,ai:false})
+    this.change(()=>{
+      const pos=doc.rows.findIndex(r=>r.y>row.y)
+      if(doc.layout?.groups){
+        const groups=doc.layout.groups
+        const k=groups.findIndex(g=>doc.rows[g.source].y>row.y)
+        groups.splice(k<0?groups.length:k,0,lib.pageGroup(row,doc.rows.length))
+        doc.rows.push(row)
+      }else doc.rows.splice(pos<0?doc.rows.length:pos,0,row)
+      this.setData({selected:doc.rows.indexOf(row)})
+    })
+  },
   render() {
     const canvas=this.canvas
     if(!canvas) return
@@ -169,6 +203,12 @@ Page({
       }
     } else {
       c.drawImage(this.image,0,0,w,h)
+      if(this.data.framing && this.data.corner){
+        const {x,y}=this.data.corner
+        c.fillStyle='#6942dc'
+        c.fillRect(x-16,y-2,32,4)
+        c.fillRect(x-2,y-16,4,32)
+      }
       if(this.data.mode==='regions')doc.rows.forEach((row,i)=>{
         for(const item of row.clip?[row.clip]:row.items){
           const {x,y,w,h}=item
@@ -186,11 +226,12 @@ Page({
     this.point=t && {x:t.x,y:t.y}
   },
   tap(e) {
-    if(this.data.screen!=='edit'||!this.targets.length)return
+    if(this.data.screen!=='edit'||(!this.targets.length && !this.data.framing))return
     wx.createSelectorQuery().in(this).select('#preview').boundingClientRect(box=>{
       if(!box)return
       const x=(this.point?.x??e.detail.x)*this.viewSize.w/box.width
       const y=(this.point?.y??e.detail.y)*this.viewSize.h/box.height
+      if(this.data.framing)return this.markCorner(x,y)
       const hit=this.targets.filter(t=>x>=t.x-2 && x<=t.x+t.w+2 && y>=t.y-2 && y<=t.y+t.h+2)
         .sort((a,b)=>a.w*a.h-b.w*b.h)[0]
       if(!hit)return
@@ -210,7 +251,7 @@ Page({
   changed(){
     this.dirty=true
     this.setData({rows:this.sheet.doc.rows.map(itemInfo),canUndo:!!this.undoStack.length,exported:''})
-    this.select(this.data.selected)
+    this.select(Math.min(this.data.selected,this.sheet.doc.rows.length-1))
     this.render()
     this.save()
   },
@@ -226,6 +267,14 @@ Page({
       item.text=value;item.asText=true;item.manual=true;delete item.aiBefore
     })
   },
+  blank(e) {
+    const i=index(e)
+    this.change(row=>{
+      const item=row.items[i]
+      item.text=item.text.replace(new RegExp(filledBlank,'g'),'$1　　$2')
+      item.manual=true;item.asText=true;delete item.aiBefore
+    })
+  },
   restore(e) {
     const i=index(e),prop=e.currentTarget.dataset.prop
     this.change(r=>{
@@ -238,7 +287,7 @@ Page({
   style(e) {
     const k=e.currentTarget.dataset.key,v=Number(e.detail.value)
     this.change(row=>{
-      const x=k==='face'?faces[v]:k==='align'?align[v]:v
+      const x=k==='pictureTone'?{strength:v}:k==='face'?faces[v]:k==='align'?align[v]:v
       const groups=this.sheet.doc.layout?.groups?.filter(g=>g.source===this.data.selected)||[]
       for(const obj of [row,...groups]){
         if(x==='' || (!v && k==='size'))delete obj[k]

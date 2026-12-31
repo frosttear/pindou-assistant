@@ -9,12 +9,12 @@ const assert=require('node:assert/strict')
       const c=document.createElement('canvas')
       const w=c.width=900,h=c.height=1160
       const pen=c.getContext('2d',{willReadFrequently:true})
-      function sample(xs,rows,slope,closed=true) {
+      function sample(xs,rows,slope,closed=true,faint=false) {
         pen.fillStyle='white';pen.fillRect(0,0,w,h)
         pen.save()
         pen.transform(1,slope,-slope,1,0,300)
         function line(x,y,u,v,color='#555') {
-          pen.strokeStyle=color;pen.lineWidth=1.6
+          pen.strokeStyle=faint?'#e2e2e2':color;pen.lineWidth=1.6
           pen.beginPath();pen.moveTo(x,y);pen.lineTo(u,v);pen.stroke()
         }
         const end=rows.length*48+48
@@ -33,10 +33,13 @@ const assert=require('node:assert/strict')
         sample([140,320,498,735],[[true,true,false]],-.04),
         sample([120,330,520,730],[[false,true,true],[true,true,true],[true,true,true]],0),
         sample([90,315,610,740],[[true,true,true]],.03,false),
-        sample([100,360,600],[],.02)
+        sample([100,360,600],[],.02),
+        sample([105,310,520,710],[[true,true,true]],.01,true,true),
+        sample([105,310,520,710],[[true,true,true]],.01,false,true)
       ]
     })
-    assert.deepEqual(grids.map(v=>v.length),[1,1,1,0,0])
+    assert.deepEqual(grids.map(v=>v.length),[1,1,1,0,0,1,0])
+    assert.equal(grids[5][0].xs.length,4)
     assert.deepEqual(grids[0][0].cuts,[[false,true,true,true]])
     assert.deepEqual(grids[1][0].cuts,[[true,true,false]])
     assert.deepEqual(grids[2][0].cuts,[[false,true,true],[true,true,true],[true,true,true]])

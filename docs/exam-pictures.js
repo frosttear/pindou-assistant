@@ -132,14 +132,29 @@ function detectPictures(doc,input=source) {
   // A route consists of disconnected icons, measurement labels and stops.
   // Keep these together, clipping before the adjacent question or answer.
   for(let i=1;i<rows.length;i++) {
-    const top=rows[i-1],bottom=rows[i]
-    if(top.type!=='示意图' || bottom.type!=='示意图' || top.figure || bottom.figure ||
-      top.items.filter(v=>/\d\s*(m|米|km)$/i.test(v.text)).length<2 || bottom.items.length<3) continue
+    const bottom=rows[i]
+    if(bottom.items.length<3 || bottom.figure || bottom.clip || bottom.grids || bottom.pair) continue
+    // An icon or a segment of the connector can appear as its own OCR row.
+    // Only bridge short noise, never a line of prose or a table.
+    let j=i-1
+    while(j>0 && i-j<=2 && !rows[j].clip && !rows[j].grids &&
+      rows[j].items.every(v=>/^[^\p{L}\p{N}]{0,3}$/u.test(v.text))) j--
+    const top=rows[j]
+    if(top.figure || top.clip || top.grids || top.pair || bottom.y-top.y>w*.1) continue
+    const lengths=top.items.filter(v=>/^\s*\d+(?:[.．]\d+)?\s*(?:[ckm]?m|米|千米|公里|厘米|毫米)\s*$/i.test(v.text))
+    if(lengths.length<2) continue
+    if(top.type!=='示意图' || bottom.type!=='示意图') {
+      // Check the alternating positions of labels and stops even when OCR
+      // classified the distances as arithmetic and the names as prose.
+      const stops=bottom.items.filter(v=>/^[\p{L}\d]{1,8}$/u.test(v.text.trim())).sort((a,b)=>a.x-b.x)
+      if(stops.length<3 || bottom.items.some(v=>v.text.length>10) ||
+        stops.filter((v,k)=>k && lengths.some(m=>m.x>stops[k-1].x && m.x<v.x)).length<2) continue
+    }
     const labels=[...top.items,...bottom.items]
     const pad=bottom.y-top.y
-    const l=Math.min(...labels.map(v=>v.x-v.w/2))-pad*.95
+    const l=Math.min(...labels.map(v=>v.x-v.w/2))-pad*.6
     const r=Math.max(...labels.map(v=>v.x+v.w/2))+pad*1.65
-    const t=Math.max(top.y-pad*1.1,rows[i-2]?rows[i-2].y+pad*.5:0)
+    const t=Math.max(top.y-pad*1.32,rows[j-1]?rows[j-1].y+pad*.5:0)
     const b=Math.min(bottom.y+pad*.54,rows[i+1]?rows[i+1].y-pad*.5:h)
     if(t>=top.y || b<=bottom.y) continue
     const box=pictureBox(doc,l,t,r,b)
