@@ -121,16 +121,20 @@ function regionBoxes(row) {
   if(row.answerCells) return row.answerCells
   // Show a single outline for stacked lines sharing a cell. Keep the
   // original items separate for picking and editing each line.
-  if(row.grids?.some(g=>g.cuts)) {
+  const sourceIndex=draft?.rows.indexOf(row)
+  const overrides=row.grids && draft?.layout?.groups?.find(g=>g.source===sourceIndex)?.borders
+  if(row.grids && (overrides || row.grids.some(g=>g.cuts))) {
     const boxes=[]
-    for(const g of row.grids) {
+    for(const [table,g] of row.grids.entries()) {
       const items=row.items.slice(g.offset,g.offset+g.count)
-      if(!g.cuts) {boxes.push(...items);continue}
+      if(g.top<g.ys[0] || (!g.cuts && !overrides)) {boxes.push(...items);continue}
       const cols=g.xs.length-1,above=[]
       for(const [k,item] of items.entries()) {
         const col=k%cols,prev=above[col]
         const hidden=i=>!!i.cellBackup && !i.text
-        if(prev && g.cuts[Math.floor(k/cols)-1]?.[col]===false && hidden(prev)===hidden(item)) {
+        const i=Math.floor(k/cols)
+        const visible=overrides?.[[table,'h',i,col].join(':')]??g.cuts?.[i-1]?.[col]
+        if(prev && visible===false && hidden(prev)===hidden(item)) {
           const top=prev.y-prev.h/2
           prev.h=item.y+item.h/2-top
           prev.y=top+prev.h/2
@@ -142,7 +146,11 @@ function regionBoxes(row) {
     }
     return boxes
   }
-  return row.clip && !row.redraw?[row.clip]:row.items.flatMap(i=>i.answer?[i,i.answer]:[i])
+  return row.clip && !row.redraw?[row.clip]:row.items.flatMap((item,j)=>{
+    if(!item.answer) return [item]
+    const restored=draft?.layout?.hiddenRules?.[sourceIndex+':'+j]==='restore'
+    return [item,restored?{...item.answer,restore:true}:item.answer]
+  })
 }
 function drawRegions(pen,c) {
   pen.scale(c.width/draft.w,c.height/draft.h)
@@ -262,6 +270,10 @@ $('paperPreview').onclick=e=>{
       }
       const item=draft.rows[hit].items.find(({answer:a})=>a && Math.abs(a.x-x)<=a.w/2 && Math.abs(a.y-y)<=a.h/2)
       if(item) {
+        if(draft.layout?.hiddenRules?.[hit+':'+draft.rows[hit].items.indexOf(item)]==='restore') {
+          layoutMessage('这段文字已还原。如需重新设为填空，请在调整版面里点选文字并恢复横线。')
+          return
+        }
         item.answer.restore=!item.answer.restore
         syncRegions();refreshPaper();recentExams.changed()
         return
@@ -272,6 +284,7 @@ $('paperPreview').onclick=e=>{
   }
   if(!['print','compare'].includes(paperView)) return
   const x=(e.clientX-r.left)*c.width/r.width/2,y=(e.clientY-r.top)*c.height/r.height/2
+  if(pageEditor.tapEdge(x,y)) return
   const region=paperTarget(c,x,y)
   if(pageEditor.active) return pageEditor.pick(region)
   const target=c.symbols?.find(t=>Math.abs(t.x-x)<t.radius && Math.abs(t.y-y)<7)

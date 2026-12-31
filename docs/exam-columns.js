@@ -113,6 +113,71 @@ const pageEditor=(()=>{
     if(value==null) delete widths[selection.key]
     else widths[selection.key]=value
   }
+  function lineControls(rule) {
+    const key=selection.key,answer=selection.item.answer
+    const cancelled=draft.layout.hiddenRules?.[key]
+    if(!rule && !cancelled) return
+    const row=document.createElement('div')
+    row.className='ruleAction'
+    function option(title,value) {
+      const button=document.createElement('button')
+      button.textContent=title
+      button.onclick=()=>edit(()=>{
+        const hidden=draft.layout.hiddenRules??={}
+        if(value) hidden[key]=value
+        else delete hidden[key]
+      },()=>{draw(false);if(answer && raw && $('partition').checked) syncRegions()})
+      row.append(button)
+    }
+    if(cancelled) option('恢复横线',null)
+    else {
+      option('取消横线','hide')
+      if(answer?.text) option('取消横线并还原「'+answer.text+'」','restore')
+    }
+    tools.prepend(row)
+  }
+  function activeCell() {
+    const cells=paper.regions.filter(r=>r.id===current && r.sides)
+    return cells.find(r=>r.item===selectedItem)||cells[0]
+  }
+  function toggleEdge(edge) {
+    const cell=paper.regions.find(r=>r.item===selectedItem && r.sides?.includes(edge)) ||
+      paper.regions.find(r=>r.sides?.includes(edge))
+    if(!cell) return
+    current=edge.id
+    selectedItem=cell.item
+    selectedLine=0
+    const group=draft.layout.groups[current]
+    edit(()=>{
+      const overrides=group.borders??={}
+      if(edge.visible===edge.original) overrides[edge.key]=!edge.visible
+      else delete overrides[edge.key]
+    },()=>draw(false))
+  }
+  function borderControls(active,group) {
+    const cell=activeCell()
+    if(!cell) return
+    const box=document.createElement('div'),title=document.createElement('strong')
+    box.className='borderTools'
+    title.textContent='表格线 · '+(active.grids.length>1?'表 '+(cell.table+1)+' · ':'')+cell.item.label
+    const reset=document.createElement('button')
+    reset.textContent='恢复原表格线'
+    reset.disabled=!Object.keys(group.borders||{}).length
+    reset.onclick=()=>edit(()=>{delete group.borders},()=>draw(false))
+    box.append(title,reset)
+    const buttons=document.createElement('div')
+    cell.sides.forEach((edge,index)=>{
+      const b=document.createElement('button')
+      b.textContent=(edge.visible?'隐藏':'补画')+'上右下左'[index]+'边线'
+      b.classList.toggle('missingEdge',!edge.visible)
+      b.onclick=()=>toggleEdge(edge)
+      buttons.append(b)
+    })
+    const hint=document.createElement('small')
+    hint.textContent='点选单元格调整四边，也可直接点实线隐藏、点虚线补回。'
+    box.append(buttons,hint)
+    tools.prepend(box)
+  }
   function ruleControls(rule) {
     const row=document.createElement('div'),label=document.createElement('label')
     const spin=document.createElement('div'),input=document.createElement('input')
@@ -551,6 +616,8 @@ const pageEditor=(()=>{
     tools.prepend(...positions)
     const rule=selectedRule()
     if(rule) ruleControls(rule)
+    if(selection) lineControls(rule)
+    if(active.grids) borderControls(active,group)
     if(center) reveal()
   }
   $('paperMargin').onchange=e=>edit(()=>draft.layout.margin=Number(e.target.value))
@@ -578,12 +645,19 @@ const pageEditor=(()=>{
       draft.rows[prev.added].keep=false
       renderParts()
     }
+    const oldRules=draft.layout.hiddenRules
     draft.layout=JSON.parse(prev.layout)
+    if(raw && $('partition').checked && JSON.stringify(oldRules)!==JSON.stringify(draft.layout.hiddenRules)) syncRegions()
     current=prev.current
     draw()
     recentExams.changed()
   }
-  $('resetPage').onclick=()=>edit(()=>{delete draft.layout;current=0})
+  $('resetPage').onclick=()=>edit(()=>{
+    const changed=draft.layout.hiddenRules
+    delete draft.layout
+    current=0
+    if(changed && raw && $('partition').checked) syncRegions()
+  })
   return {
     get active(){return !panel.hidden},
     clear(){
@@ -613,6 +687,21 @@ const pageEditor=(()=>{
         locateField(regions.find(r=>r.item===selectedItem)||regions[0])
       }
     },
+    tapEdge(x,y){
+      if(panel.hidden || browse) return false
+      // Keep the centre of a small cell available for ordinary selection.
+      const radius=Math.min(4.5,4*paper.width/(2*paper.getBoundingClientRect().width))
+      let best,dist=radius
+      for(const e of paper.edges||[]) {
+        if(e.id!==current) continue
+        const gap=Math.hypot(Math.max(e.x-x,0,x-e.endX),Math.max(e.y-y,0,y-e.endY))
+        if(gap<dist) {best=e;dist=gap}
+      }
+      if(!best) return false
+      toggleEdge(best)
+      showBlock()
+      return true
+    },
     pick(target){
       if(!target) return
       current=target.id
@@ -628,6 +717,24 @@ const pageEditor=(()=>{
       const pen=canvas.getContext('2d')
       pen.save()
       pen.setTransform(2,0,0,2,0,0)
+      const cell=activeCell()
+      if(cell) {
+        pen.fillStyle='#794cff26'
+        pen.fillRect(cell.x,cell.y-cell.size/2,cell.width,cell.size)
+        if(!browse) {
+          pen.strokeStyle='#794cff'
+          pen.lineWidth=1.3
+          for(const edge of canvas.edges) if(edge.id===current && !edge.visible) {
+            pen.setLineDash([4,3])
+            pen.beginPath()
+            pen.moveTo(edge.x,edge.y)
+            pen.lineTo(edge.endX,edge.endY)
+            pen.stroke()
+          }
+        }
+        pen.restore()
+        return
+      }
       pen.fillStyle='#794cff22'
       pen.strokeStyle='#794cff'
       for(const r of canvas.regions) if(r.id===current && (r.line??0)===selectedLine) {

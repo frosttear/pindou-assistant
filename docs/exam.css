@@ -286,3 +286,10 @@ nav h1 small{font-size:12px;font-weight:600;color:#603bc6;background:#f0ebff;bor
 .layoutMarker summary{cursor:pointer;color:var(--accent);font-weight:600}
 #blockTools .layoutMarker input{width:100px;margin:0}
 #pageEditor .layoutMarker button:first-of-type{background:var(--accent);color:white}
+
+.borderTools,.ruleAction{margin:8px 0;padding:9px;background:#f6f4ff;border-radius:10px;font-size:14px}
+.borderTools>div{display:grid;grid-template-columns:repeat(2,1fr);gap:5px;margin:6px 0}
+.borderTools small{color:#554f69;line-height:1.5}
+#pageEditor .borderTools>div button{margin:0;justify-content:center;padding:7px 1px;min-height:42px;background:white;border:1px solid #d6cee9}
+#pageEditor .borderTools>div .missingEdge{color:white;background:var(--accent)}
+#pageEditor .ruleAction button{min-height:40px;overflow-wrap:anywhere;background:white;border:1px solid #d6cee9}

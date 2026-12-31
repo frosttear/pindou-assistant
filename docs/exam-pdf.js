@@ -423,7 +423,7 @@ const nativeExam=(()=>{
       })
       return bands.filter(b=>b.items.length)
     })
-    const margin=layout?.margin||42,width=pw-2*margin,blocks=[],lines=[],pictures=[],rules=[]
+    const margin=layout?.margin||42,width=pw-2*margin,blocks=[],lines=[],pictures=[],rules=[],edges=[]
     examStructure.guides(groups,doc,width)
     examFormat.apply(groups,doc)
     const metrics=surface(1,1)
@@ -488,7 +488,7 @@ const nativeExam=(()=>{
       return result
     }
     const moves=offsets(layout?.itemMoves),answerMoves=offsets(layout?.answerMoves)
-    const widths=offsets(layout?.ruleWidths)
+    const widths=offsets(layout?.ruleWidths),hidden=offsets(layout?.hiddenRules)
     const rightMoves=layout?.rightAnswerMoves?offsets(layout.rightAnswerMoves):answerMoves
     function dx(item,side) {
       const offsets=side===1?rightMoves:side===0?answerMoves:moves
@@ -590,7 +590,8 @@ const nativeExam=(()=>{
       for(const item of items) {
         const offset=Math.min(skip,item.text.length)
         skip-=offset
-        if(offset<item.text.length) parts.push({item,offset,text:item.text.slice(offset)})
+        const tail=hidden.get(item)==='restore'?item.answer?.text||'':''
+        if(offset<item.text.length || tail) parts.push({item,offset,text:item.text.slice(offset)+tail})
       }
       metrics.font=(size*unit)+'px '+faceName(row.face||row.autoFace)+', sans-serif'
       if(row.letterStops && parts.length===row.letterStops.length+1 && row.letterStops.at(-1)-shift<span-4) {
@@ -601,7 +602,7 @@ const nativeExam=(()=>{
         })
         return
       }
-      if(row.blankStops && parts.length===row.blankStops.length && row.blankStops[0][0]-shift>indent+16) {
+      if(row.blankStops && !parts.some(p=>hidden.has(p.item)) && parts.length===row.blankStops.length && row.blankStops[0][0]-shift>indent+16) {
         let start=plan?indent:0
         parts.forEach(({item,text,offset},j)=>{
           const [from,end]=row.blankStops[j].map(x=>x-shift)
@@ -620,6 +621,7 @@ const nativeExam=(()=>{
         return
       }
       const gaps=parts.map(({item,text},j)=>{
+        if(hidden.has(item)) return 0
         if(item.underline) return item.underline*(row.sourceScale||width/doc.w)+6
         const end=text.match(/[（(](\s*)$/),start=parts[j+1]?.text.match(/^(\s*)[）)]/)
         if(!end || !start) {
@@ -655,7 +657,7 @@ const nativeExam=(()=>{
           block(item,x,available-blank,size)
           Object.assign(blocks.at(-1),{text,offset})
         }
-        if(item.underline) {
+        if(item.underline && !hidden.has(item)) {
           const extra=underline(item,x+available-blank+2,x+available-4,size,spare)
           if(item.answer?.restore && item.answer.text) {
             block(item,x+available-blank+2,Math.max(1,blank-6+extra),size,true)
@@ -670,7 +672,7 @@ const nativeExam=(()=>{
     // Keep the measured span as the default. Store only explicit overrides,
     // in PDF points, and reserve space for the remainder of the line.
     function underline(item,from,to,em,spare) {
-      if(to<=from) return 0
+      if(to<=from || hidden.has(item)) return 0
       const x=from+dx(item),base=y+Math.max(6.5,em*.59)*unit
       const auto=to-from,max=Math.max(auto,Math.min(pw-4-x,auto+spare))
       const length=Math.min(max,widths.get(item)||auto)
@@ -803,23 +805,36 @@ const nativeExam=(()=>{
         const mid=y,scale=Math.min(row.tableScale??.94,width/row.width)
         const origin=margin+(row.tableX==null?(width-row.width*scale)/2:Math.min(row.tableX,width-row.width*scale))
         const X=x=>origin+(x-row.left)*scale
-        for(const {xs,ys,offset,count,top,cuts} of row.grids) {
+        for(const [table,{xs,ys,offset,count,top,cuts}] of row.grids.entries()) {
           const depth=ys.length-1+Number(top<ys[0])
           const Y=v=>mid-height/2+6*unit+(v-top)/(ys.at(-1)-top)*(height-16*unit)*depth/row.depth
-          for(const x of xs) lines.push([X(x),Y(ys[0]),X(x),Y(ys.at(-1))])
-          for(const [k,v] of ys.entries()) {
-            const cut=cuts?.[k-1]
-            if(!cut) lines.push([X(xs[0]),Y(v),X(xs.at(-1)),Y(v)])
-            else cut.forEach((draw,j)=>{
-              if(draw) lines.push([X(xs[j]),Y(v),X(xs[j+1]),Y(v)])
-            })
+          // One edge belongs to both adjacent cells. Use grid indices for
+          // saved edits so changes to zoom, margins and page size are safe.
+          const borders=new Map(),cols=xs.length-1
+          function edge(axis,i,j) {
+            const key=[table,axis,i,j].join(':')
+            if(borders.has(key)) return borders.get(key)
+            const horizontal=axis==='h',original=!horizontal || cuts?.[i-1]?.[j]!==false
+            const visible=row.borders?.[key]??original
+            const x=X(xs[j]),v=Y(ys[i])
+            const endX=horizontal?X(xs[j+1]):x,endY=horizontal?v:Y(ys[i+1])
+            const segment={id:row.id,key,original,visible,x,y:v,endX,endY}
+            if(visible) lines.push([x,v,endX,endY])
+            edges.push(segment)
+            borders.set(key,segment)
+            return segment
           }
-          for(const item of items.slice(offset,offset+count)) {
+          // Labels outside multiplication grids are separate from their cells.
+          const labelled=top<ys[0]
+          for(const [k,item] of items.slice(offset,offset+count).entries()) {
+            const pos=k-(labelled?cols:0),stride=cols+Number(labelled)
+            const i=Math.floor(pos/stride),j=pos%stride-Number(labelled)
+            const sides=i>=0 && j>=0?[edge('h',i,j),edge('v',i,j+1),edge('h',i+1,j),edge('v',i,j)]:null
             y=Y(item.gridY??item.y)
             const span=Math.max(1,item.w*scale-2)
             block(item,X(item.x)-span/2,span,10.5,true)
             // Empty cells must remain selectable across the whole interior.
-            blocks.at(-1).cell={x:X(item.x)-span/2,width:span,size:Y(item.y+item.h/2)-Y(item.y-item.h/2)}
+            blocks.at(-1).cell={sides,table,x:X(item.x)-span/2,width:span,size:Y(item.y+item.h/2)-Y(item.y-item.h/2)}
           }
         }
         y=mid
@@ -909,10 +924,10 @@ const nativeExam=(()=>{
       if(decorated.some(other=>other!==b && overlaps(other.x,other.y-other.size*.55,other.available,other.size*1.1)) ||
         pictures.some(pic=>overlaps(pic.x,pic.y,pic.w,pic.h))) delete b.badge
     }
-    return {pw,ph,blocks:decorated,lines,pictures,rules,groups,checkSymbols}
+    return {pw,ph,blocks:decorated,lines,pictures,rules,edges,groups,checkSymbols}
   }
   function preview(doc,canvas) {
-    const {pw,ph,blocks,lines,pictures,rules,groups,checkSymbols}=typeset(doc)
+    const {pw,ph,blocks,lines,pictures,rules,edges,groups,checkSymbols}=typeset(doc)
     canvas.formats=new Map(groups.map(r=>[r.id,{autoSize:r.autoSize,autoIndent:r.regionIndent??(r.numbering && !r.numbering.letter?null:r.autoIndent),autoRight:r.autoRight,numbered:!!r.numbering,autoAlign:r.autoAlign,autoBold:r.autoBold,autoFace:r.autoFace}]))
     if(!canvas.loadingFace) {
       const pending=pendingFaces(blocks)
@@ -928,6 +943,7 @@ const nativeExam=(()=>{
     const c=canvas.getContext('2d')
     canvas.symbols=checkSymbols
     canvas.rules=rules
+    canvas.edges=edges
     canvas.regions=[]
     c.scale(2,2)
     c.fillStyle='white';c.fillRect(0,0,pw,ph)

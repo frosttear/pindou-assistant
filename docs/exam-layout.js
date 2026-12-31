@@ -175,6 +175,15 @@ function examLayout({lines,w,h,ctx,grids=[]},canvas) {
   const graphics=[]
   // Long horizontal edges above and below a set of aligned cells identify
   // a table. Project near-vertical edges through all its rows to find columns.
+  // Reserve grid borders before looking for blanks. A long border may be
+  // detected as several short, offset segments on a tilted photograph.
+  const frames=grids.flatMap(row=>row.grids||[])
+  const border=(l,r,y)=>frames.some(({xs,ys,slope=0})=>{
+    const a=Math.max(l,xs[0]),b=Math.min(r,xs.at(-1))
+    if(b-a<(r-l)*.6) return false
+    const at=y-slope*(a+b-xs[0]-xs.at(-1))/2
+    return ys.some(v=>Math.abs(v-at)<=5)
+  })
   const rules=[],shortRules=[]
   for(let y=1;y<h-1;y++) {
     let from=-1,end=-1
@@ -184,6 +193,7 @@ function examLayout({lines,w,h,ctx,grids=[]},canvas) {
         end=x
       }
       if(from>=0 && (x-end>4 || x===w-1)) {
+        if(end-from>w*.09 && border(from,end,y)) {from=-1;continue}
         if(end-from>w*.09) shortRules.push({from,end,y})
         if(end-from>w*.32) {
           const prev=rules.at(-1)
@@ -268,7 +278,7 @@ function examLayout({lines,w,h,ctx,grids=[]},canvas) {
     const center=positions[prefix.offset]
     if(center!=null && positions.length===row.text.length) row.labelWidth=center-start
   }
-  separateBlanks(rows,w,h,data)
+  separateBlanks(rows,w,h,data,border)
   for(const row of rows) if(row.letterList) row.type='题干'
   for(const row of rows) for(const item of row.items) {
     examEmphasis.detect(item,w,h,data)
@@ -501,9 +511,14 @@ function buildRegionMask(doc,canvas) {
   const answerCells=rows.filter(row=>!row.keep && row.answerCells).flatMap(row=>row.answerCells)
   for(const cell of answerCells) rect(cell.x,cell.y,cell.w,cell.h,2)
   const answerLines=[]
-  for(const row of rows) if(row.keep) for(const {answer:a} of row.items) if(a && !a.restore) {
+  for(const [i,row] of rows.entries()) if(row.keep) for(const [j,{answer:a}] of row.items.entries()) if(a && !a.restore) {
+    const cancelled=doc.layout?.hiddenRules?.[i+':'+j]
+    if(cancelled==='restore') {
+      rect(a.x,a.y,a.w,a.h,1)
+      continue
+    }
     rect(a.x,a.y+3,a.w,a.h+6,2)
-    answerLines.push([a.l,a.top,a.r,a.end])
+    if(!cancelled) answerLines.push([a.l,a.top,a.r,a.end])
   }
   return {w,h,mask,answerLines,answerCells,pronunciation:rows.some(row=>row.items.some(i=>i.phonetic))}
 }
