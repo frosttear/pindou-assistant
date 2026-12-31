@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>试卷去手写 v48 · 豆格</title>
-<link rel="stylesheet" href="exam.css?v=48">
+<title>试卷去手写 v49 · 豆格</title>
+<link rel="stylesheet" href="exam.css?v=49">
 </head>
 <body>
 <header><nav>
 <a href="index.html"><svg viewBox="0 0 13 11" width="34"><path fill="#794cff" d="M2 0h3v1h1v1h1V1h1V0h3v1h1v1h1v3h-1v1h-1v1h-1v1H9v1H8v1H7v1H6v-1H5V9H4V8H3V7H2V6H1V5H0V2h1V1h1"/><path fill="white" d="M2 2h2v1H3v1H2z"/></svg>豆格</a>
-<h1>试卷去手写 <small>v48</small></h1><a class="back" href="index.html">拼豆图纸</a>
+<h1>试卷去手写 <small>v49</small></h1><a class="back" href="index.html">拼豆图纸</a>
 <button class="primary" id="save" data-i="download">排版 PDF</button>
 </nav></header>
 <main>
@@ -109,12 +109,12 @@
 <label>纸张方向<select id="paperDirection"><option value="">自动</option><option value="portrait">纵向</option><option value="landscape">横向</option></select></label>
 <label>页边距<select id="paperMargin"><option value="24">窄</option><option value="42">标准</option><option value="60">宽</option></select></label>
 </div>
-<p><span id="detectedLayout"></span>点选横线可取消，点表格线可隐藏，点虚线可补回。点选题干后展开「标题序号」可设置一至四级编号。文字和配图可左右拖动、吸附对齐，键盘 ← → 每次微调 1 pt。选中填空横线后可拖动右端调长度。修改会同步到 PDF。</p>
+<p><span id="detectedLayout"></span>点选横线可取消，点表格线可隐藏，点虚线可补回。点选题干或配图后展开「标题序号」可设置一至四级编号。选中配图后拖四角缩放。文字和配图可左右拖动、吸附对齐，键盘 ← → 每次微调 1 pt。选中填空横线后可拖动右端调长度。修改会同步到 PDF。</p>
 <select id="pageBlock" aria-label="选择排版区域"></select>
 <div id="blockTools"></div>
 </div>
 <div id="proofList"><button id="comparePdf" hidden>下载单页对照 PDF（含原图）</button><div class="picture-tools"><h3>自动分区</h3><button id="addPicture">＋ 从原图框选配图</button></div>
-<p>输入或选中拼音（如 da）可直接选声调。点电子版文字可定位校对框，切到「调整版面」可编辑该段。在分区图中点红框恢复、点绿框忽略。下划线上方可单独恢复填写内容。点「本行缩进」调整左右留白。点冒号或在输入框选中单个英数、标点可切换半角和全角。点算式中的紫色符号单独替换，或在文本框内改字。请核对数字、运算符和图表。橙色标出需优先检查的内容。</p>
+<p>输入或选中拼音（如 da）可直接选声调。点电子版单元格或下方对应输入框可编辑表格。点电子版文字可定位校对框，切到「调整版面」可编辑该段。在分区图中点红框恢复、点绿框忽略。下划线上方可单独恢复填写内容。点「本行缩进」调整左右留白。点冒号或在输入框选中单个英数、标点可切换半角和全角。点算式中的紫色符号单独替换，或在文本框内改字。请核对数字、运算符和图表。橙色标出需优先检查的内容。</p>
 <div class="model-tools">
 <button id="proofModel">大模型校对设置</button>
 <button id="runModel" hidden>重新校对</button><button id="undoModel" hidden>撤销全部模型修改</button>
@@ -138,6 +138,14 @@
 </div>
 </article>
 </main>
+<dialog id="cropDialog" aria-labelledby="cropTitle">
+<div class="cellHead"><h2 id="cropTitle">裁剪配图</h2><button id="cancelCrop" autofocus>取消</button></div>
+<p>拖动边线或四角保留框内部分。下方可按原图像素微调。</p>
+<div id="cropStage"><div id="cropBounds"><i></i><i></i><i></i><i></i></div></div>
+<div class="cellHead"><small>各边裁去的像素</small><output id="cropSize"></output></div>
+<div id="cropEdges"></div>
+<div class="cellHead"><button id="resetCrop">恢复完整配图</button><button id="applyCrop" class="primary">应用裁剪</button></div>
+</dialog>
 <dialog id="pictureDialog" aria-labelledby="pictureTitle">
 <h3 id="pictureTitle">从原图框选配图</h3>
 <p>拖动框选，重画可调整。框内的手写、批注也会保留。</p>
@@ -154,7 +162,7 @@
 <button class="primary">确定</button>
 </div>
 <button type="button" id="clearCellDigits" hidden>只清空括号内数字</button>
-<button type="button" id="cellSymbol" hidden>替换符号</button>
+<div id="cellSymbols"></div>
 </form>
 </dialog>
 <dialog id="operatorPicker" aria-labelledby="symbolTitle">
@@ -209,12 +217,12 @@
 <script src="exam-layout.js?v=47"></script>
 <script src="exam-words.js?v=47"></script>
 <script src="exam-numbers.js?v=43"></script>
-<script src="exam-pdf.js?v=48"></script>
+<script src="exam-pdf.js?v=49"></script>
 <script src="exam.js?v=34"></script>
-<script src="exam-columns.js?v=48"></script>
-<script src="exam-pictures.js?v=48"></script>
+<script src="exam-columns.js?v=49"></script>
+<script src="exam-pictures.js?v=49"></script>
 <script src="exam-compare.js?v=34"></script>
-<script src="exam-review.js?v=48"></script>
+<script src="exam-review.js?v=49"></script>
 <script src="exam-corrections.js?v=7"></script>
 <script src="exam-api.js?v=34"></script>
 <script src="exam-recent.js?v=42"></script>

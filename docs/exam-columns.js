@@ -12,7 +12,9 @@ function printableGroups(doc) {
     const items=group.refs.filter(([i])=>doc.rows[i].keep).map(([i,j])=>doc.rows[i].items[j])
       .filter(i=>base.clip || base.grids || i.manual || !clips.some(c=>
         Math.abs(i.x-c.x)<c.w/2 && Math.abs(i.y-c.y)<c.h/2 && i.w<c.w*1.25))
-    return {...base,...group,id,items}
+    const row={...base,...group,id,items}
+    if(base.clip && group.crop) row.clip=group.crop
+    return row
   }).filter(row=>(row.grids || row.clip)?row.items.length:row.items.some(i=>i.text.trim()))
 }
 // Wrapped columns and the lines beside a figure share a layout group.
@@ -98,7 +100,7 @@ const pageEditor=(()=>{
     $('moveLeft').disabled=$('moveRight').disabled=browse || !selection
   }
   function geometry() {
-    return [...paper.regions,...paper.rules]
+    return [...paper.regions.filter(r=>!r.imageMarker),...paper.rules]
   }
   $('snapMove').onclick=()=>{
     const b=$('snapMove')
@@ -171,7 +173,10 @@ const pageEditor=(()=>{
     reset.textContent='恢复原表格线'
     reset.disabled=!Object.keys(group.borders||{}).length
     reset.onclick=()=>edit(()=>{delete group.borders},()=>draw(false))
-    box.append(title,reset)
+    const content=document.createElement('button')
+    content.textContent='编辑单元格'
+    content.onclick=()=>editTableCell(cell.item,cell)
+    box.append(title,content,reset)
     const buttons=document.createElement('div')
     cell.sides.forEach((edge,index)=>{
       const b=document.createElement('button')
@@ -311,7 +316,7 @@ const pageEditor=(()=>{
     const x=(e.clientX-box.left)*scale,y=(e.clientY-box.top)*paper.height/(2*box.height)
     const handle=!whole && paper.rules.find(r=>Math.hypot(r.x+r.width-x,r.y-y)<Math.min(12,7*scale))
     const target=handle || paperTarget(paper,x,y)
-    if(!target?.item) return
+    if(!target?.item || target.imageMarker) return
     paper.setPointerCapture(e.pointerId)
     drag={resize:!!handle,pointer:e.pointerId,x:e.clientX,y:e.clientY,scale,target}
   })
@@ -354,7 +359,136 @@ const pageEditor=(()=>{
     suppressClick=false
     e.stopImmediatePropagation()
   },true)
+  // Real handles can opt out of touch scrolling without blocking vertical
+  // swipes over the rest of the sheet. All dimensions stay in PDF points.
+  const outline=document.createElement('div')
+  outline.className='imageOutline'
+  outline.hidden=true
+  paper.after(outline)
+  const pictureRegion=()=>paper.regions?.find(r=>r.id===current && r.image)
+  function placeCorners() {
+    const r=!panel.hidden && !browse && selection?.picture && pictureRegion()
+    outline.hidden=!r
+    if(!r) return
+    const scale=2*paper.clientWidth/paper.width
+    Object.assign(outline.style,{left:paper.offsetLeft+r.x*scale+'px',
+      top:paper.offsetTop+(r.y-r.size/2)*scale+'px',width:r.width*scale+'px',height:r.size*scale+'px'})
+    outline.style.setProperty('--grip',Math.max(16,Math.min(30,Math.min(r.width,r.size)*scale))+'px')
+  }
+  new ResizeObserver(placeCorners).observe(paper)
+  function startCorner(e,west,north) {
+    const r=pictureRegion()
+    if(!r || drag || browse || !e.isPrimary || e.button!==0) return
+    e.preventDefault()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    const box=paper.getBoundingClientRect()
+    drag={corner:true,pointer:e.pointerId,group:selection.group,r,west,north,
+      scale:paper.width/2/box.width,x:e.clientX,y:e.clientY,
+      fixedX:r.x+(west?r.width:0),fixedY:r.y+(north?1:-1)*r.size/2}
+  }
+  function moveCorner(e) {
+    if(!drag?.corner || drag.pointer!==e.pointerId) return
+    const {r,group,west,north,scale,fixedX,fixedY}=drag
+    const dx=(e.clientX-drag.x)*(west?-1:1),dy=(e.clientY-drag.y)*(north?-1:1)
+    if(!drag.started && Math.hypot(dx,dy)<3) return
+    drag.started=true
+    const {width:w,size:h,image:{sx,sy,maxX,maxY}}=r
+    const minX=Math.min(1,14/w)*sx,minY=Math.min(1,14/h)*sy
+    let px=Math.max(minX,Math.min(maxX,sx*(1+dx*scale/w)))
+    let py=Math.max(minY,Math.min(maxY,sy*(1+dy*scale/h)))
+    if(!group.freeAspect) {
+      // Project the gesture onto the image diagonal. Single-axis drags
+      // also work on very wide or tall illustrations.
+      const change=dx===0?dy/h:dy===0?dx/w:(dx*w+dy*h)/(w*w+h*h)
+      px=py=Math.max(Math.max(minX,minY),Math.min(maxX,maxY,sx*(1+change*scale)))
+    }
+    drag.next={id:current,west,north,fixedX,fixedY,pictureScale:px,pictureScaleY:py}
+    if(!frame) frame=requestAnimationFrame(()=>{
+      frame=null
+      if(!drag?.corner) return
+      refreshPaper(drag.next)
+      updateMoveTools()
+      outline.dataset.size=sizeLabel(px,py)
+    })
+  }
+  function endCorner(e) {
+    if(!drag?.corner || drag.pointer!==e.pointerId) return
+    const {group,next}=drag
+    drag=null
+    cancelAnimationFrame(frame)
+    frame=null
+    delete outline.dataset.size
+    if(!next) return
+    if(e.type!=='pointerup' || selection?.group!==group) {
+      refreshPaper()
+      updateMoveTools()
+      return
+    }
+    // Resolve the final anchors after text reflow. No temporary size is
+    // written to history; cancellation and undo restore the whole gesture.
+    refreshPaper(next)
+    const {value,dy}=paper.formats.get(current).imageRange
+    edit(()=>{
+      group.pictureScale=next.pictureScale
+      if(group.freeAspect) group.pictureScaleY=next.pictureScaleY
+      group.pictureMove=value
+      group.pictureDy=dy
+    },()=>draw(false))
+  }
+  for(const [dir,title] of [['nw','左上'],['ne','右上'],['sw','左下'],['se','右下']]) {
+    const grip=document.createElement('button')
+    grip.type='button'
+    grip.className='pictureCorner '+dir
+    grip.setAttribute('aria-label',title+'角缩放配图')
+    grip.onpointerdown=e=>startCorner(e,dir.endsWith('w'),dir.startsWith('n'))
+    grip.onpointermove=moveCorner
+    grip.onpointerup=grip.onpointercancel=grip.onlostpointercapture=endCorner
+    outline.append(grip)
+  }
+  function sizeLabel(x,y) {
+    const pct=v=>Math.round(v*100)+'%'
+    return pct(x)+(x===y?'':' × '+pct(y))
+  }
+  function sizeControls(group) {
+    const box=document.createElement('div'),label=document.createElement('label')
+    const lock=document.createElement('input')
+    box.className='pictureSize'
+    lock.type='checkbox'
+    lock.checked=!group.freeAspect
+    lock.onchange=()=>edit(()=>{
+      group.freeAspect=!lock.checked
+      delete group.pictureScaleY
+    },()=>draw(false))
+    label.append(lock,'保持原图比例')
+    const image=pictureRegion().image
+    const choices=[.5,.75,1,1.25,1.5,2].filter(n=>n<=Math.min(image.maxX,image.maxY))
+      .map(n=>[n,sizeLabel(n,n)])
+    let value=image.sx
+    if(image.sx!==image.sy || !choices.some(([n])=>n===value)) {
+      value='custom'
+      choices.push([value,'自定义 · '+sizeLabel(image.sx,image.sy)])
+    }
+    const preset=select('配图大小',choices,value,v=>{
+      group.pictureScale=Number(v)
+      delete group.pictureScaleY
+      delete group.pictureDy
+    })
+    const hint=document.createElement('small')
+    hint.textContent='拖动四角缩放，拖动图片中间左右移动。'
+    const crop=document.createElement('button')
+    crop.id='cropPicture'
+    crop.textContent='裁剪配图'
+    crop.onclick=()=>openPictureCrop(draft,draft.rows[group.source].clip,group.crop,clip=>edit(()=>{
+      if(clip) group.crop=clip
+      else delete group.crop
+    },()=>draw(false)))
+    const actions=document.createElement('div')
+    actions.append(label,crop)
+    box.append(preset,actions,hint)
+    return box
+  }
   function mode(active) {
+    if(!active) outline.hidden=true
     bar.hidden=!active
     if(!active) {browse=false;paper.classList.remove('browseSheet')}
     panel.hidden=!active
@@ -650,9 +784,9 @@ const pageEditor=(()=>{
       }
     }
     if(active.clip && !active.redraw) {
-      positions.unshift(pictureControlsForLayout(group))
-      select('配图大小',[[.75,'75%'],[1,'100%'],[1.25,'125%'],[1.5,'150%']],group.pictureScale||1,v=>group.pictureScale=Number(v))
+      positions.unshift(sizeControls(group),pictureControlsForLayout(group))
     } else select('字号',[['',active.autoSize?'自动 · '+active.autoSize+' pt':'自动'],[9,'9 pt'],[11,'11 pt'],[12,'12 pt'],[14,'14 pt'],[16,'16 pt'],[18,'18 pt'],[22,'22 pt'],[26,'26 pt'],[30,'30 pt']],group.size||'',v=>group.size=Number(v))
+    if(selection?.picture) positions.unshift(numberControls(active,group,rows.slice(0,index)))
     select('下方留白',[['','自动'],[0,'无'],[24,'小'],[48,'中'],[96,'大'],[144,'特大']],group.space??'',v=>{
       if(v==='') delete group.space
       else group.space=Number(v)
@@ -781,9 +915,11 @@ const pageEditor=(()=>{
       selectedSide=target.answerSide
       if(panel.hidden) return
       draw(false)
+      if(target.imageMarker) tools.querySelector('.layoutMarker').open=true
       showBlock()
     },
     highlight(canvas){
+      placeCorners()
       if(panel.hidden) return
       const pen=canvas.getContext('2d')
       pen.save()
@@ -809,6 +945,7 @@ const pageEditor=(()=>{
       pen.fillStyle='#794cff22'
       pen.strokeStyle='#794cff'
       for(const r of canvas.regions) if(r.id===current && (r.line??0)===selectedLine) {
+        if(r.image && !browse) continue
         const focus=selection && moving(r)
         pen.fillStyle=focus?'#794cff38':'#794cff0d'
         pen.strokeStyle=focus || !selection?'#794cff':'#794cff44'

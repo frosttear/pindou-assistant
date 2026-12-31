@@ -205,7 +205,15 @@ function pictureControls(group,row) {
     const thumb=pictureCanvas(draft,row.clip,420,null)
     thumb.className='picture-thumb'
     group.append(thumb)
-    bar.append(edit)
+    const crop=document.createElement('button')
+    crop.textContent='裁剪配图'
+    crop.disabled=!row.keep
+    group.querySelector('input[type=checkbox]').addEventListener('change',e=>crop.disabled=!e.target.checked)
+    crop.onclick=()=>{
+      group.querySelector('.lineIndent').click()
+      $('cropPicture')?.click()
+    }
+    bar.append(crop,edit)
   }
   if(row.figure) {
     const mode=document.createElement('button')
@@ -225,6 +233,88 @@ function pictureControls(group,row) {
     hint.textContent='此处显示原图。点「配图底色」可调整电子版和 PDF 的底色。'
     group.append(hint)
   }
+}
+
+// Edit only the layout's crop. Keep the OCR rectangle (and the source
+// pixels it suppresses) untouched for reset, undo and repeated trimming.
+function openPictureCrop(doc,box,previous,apply) {
+  const dialog=$('cropDialog'),stage=$('cropStage'),bounds=$('cropBounds')
+  const image=pictureCanvas(doc,box,1800,null)
+  const w=Math.max(1,Math.round(box.w*source.width/doc.w))
+  const h=Math.max(1,Math.round(box.h*source.height/doc.h))
+  stage.style.setProperty('--ratio',w/h)
+  stage.replaceChildren(image,bounds)
+  const x=box.x-box.w/2,y=box.y-box.h/2
+  const edges=previous?[(previous.x-previous.w/2-x)*w/box.w,(previous.y-previous.h/2-y)*h/box.h,
+    (x+box.w-previous.x-previous.w/2)*w/box.w,(y+box.h-previous.y-previous.h/2)*h/box.h].map(Math.round):[0,0,0,0]
+  const controls=$('cropEdges')
+  controls.replaceChildren()
+  const size=i=>i%2?h:w
+  const max=i=>Math.max(0,size(i)-edges[i^2]-5)
+  function set(i,n) {
+    edges[i]=Math.max(0,Math.min(max(i),Math.round(n)))
+  }
+  const inputs=Array.from('左上右下',(title,i)=>{
+    const field=document.createElement('div'),input=document.createElement('input')
+    input.type='number';input.min=0;input.step=1;input.inputMode='numeric'
+    input.setAttribute('aria-label',title+'侧裁剪像素')
+    input.oninput=()=>{
+      if(!Number.isFinite(input.valueAsNumber)) return
+      set(i,input.valueAsNumber)
+      draw(i)
+    }
+    input.onblur=()=>draw()
+    field.append(title)
+    for(const delta of [-1,1]) {
+      const button=document.createElement('button')
+      button.textContent=delta<0?'−':'＋'
+      button.setAttribute('aria-label',title+'侧'+(delta<0?'减少':'增加')+'裁剪')
+      button.onclick=()=>{set(i,edges[i]+delta);draw()}
+      if(delta>0) field.append(input)
+      field.append(button)
+    }
+    controls.append(field)
+    return input
+  })
+  function draw(editing) {
+    const pct=i=>edges[i]*100/size(i)+'%'
+    bounds.style.inset=[1,2,3,0].map(pct).join(' ')
+    inputs.forEach((el,i)=>{
+      el.max=max(i)
+      if(i!==editing || el.valueAsNumber!==edges[i]) el.value=edges[i]
+    })
+    $('cropSize').textContent=(w-edges[0]-edges[2])+' × '+(h-edges[1]-edges[3])+' px'
+  }
+  let drag
+  stage.onpointerdown=e=>{
+    if(!e.isPrimary || e.button!==0 || drag) return
+    const r=bounds.getBoundingClientRect()
+    const distances=[e.clientX-r.left,e.clientY-r.top,r.right-e.clientX,r.bottom-e.clientY].map(Math.abs)
+    const a=distances[0]<distances[2]?0:2,b=distances[1]<distances[3]?1:3
+    const sides=distances[a]<15 && distances[b]<Math.min(15,r.height*.35)?[a,b]:[distances[a]<distances[b]?a:b]
+    stage.setPointerCapture(e.pointerId)
+    drag={sides,rect:image.getBoundingClientRect(),id:e.pointerId,x:e.clientX,y:e.clientY,start:edges.slice()}
+  }
+  stage.onpointermove=e=>{
+    if(drag?.id!==e.pointerId) return
+    for(const i of drag.sides) {
+      const diff=i%2?(e.clientY-drag.y)*h/drag.rect.height:(e.clientX-drag.x)*w/drag.rect.width
+      set(i,drag.start[i]+(i<2?diff:-diff))
+    }
+    draw()
+  }
+  stage.onpointerup=stage.onpointercancel=stage.onlostpointercapture=e=>{
+    if(drag?.id===e.pointerId) drag=null
+  }
+  $('resetCrop').onclick=()=>{edges.fill(0);draw()}
+  $('cancelCrop').onclick=()=>dialog.close()
+  $('applyCrop').onclick=()=>{
+    dialog.close()
+    if(draft===doc) apply(edges.some(Boolean)?pictureBox(doc,x+edges[0]*box.w/w,y+edges[1]*box.h/h,
+      x+box.w-edges[2]*box.w/w,y+box.h-edges[3]*box.h/h):null)
+  }
+  draw()
+  dialog.showModal()
 }
 
 function openPicture(row) {
@@ -271,8 +361,12 @@ function openPicture(row) {
         const pos=groups.findIndex(g=>doc.rows[g.source].y>row.y)
         groups.splice(pos<0?groups.length:pos,0,pageGroup(row,index))
       } else doc.rows.sort((a,b)=>a.y-b.y)
-    } else if(row.figure) row.clip=selection
-    else Object.assign(row,pictureRow(selection))
+    } else {
+      const group=doc.layout?.groups.find(g=>g.source===doc.rows.indexOf(row))
+      if(group) delete group.crop
+      if(row.figure) row.clip=selection
+      else Object.assign(row,pictureRow(selection))
+    }
     row.keep=true
     if($('partition').checked) syncRegions()
     paperView='print'

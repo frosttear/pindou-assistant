@@ -98,9 +98,9 @@ $('partition').onchange=()=>{
     layoutMessage('图片已关闭自动分区。排版 PDF 时仍可识别和校对。')
   }
 }
-function refreshPaper() {
+function refreshPaper(resize) {
   const c=$('paperPreview')
-  if(['print','compare'].includes(paperView)) nativeExam.preview(draft,c)
+  if(['print','compare'].includes(paperView)) nativeExam.preview(draft,c,resize)
   else {
     c.width=source.width;c.height=source.height
     const pen=c.getContext('2d')
@@ -286,14 +286,11 @@ $('paperPreview').onclick=e=>{
   const x=(e.clientX-r.left)*c.width/r.width/2,y=(e.clientY-r.top)*c.height/r.height/2
   if(pageEditor.tapEdge(x,y)) return
   const region=paperTarget(c,x,y)
+  if(region?.imageMarker && !pageEditor.active && paperView==='print') pageEditor.open()
   if(pageEditor.active) return pageEditor.pick(region)
   const target=c.symbols?.find(t=>Math.abs(t.x-x)<t.radius && Math.abs(t.y-y)<7)
   const field=tokenViews.get(region?.item)
-  if(field?.dataset.cell) {
-    pageEditor.pick(region)
-    locateField(region,false)
-    return chooseCell(field,region.item,target)
-  }
+  if(field?.dataset.cell) return editTableCell(region.item,region,target)
   if(target && tokenViews.has(target.item)) return chooseOperator(tokenViews.get(target.item),target.index)
   if(region) {
     pageEditor.pick(region)
@@ -630,7 +627,24 @@ function writeCell(input,value) {
   input.value=value
   input.dispatchEvent(new Event('input',{bubbles:true}))
 }
-function chooseCell(input,item,symbol) {
+// Both the paper and the list resolve by item identity, even for empty
+// cells or adjacent tables whose row and column labels are identical.
+function editTableCell(item,region,symbol) {
+  const input=tokenViews.get(item)
+  if(!input?.dataset.cell || input.disabled || $('cellPicker').open) return
+  const canvas=$('paperPreview')
+  if(!region && ['print','compare'].includes(paperView)) {
+    region=canvas.regions.find(r=>r.item===item)
+    if(region) {
+      const pane=canvas.parentElement,k=canvas.clientWidth*2/canvas.width
+      pane.scrollTop=region.y*k-pane.clientHeight/2
+      pane.scrollLeft=(region.x+region.width/2)*k-pane.clientWidth/2
+    }
+  }
+  if(!pageEditor.active) {
+    if(region) pageEditor.pick(region)
+    locateField({item},false)
+  }
   const dialog=$('cellPicker'),value=$('cellValue')
   $('cellTitle').textContent=input.dataset.cell
   value.value=input.value
@@ -650,21 +664,49 @@ function chooseCell(input,item,symbol) {
   // numeric blanks only, never surrounding units or literal question marks.
   const digits=$('clearCellDigits')
   const blanked=text=>text.replace(/[（(]\s*[+＋−-]?[0-9０-９]+(?:[.．][0-9０-９]+)?\s*[）)]/g,'（　　）')
-  value.oninput=()=>{digits.hidden=blanked(value.value)===value.value}
-  value.oninput()
   digits.onclick=()=>{
     if(input.value) item.cellBackup=input.value
     apply(blanked(value.value))
   }
-  $('cellSymbol').hidden=symbol?.item!==item
-  $('cellSymbol').onclick=()=>{
-    dialog.close()
-    chooseOperator(input,symbol.index)
+  const actions=$('cellSymbols')
+  actions.replaceChildren()
+  const indices=[]
+  for(let i=0;i<input.value.length;i++) {
+    if(operators.includes(input.value[i]) || /[:：]/.test(input.value[i])) indices.push(i)
   }
+  if(symbol?.item===item && indices.includes(symbol.index)) {
+    indices.splice(indices.indexOf(symbol.index),1)
+    indices.unshift(symbol.index)
+  }
+  for(const index of indices) {
+    const button=document.createElement('button')
+    button.type='button'
+    if(!actions.childElementCount) button.id='cellSymbol'
+    button.textContent=(indices.length>1?'第 '+(index+1)+' 字 · ':'替换符号 ')+input.value[index]
+    button.onclick=()=>{
+      dialog.close()
+      chooseOperator(input,index)
+    }
+    actions.append(button)
+  }
+  value.oninput=()=>{
+    digits.hidden=blanked(value.value)===value.value
+    actions.hidden=value.value!==input.value
+  }
+  value.oninput()
   dialog.showModal()
 }
 function cellControl(group,input,item,title,toggle) {
   input.dataset.cell=title
+  input.inputMode='none'
+  input.setAttribute('aria-haspopup','dialog')
+  input.onclick=()=>editTableCell(item)
+  input.onkeydown=e=>{
+    if(e.key==='Enter' && !e.isComposing) {
+      e.preventDefault()
+      editTableCell(item)
+    }
+  }
   const line=document.createElement('div'),caption=document.createElement('small')
   line.className='cellControl'
   caption.textContent=title
@@ -732,7 +774,7 @@ function renderParts() {
       tokenViews.set(item,input)
       equationBar(input,bar)
       input.onselect=()=>{
-        if(input.selectionEnd===input.selectionStart+1 && !$('operatorPicker').open)
+        if(!input.dataset.cell && input.selectionEnd===input.selectionStart+1 && !$('operatorPicker').open)
           chooseOperator(input,input.selectionStart)
       }
       input.oninput=()=>{

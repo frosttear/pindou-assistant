@@ -398,7 +398,7 @@ const nativeExam=(()=>{
     }
   }
   // Allocate space between questions after reserving every printed row.
-  function typeset(doc) {
+  function typeset(doc,resize) {
     const {w,h,layout}=doc
     const landscape=layout?.direction?layout.direction==='landscape':w>h
     const [pw,ph]=landscape?[841.89,595.28]:[595.28,841.89]
@@ -449,6 +449,18 @@ const nativeExam=(()=>{
       active.push(row)
     }
     const heights={拼音填空:41,拼音选择:26,单元:32,填空:29,标题:33,信息栏:32,题干:20,表格:25,示意图:24,算式:24}
+    // A crop can be a question in its own right. The number stays in
+    // the paragraph margin; it is never painted into the source bitmap.
+    for(const row of active) {
+      if(!(row.clip || row.figure || row.type==='示意图') || !row.manualMarker) continue
+      const {style,n,level}=row.manualMarker
+      const text=examNumbers.format(style,n)
+      if(!text) continue
+      metrics.font='12px '+faceName('sans')+', sans-serif'
+      const indent=[0,25,62,82][level]||0
+      const width=Math.max(20,metrics.measureText(text).width+2)
+      row.imageMarker={text,indent,width,gutter:indent+width+5}
+    }
     const rowHeights=active.map(rowHeight)
     examStructure.regionIndents(active,doc)
     const measured=examStructure.spacing(active,doc,rowHeights,ph-margin*2)
@@ -464,10 +476,18 @@ const nativeExam=(()=>{
     function rowHeight(row) {
       const size=row.size||row.autoSize||row.bodySize||0
       if(row.clip && !row.redraw) {
-        const factor=Math.min(width*(row.caption?0.36:1)/row.clip.w,210/row.clip.h,
-          Math.max(width/doc.w,Math.min(85/row.clip.h,120/row.clip.w))*(row.pictureScale||1))
-        row.imageHeight=row.clip.h*factor
-        return Math.max(row.imageHeight+8,row.caption?rowHeight(row.caption):0)
+        const {w,h}=row.clip,lane=inset(row,width,1)[1]
+        // The automatic size is the 100% reference. Reserve the text lane
+        // beside a caption even when a corner is dragged past the page.
+        const base=Math.min(lane*(row.caption ? .36:1)/w,210/h,
+          Math.max(width/doc.w,Math.min(85/h,120/w)))
+        const maxX=lane*(row.caption ? .42:1)/(w*base),maxY=(ph-2*margin)*.72/(h*base)
+        const setting=resize?.id===row.id?resize:row
+        let sx=Math.min(maxX,setting.pictureScale||1)
+        let sy=Math.min(maxY,setting.pictureScaleY||setting.pictureScale||1)
+        if(!row.freeAspect) sx=sy=Math.min(sx,sy)
+        row.imageSize={w:w*base*sx,h:h*base*sy,sx,sy,maxX,maxY}
+        return Math.max(row.imageSize.h+8,row.imageMarker?22:0,row.caption?rowHeight(row.caption):0)
       }
       if(row.figure) return Math.max(row.figure.count*Math.max(16,size*1.45),row.caption?rowHeight(row.caption):0)
       if(row.pair) return row.depth*Math.max(21,size*1.5)
@@ -544,6 +564,16 @@ const nativeExam=(()=>{
       }
       crop(from,pixels)
     }
+    function setMarker(prefix,marker) {
+      prefix.text=marker
+      if(/^[㊀-㊉]$/.test(marker)) {
+        prefix.text=marker.normalize('NFKC')
+        prefix.ring=true
+        prefix.size*=.74
+        prefix.center=true
+        prefix.right=false
+      }
+    }
     // Each level has a shared number column. Continuations start at the
     // same body position, including the lines beside a cropped diagram.
     function textLine(row,items,left,span,baseline=0,indent=0) {
@@ -580,15 +610,7 @@ const nativeExam=(()=>{
             if(!text) continue
             const marker=level===1 && /^(?:\(.*）|（.*\))$/.test(text)?'（'+text.slice(1,-1)+'）':text
             block(items[0],left+slots[level],slots[level+1]-slots[level]-2*unit,size)
-            const prefix=blocks.at(-1)
-            prefix.text=marker
-            if(/^[㊀-㊉]$/.test(marker)) {
-              prefix.text=marker.normalize('NFKC')
-              prefix.ring=true
-              prefix.size*=.74
-              prefix.center=true
-              prefix.right=false
-            }
+            setMarker(blocks.at(-1),marker)
           }
         }
       }
@@ -686,10 +708,11 @@ const nativeExam=(()=>{
       lines.push([x,base,x+length,base,1.15])
       return length-auto
     }
-    function inset(row,span) {
-      const em=(row.size||row.autoSize||12)*unit
+    function inset(row,span,scale=unit) {
+      const em=(row.size||row.autoSize||12)*scale
       const left=Math.min(span*.35,(row.indent||0)*em)
-      return [left,span-left-Math.min(span*.3,(row.rightIndent||0)*em)]
+      const pad=left+(row.imageMarker?.gutter||0)*scale
+      return [pad,span-pad-Math.min(span*.3,(row.rightIndent||0)*em)]
     }
     const pageMargin=margin,pageWidth=width
     for(const [i,row] of active.entries()) {
@@ -700,18 +723,27 @@ const nativeExam=(()=>{
       const height=rowHeights[i]*unit
       y+=starts[i]?gap:spacing[i]*unit
       y+=height/2
+      let imageNumber
+      if(row.imageMarker) {
+        const {text,indent,width,gutter}=row.imageMarker
+        imageNumber={id:row.id,item:{text,y:items[0].y},editor:items[0],imageMarker:true,
+          x:margin-(gutter-indent)*unit,y:y-height/2+10*unit,size:12*unit,available:width*unit,face:'sans'}
+        setMarker(imageNumber,text)
+        blocks.push(imageNumber)
+      }
       // Both lanes use the same column centre. Manual indents and offsets
       // remain independent and are applied after the automatic fit.
       // All geometry for a picture moves together. Beside a caption,
       // reserve a text lane and let it reflow as the picture moves.
       function pictureLeft(origin,span,onLeft) {
-        let min=4-origin,max=pw-4-span-origin
+        let min=(imageNumber?margin:4)-origin,max=pw-4-span-origin
         if(row.caption) {
           const limit=Math.max(0,width*.48-span-18)
           if(onLeft) max=margin+limit-origin
           else min=margin+width-span-limit-origin
         }
-        const value=Math.max(min,Math.min(max,row.pictureMove||0))
+        const desired=resize?.id===row.id?resize.fixedX-(resize.west?span:0)-origin:row.pictureMove||0
+        const value=Math.max(min,Math.min(max,desired))
         row.imageRange={min,max,value}
         return origin+value
       }
@@ -760,7 +792,7 @@ const nativeExam=(()=>{
         const mid=y
         let textX=margin,textWidth=width
         if(row.clip && !row.redraw) {
-          const h=Math.min(row.imageHeight*unit,width*row.clip.h/row.clip.w),span=h*row.clip.w/row.clip.h
+          const h=row.imageSize.h*unit,span=row.imageSize.w*unit
           const left=row.figure?.onLeft
           let x=caption?(left?margin:margin+width-span):margin+(width-span)/2
           if(caption && row.pictureX!=null) {
@@ -771,7 +803,16 @@ const nativeExam=(()=>{
             x+=left?offset:-offset
           }
           x=pictureLeft(x,span,left)
-          pictures.push({id:row.id,item:items[0],clip:row.clip,tone:row.pictureTone,x,y:mid-h/2,w:span,h})
+          // Keep the opposite corner still where the flow permits it.
+          // Share blank space with neighbouring rows so they cannot overlap.
+          const above=i?work(prev,i-1)*unit+(starts[i]?gap:spacing[i]*unit):0
+          const below=i+1<active.length?work(row,i)*unit+(starts[i+1]?gap:spacing[i+1]*unit):0
+          const room=Math.max(0,(height-h)/2-2*unit)
+          const desired=resize?.id===row.id?resize.fixedY+(resize.north?-h:h)/2-mid:row.pictureDy||0
+          const dy=Math.max(-room-above/2,Math.min(room+below/2,desired))
+          row.imageRange.dy=dy
+          if(imageNumber && !caption) imageNumber.y=mid+dy-Math.max(0,h/2-6*unit)
+          pictures.push({id:row.id,item:items[0],clip:row.clip,tone:row.pictureTone,image:row.imageSize,x,y:mid-h/2+dy,w:span,h})
           if(left) textX=x+span+18
           textWidth=left?margin+width-textX:x-margin-18
         } else if(row.figure) {
@@ -972,8 +1013,8 @@ const nativeExam=(()=>{
     const s=block.spacing
     return printText(s?s.out.slice(0,s.starts[end]):block.text.slice(0,end))
   }
-  function preview(doc,canvas) {
-    const {pw,ph,blocks,lines,pictures,rules,edges,groups,checkSymbols}=typeset(doc)
+  function preview(doc,canvas,resize) {
+    const {pw,ph,blocks,lines,pictures,rules,edges,groups,checkSymbols}=typeset(doc,resize)
     canvas.formats=new Map(groups.map(r=>[r.id,{imageRange:r.imageRange,autoSize:r.autoSize,autoIndent:r.regionIndent??(r.numbering && !r.numbering.letter?null:r.autoIndent),autoRight:r.autoRight,numbered:!!r.numbering,autoAlign:r.autoAlign,autoBold:r.autoBold,autoFace:r.autoFace}]))
     if(!canvas.loadingFace) {
       const pending=pendingFaces(blocks)
@@ -1005,9 +1046,9 @@ const nativeExam=(()=>{
       }
     }
     c.restore()
-    for(const {id,line,item,hits,clip,tone,x,y,w,h} of pictures) {
+    for(const {id,line,item,hits,clip,tone,image,x,y,w,h} of pictures) {
       c.drawImage(picturePreview(doc,clip,Math.ceil(Math.max(w,h)*3),tone),x,y,w,h)
-      for(const hit of hits||[{item,x,width:w}]) canvas.regions.push({id,line,...hit,y:y+h/2,size:h,sourceY:clip.y})
+      for(const hit of hits||[{item,image,x,width:w}]) canvas.regions.push({id,line,...hit,y:y+h/2,size:h,sourceY:clip.y})
     }
     c.fillStyle='#111';c.lineWidth=.7
     for(const [x,y,u,v,thickness=.7] of lines) {
@@ -1021,7 +1062,7 @@ const nativeExam=(()=>{
       const width=c.measureText(displayed(b)).width
       const scale=Math.min(1,b.available/(width||1))
       const left=b.x+Math.max(0,b.available-width)*(b.center ? .5 : b.right?1:0)
-      canvas.regions.push({id:b.id,line:b.line,answerSide:b.answerSide,item:b.editor||b.item,x:left,y:b.y,width:width*scale,size:b.size,...b.cell,sourceY:b.item.y})
+      canvas.regions.push({id:b.id,line:b.line,imageMarker:b.imageMarker,answerSide:b.answerSide,item:b.editor||b.item,x:left,y:b.y,width:width*scale,size:b.size,...b.cell,sourceY:b.item.y})
       for(let index=0;index<b.text.length;index++) if(operators.includes(b.text[index]) || /[:：]/.test(b.text[index])) {
         const radius=c.measureText(b.text[index]).width*scale/2
         canvas.symbols.push({item:b.item,index:index+(b.offset||0),x:left+c.measureText(displayed(b,index)).width*scale+radius,y:b.y,radius:Math.max(4,radius)})
