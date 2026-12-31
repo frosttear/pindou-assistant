@@ -83,8 +83,8 @@ function handwritingMask(canvas,includeStrokes=true) {
   }
   if(!includeStrokes) {
     const fields=new Uint8Array(w*h)
-    headerFields(dark,w,h,fields)
-    return {w,h,fields,...sheetChecks(dark,w,h,new Int32Array(w*h),new Uint8Array(w*h))}
+    const labels=headerFields(dark,w,h,fields)
+    return {w,h,fields,labels,...sheetChecks(dark,w,h,new Int32Array(w*h),new Uint8Array(w*h))}
   }
   // Accumulate local votes to avoid individually deleting fragments of a glyph.
   const votes=new Float32Array(w*h),weights=new Float32Array(w*h)
@@ -139,8 +139,8 @@ function handwritingMask(canvas,includeStrokes=true) {
     }
   }
   const fields=new Uint8Array(w*h)
-  headerFields(dark,w,h,fields)
-  return {w,h,mask,fields,...sheetChecks(dark,w,h,queue,seen)}
+  const labels=headerFields(dark,w,h,fields)
+  return {w,h,mask,fields,labels,...sheetChecks(dark,w,h,queue,seen)}
 }
 
 // An isolated check has a short descending arm and a longer ascending arm.

@@ -1,6 +1,6 @@
 'use strict'
 
-// Retain only vertical ranges from the original OCR, before table extraction,
+// Retain only field geometry from the original OCR, before table extraction,
 // header reconstruction, editing or hiding answers can remove the labels.
 function identityLabel(record) {
   if(record.type==='信息栏') return true
@@ -9,20 +9,38 @@ function identityLabel(record) {
     const text=value.normalize('NFKC').trim()
     if(/^(?:(?:student|pupil)(?:'s)?\s+)?name\s*(?:[:_(]|$)/i.test(text)) return true
     const compact=text.replace(/\s/g,'')
-    return /(?:姓名|学号|考号|准考证号)[:_(]|^(?:学生|考生|家长)?(?:姓名|学号|考号|准考证号)(?:$|[\u3400-\u9fff·]{1,6}$|\d+)|(?:班级|年级|学校).*(?:姓名|学号)/.test(compact)
+    return /(?:班级|姓名|学号|考号|准考证号)[:_(]|^(?:学生|考生|家长)?(?:姓名|学号|考号|准考证号)(?:$|[\u3400-\u9fff·]{1,6}$|\d+)|(?:班级|年级|学校).*(?:姓名|学号)/.test(compact)
   }
   if(field(record.text) || field(record.before) || field(record.alternative)) return true
   const items=record.items||[]
   return items.some(i=>field(i.text)||field(i.before)||field(i.alternative)) ||
     field(items.map(i=>i.text).join(''))
 }
-function identityBands(records,h) {
+// Keep the ends of printed labels before reconstruction removes the
+// original glyph positions. Never save the recognised answer here.
+function identityLabels(text) {
+  return [...text.matchAll(/准考证号|考号|班\s*级|姓\s*名|学\s*号|\bname\b/gi)]
+}
+function identityBands(records,h,w) {
   const bands=[]
   for(const row of records) {
     if(!Number.isFinite(row.y) || !identityLabel(row)) continue
     const boxes=row.bounds?.length?row.bounds:row.items||[row]
     const half=Math.max(.0085*h,...boxes.map(b=>(b.h||0)*.75))
-    bands.push([(row.y-half)/h,(row.y+half)/h])
+    const labels=[]
+    if(w) for(const item of row.items||[row]) {
+      const {text='',positions}=item
+      if(!positions?.length || positions.length!==text.length) continue
+      for(const m of identityLabels(text)) {
+        const first=positions[m.index],last=positions[m.index+m[0].length-1]
+        const step=(last-first)/(m[0].length-1)
+        if(!(step>0 && step<=item.h*1.6)) continue
+        labels.push([(first-step*.5)/w,(last+step*.46)/w,(item.x+item.w/2)/w,m[0].replace(/\s/g,'')])
+      }
+    }
+    const band=[(row.y-half)/h,(row.y+half)/h]
+    if(labels.length) band.push(labels)
+    bands.push(band)
   }
   return bands
 }
@@ -103,7 +121,7 @@ function headerFields(d,w,h,fields) {
   }
 
   if(!pair || best<.78 || pair[0].name<.32 || pair[1].id<.32) return
-  const [name,id]=pair
+  const [name,id]=pair,labels=[]
   for(const label of pair) {
     const {l,r,t,b,height}=label
     const end=label===name?id.l-3:Math.min(w-1,r+height*6)
@@ -118,6 +136,7 @@ function headerFields(d,w,h,fields) {
       runs.at(-1).r=x
     }
     if(!runs.length) continue
+    labels.push([l/w,(r+1)/w,end/w,label===name?'姓名':'学号'])
     // Do not extend a student number into another printed label.
     for(let i=1;i<runs.length;i++) if(runs[i].l-runs[i-1].r>height*1.55) {
       right=runs[i].l-1
@@ -134,6 +153,7 @@ function headerFields(d,w,h,fields) {
       }
     }
   }
+  return labels
 }
 
 // Work on faint contours too. Printed checkbox sides can be much

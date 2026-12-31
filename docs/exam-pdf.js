@@ -242,7 +242,7 @@ const nativeExam=(()=>{
       const tables=ruledGrids(ctx,w,h)
       const grid=!tables.length && wordGrid(lines,w,h,ctx)
       if(grid) {
-        const privacyBands=identityBands(lines,h)
+        const privacyBands=identityBands(lines,h,w)
         const words=await wordLayout(grid,lines,w,h,read,progress)
         return {ctx,words,privacyBands}
       }
@@ -261,7 +261,7 @@ const nativeExam=(()=>{
         line.text=trimmed
         delete line.scores
       }
-      const scan={w,h,ctx,privacyBands:identityBands(lines,h),...await readGrids(tables,lines,ctx,read,progress)}
+      const scan={w,h,ctx,privacyBands:identityBands(lines,h,w),...await readGrids(tables,lines,ctx,read,progress)}
       const layout=examLayout(scan,canvas)
       let loaded=false
       try {
@@ -428,6 +428,8 @@ const nativeExam=(()=>{
       return bands.filter(b=>b.items.length)
     })
     const margin=layout?.margin||42,width=pw-2*margin,blocks=[],lines=[],pictures=[],rules=[],edges=[]
+    const answers=examStructure.choiceAnswers(doc.rows)
+    for(const row of groups) row.answerSlot=answers.get(doc.rows[row.source])?.enabled
     examStructure.guides(groups,doc,width)
     examFormat.apply(groups,doc)
     const metrics=surface(1,1)
@@ -626,6 +628,24 @@ const nativeExam=(()=>{
         if(offset<item.text.length || tail) parts.push({item,offset,text:item.text.slice(offset)+tail})
       }
       metrics.font=(size*unit)+'px '+faceName(row.face||row.autoFace)+', sans-serif'
+      let answerSlot
+      if(row.answerSlot && !baseline && parts.length) {
+        // Reserve a common right-hand gutter independently of the length of
+        // the prompt. Remove the recognised choice on display only.
+        const raw=parts.map(p=>p.text).join('')
+        const suffix=examStructure.answerSuffix(raw)
+        let trim=suffix?.[0].length||0
+        while(trim && parts.length) {
+          const p=parts.at(-1),n=Math.min(trim,p.text.length)
+          trim-=n
+          p.text=p.text.slice(0,p.text.length-n)
+          if(!p.text) parts.pop()
+        }
+        const slot='（　　）'+(suffix?.[1]||'')
+        const room=Math.min(span*.32,Math.max(4*size*unit,metrics.measureText(slot).width))
+        answerSlot={text:slot,x:left+span-room,available:room,offset:raw.length}
+        span-=room+size*unit*.5
+      }
       if(row.letterStops && parts.length===row.letterStops.length+1 && row.letterStops.at(-1)-shift<span-4) {
         const starts=[indent,...row.letterStops.map(x=>x-shift),span]
         parts.forEach(({item,text,offset},j)=>{
@@ -700,6 +720,10 @@ const nativeExam=(()=>{
         }
         x+=available
       })
+      if(answerSlot) {
+        block(items.at(-1),answerSlot.x,answerSlot.available,size)
+        Object.assign(blocks.at(-1),{text:answerSlot.text,center:false,right:true,offset:answerSlot.offset})
+      }
     }
     // Keep the measured span as the default. Store only explicit overrides,
     // in PDF points, and reserve space for the remainder of the line.
@@ -1041,7 +1065,7 @@ const nativeExam=(()=>{
     paintSheet(doc,layout,c,canvas)
   }
   // The share image uses the same page geometry, without editor hits or highlights.
-  function paintSheet(doc,{pw,ph,blocks,lines,pictures},c,canvas) {
+  function paintSheet(doc,{pw,ph,blocks,lines,pictures},c,canvas,onText) {
     c.fillStyle='white';c.fillRect(0,0,pw,ph)
     // Paint the paper and all label backgrounds before any foreground ink.
     c.save()
@@ -1071,6 +1095,7 @@ const nativeExam=(()=>{
       const width=c.measureText(displayed(b)).width
       const scale=Math.min(1,b.available/(width||1))
       const left=b.x+Math.max(0,b.available-width)*(b.center ? .5 : b.right?1:0)
+      if(onText) onText(b,displayed(b),s=>left+c.measureText(s).width*scale)
       if(canvas) canvas.regions.push({id:b.id,line:b.line,imageMarker:b.imageMarker,answerSide:b.answerSide,item:b.editor||b.item,x:left,y:b.y,width:width*scale,size:b.size,...b.cell,sourceY:b.item.y})
       if(canvas) for(let index=0;index<b.text.length;index++) if(operators.includes(b.text[index]) || /[:：]/.test(b.text[index])) {
         const radius=c.measureText(b.text[index]).width*scale/2
@@ -1120,7 +1145,7 @@ const nativeExam=(()=>{
   }
   async function sharePage(doc) {
     const layout=await printLayout(doc)
-    return {...layout,draw:ctx=>paintSheet(doc,layout,ctx)}
+    return {...layout,draw:(ctx,onText)=>paintSheet(doc,layout,ctx,null,onText)}
   }
   async function pdf(doc,original=null) {
     const photo=original && new Promise(resolve=>original.toBlob(resolve,'image/jpeg',.94))

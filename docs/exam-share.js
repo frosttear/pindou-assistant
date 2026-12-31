@@ -36,6 +36,105 @@
     c.restore()
   }
 
+  // Opaque tiles, independent of ink colour. Use a fixed tile pattern for
+  // preview and export. Draw on whole pixels so no stroke shows at seams.
+  const shades=Array.from({length:512},()=>{
+    const g=125+Math.floor(Math.random()*9)*13
+    return 'rgb('+g+','+g+','+(g+3)+')'
+  })
+  function mosaic(c,p,rects) {
+    if(!rects.length) return
+    const {a,d,e,f}=c.getTransform()
+    const step=Math.max(2,Math.round(p.w*a/128))
+    c.save()
+    c.resetTransform()
+    for(const [x,y,w,h,captions] of rects) {
+      const l=Math.floor(e+x*a),t=Math.floor(f+y*d)
+      const r=Math.ceil(e+(x+w)*a),b=Math.ceil(f+(y+h)*d)
+      for(let j=t,row=0;j<b;j+=step,row++) for(let i=l,col=0;i<r;i+=step,col++) {
+        c.fillStyle=shades[(row*137+col)%shades.length]
+        c.fillRect(i,j,Math.min(step,r-i),Math.min(step,b-j))
+      }
+      // With no reliable label positions (e.g. an old merged OCR box),
+      // restore only the printed field names on top of the opaque cover.
+      if(captions?.length) {
+        const size=(b-t)*.64
+        c.font='600 '+size+'px sans-serif'
+        c.textAlign='left'
+        for(const [k,label] of captions.entries()) {
+          const left=l+(r-l)*(.08+k*.86/captions.length)
+          const width=Math.min((r-l)*.65/captions.length,c.measureText(label).width+size*.6)
+          c.fillStyle='white';c.fillRect(left,t,width,b-t)
+          c.fillStyle='#272335';c.fillText(label,left+size*.2,t+(b-t)*.74,width-size*.4)
+        }
+      }
+    }
+    c.restore()
+  }
+  // Keep printed labels, brackets and blank lines on the electronic sheet.
+  function coverText(rects,b,text,at) {
+    const labels=identityLabels(text)
+    const hide=(from,to)=>{
+      const value=text.slice(from,to)
+      const first=value.search(/[^\s_:：()（）＿]/)
+      if(first<0) return
+      const end=value.replace(/[\s_()（）＿]+$/,'').length
+      const x=at(text.slice(0,from+first))
+      rects.push([x,b.y-b.size*.72,at(text.slice(0,from+end))-x,b.size*1.44])
+    }
+    if(!labels.length) hide(0,text.length)
+    for(const [i,m] of labels.entries()) hide(m.index+m[0].length,labels[i+1]?.index??text.length)
+  }
+  // Combine OCR with printed label matches. Values stop before the following
+  // label. For old records, use the original boxes rather than PDF positions.
+  function photoMasks(doc,bands) {
+    const rects=[]
+    const fields=shapes?.fields
+    const first=fields?.indexOf(2)??-1
+    let strokes
+    if(first>=0) {
+      const {w,h,labels}=shapes
+      strokes=[Math.floor(first/w)/h,(Math.floor(fields.lastIndexOf(2)/w)+1)/h,labels]
+      bands.unshift(strokes)
+    }
+    for(const band of bands) {
+      const [a,b]=band
+      const centre=(a+b)/2,labels=[],captions=new Set()
+      function add(box) {
+        const [l,r]=box
+        if(labels.some(q=>q[0]<r && q[1]>l)) return
+        labels.push(box)
+      }
+      for(const [top,bottom,boxes] of bands) {
+        if(centre>=top && centre<=bottom) boxes?.forEach(add)
+      }
+      for(const row of doc.rows) {
+        if(row.y/doc.h<a || row.y/doc.h>b || !identityLabel(row)) continue
+        const fields=identityLabels(row.text||row.items.map(i=>i.text).join(''))
+        for(const field of fields) captions.add(field[0].replace(/\s/g,''))
+        if(!row.bounds?.length) continue
+        const bounds=row.bounds.slice().sort((i,j)=>i.x-j.x)
+        if(fields.length!==bounds.length) continue
+        for(const [i,box] of bounds.entries()) {
+          const l=box.x-box.w/2
+          const length=fields[i][0].trim().length
+          add([l/doc.w,(l+Math.min(box.w,box.h*.82*length))/doc.w,(l+box.w)/doc.w,fields[i][0].replace(/\s/g,'')])
+        }
+      }
+      labels.sort((u,v)=>u[0]-v[0])
+      if(!labels.length || [...captions].some(caption=>!labels.some(box=>box[3]===caption))) {
+        rects.push([a,b,0,1,[...captions]])
+        continue
+      }
+      for(const [i,[l,r,end]] of labels.entries()) {
+        if(band===strokes && !strokes[2]?.includes(labels[i])) continue
+        const right=Math.min(labels[i+1]?.[0]??1,Math.max(end,r+3.5*(r-l)))
+        if(right>r) rects.push([a,b,r,right])
+      }
+    }
+    return rects
+  }
+
   function prepare(doc,layout) {
     page=layout
     panels=[
@@ -44,22 +143,13 @@
     ]
     // Include older drafts, ignored rows and the original photo's paired
     // label detector. Photo eraser settings do not control share privacy.
-    const bands=[...(doc.privacyBands||[]),...identityBands(doc.rows,doc.h)]
-    if(shapes?.fields) {
-      const {fields,w,h}=shapes
-      const first=fields.indexOf(2),last=fields.lastIndexOf(2)
-      if(first>=0) {
-        // The pen detector allows tall strokes. Extend the cover only over
-        // the fields, not across the question above or below the header.
-        let l=w,r=0
-        for(let k=first;k<=last;k++) if(fields[k]===2) {
-          l=Math.min(l,k%w);r=Math.max(r,k%w)
-        }
-        bands.push([Math.floor(first/w)/h,(Math.floor(last/w)+1)/h,(l-2)/w,(r+3)/w])
-      }
-    }
-    for(const [a,b,l=0,r=1] of bands) {
-      panels[0].masks.push([l*source.width,a*source.height,(r-l)*source.width,(b-a)*source.height])
+    const bands=[...(doc.privacyBands||[]),...identityBands(doc.rows,doc.h,doc.w)]
+    const privateIds=new Set()
+    panels[1].draw=(c,textMasks)=>page.draw(c,(block,text,at)=>{
+      if(mask.checked && privateIds.has(block.id)) coverText(textMasks,block,text,at)
+    })
+    for(const [a,b,l,r,captions] of photoMasks(doc,bands)) {
+      panels[0].masks.push([l*source.width,a*source.height,(r-l)*source.width,(b-a)*source.height,captions])
       // An original-photo crop may also appear in the typeset panel.
       for(const pic of page.pictures) {
         const clip=pic.clip,top=clip.y-clip.h/2,left=clip.x-clip.w/2
@@ -82,7 +172,7 @@
       const y=byId.get(row.id)
       if(y==null || !Number.isFinite(row.y)) continue
       if(identityLabel(row) || bands.some(([a,b])=>row.y/doc.h>=a && row.y/doc.h<=b)) {
-        for(const b of page.blocks) if(b.id===row.id) panels[1].masks.push([0,b.y-b.size*.72,page.pw,b.size*1.44])
+        privateIds.add(row.id)
         continue
       }
       const name=row.items.map(i=>i.text).join(' ').trim().slice(0,26)||row.type
@@ -160,11 +250,9 @@
         p.x=(width/2-x)/p.scale;p.y=(p.height/2-y)/p.scale
       }
       c.translate(x,y);c.scale(p.scale,p.scale)
-      c.save();p.draw(c);c.restore()
-      if(mask.checked) {
-        c.fillStyle='#e5e3ee'
-        for(const rect of p.masks) c.fillRect(...rect)
-      }
+      const covers=p.masks.slice()
+      c.save();p.draw(c,covers);c.restore()
+      if(mask.checked) mosaic(c,p,covers)
       c.restore()
     }
     const factor=footer/175,mid=h-footer/2

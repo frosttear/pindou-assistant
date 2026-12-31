@@ -20,7 +20,8 @@ const {execFileSync}=require('node:child_process')
       Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>false})
       loadSheet(500,700,c=>{
         c.fillStyle='white';c.fillRect(0,0,500,700)
-        c.fillStyle='#df2121';c.fillRect(0,60,500,20)
+        c.fillStyle='#108956';c.fillRect(50,60,36,20);c.fillRect(240,60,36,20)
+        c.fillStyle='#df2121';c.fillRect(96,60,60,20);c.fillRect(290,60,60,20)
         c.fillRect(160,130,65,20)
         c.fillRect(170,200,80,20)
         c.fillStyle='#184099';c.fillRect(0,300,500,40)
@@ -28,11 +29,15 @@ const {execFileSync}=require('node:child_process')
       })
       const rows=['信息栏','题干','题干'].map((type,i)=>{
         const y=[70,320,490][i]
-        return {type,y,keep:true,items:[{x:240,y,w:380,h:22,conf:1,text:['姓名（　　）','1. 求两个数的和。','2. 求两个数的积。'][i]}]}
+        return {type,y,keep:true,items:[{x:240,y,w:380,h:22,conf:1,text:['班级（　　） 姓名（　　）','1. 求两个数的和。','2. 求两个数的积。'][i]}]}
       })
       // One split label on an ignored row, another dropped by layout.
       rows.push({type:'答题区',keep:false,y:140,items:['姓','名：示例'].map((text,i)=>({x:110+i*55,y:140,w:50,h:22,text,conf:1}))})
-      const privacyBands=identityBands([{text:'姓 名：示例',y:210,h:22}],700)
+      const privacyBands=identityBands([
+        {text:'班级：示例',positions:[60,80,100,120,140],x:100,y:70,w:110,h:22},
+        {text:'姓名：示例',positions:[250,270,290,310,330],x:290,y:70,w:110,h:22},
+        {text:'姓 名：示例',y:210,h:22}
+      ],700,500)
       draft={w:500,h:700,rows,privacyBands}
       await nativeExam.fonts()
       renderParts()
@@ -98,6 +103,18 @@ print(cv2.QRCodeDetector().detectAndDecode(image)[0])
       return count
     })
     assert.equal(await red(),0)
+    // Printed labels stay green. Check multiple opaque grey tiles in the
+    // same strip, independent of the handwritten red test strokes.
+    assert.ok(await p.evaluate(()=>{
+      const c=$('sharePreview'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data
+      let green=0
+      const tiles=new Set()
+      for(let k=0;k<d.length;k+=4) {
+        if(d[k]<40 && d[k+1]>110 && d[k+2]<100) green++
+        if(d[k]===d[k+1] && d[k+2]===d[k]+3 && d[k]>=125 && d[k]<=229) tiles.add(d[k])
+      }
+      return green>1900 && tiles.size>=5
+    }))
     await p.uncheck('#shareMask')
     await ready()
     assert.ok(await red()>1000)

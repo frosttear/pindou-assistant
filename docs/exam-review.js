@@ -70,11 +70,11 @@ async function startLayout(input=source) {
       return
     }
     // A repair may have erased a label, but sharing still uses the original.
-    next.privacyBands=scan.privacyBands||identityBands(next.rows,next.h)
+    next.privacyBands=scan.privacyBands||identityBands(next.rows,next.h,next.w)
     if(previous) {
-      const saved=[...(previous.privacyBands||[]),...identityBands(previous.rows,previous.h)]
-      for(const [top,bottom] of saved) {
-        if(!next.privacyBands.some(([a,b])=>a<=top && b>=bottom)) next.privacyBands.push([top,bottom])
+      const saved=[...(previous.privacyBands||[]),...identityBands(previous.rows,previous.h,previous.w)]
+      for(const band of saved) {
+        if(!next.privacyBands.some(([a,b,labels])=>a<=band[0] && b>=band[1] && (labels || !band[2]))) next.privacyBands.push(band)
       }
     }
     if(repair) next.fromRepair=true
@@ -752,6 +752,7 @@ function renderParts() {
   clearReview()
   tokenViews.clear()
   const parts=$('parts')
+  const choiceAnswers=examStructure.choiceAnswers(draft.rows)
   parts.replaceChildren()
   for(const [index,row] of draft.rows.entries()) {
     const group=document.createElement('div'),label=document.createElement('label')
@@ -772,6 +773,18 @@ function renderParts() {
       pageEditor.open()
     }
     group.append(indent,label)
+    if(choiceAnswers.has(row)) {
+      const option=document.createElement('label'),box=document.createElement('input')
+      box.type='checkbox'
+      box.checked=choiceAnswers.get(row).enabled
+      option.append(box,'保留选择题答题括号，清空所选字母')
+      box.onchange=()=>{
+        row.choiceSlot=box.checked
+        refreshPaper()
+        recentExams.changed()
+      }
+      group.append(option)
+    }
     if(row.clip) pictureControls(group,row)
     for(const item of row.clip && !row.redraw?[]:row.items) {
       const input=document.createElement('input')

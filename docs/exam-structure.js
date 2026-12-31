@@ -80,6 +80,34 @@ const examStructure=(()=>{
     const n=(m[1]||m[2]).normalize('NFKC').toUpperCase().charCodeAt(0)
     return {n,letter:m[1]||m[2],text:m[0].trim(),offset:m[0].length}
   }
+  // The handwritten letter often prevents OCR from seeing either arc.
+  // Pair a prompt with the adjacent list, including older saved worksheets.
+  function answerSuffix(text) {
+    return text.match(/[（(]\s*[A-HＡ-Ｈa-hａ-ｈ✓√]?\s*[）)]\s*([。．.!！?？]?)\s*$/u)
+  }
+  function choiceAnswers(rows) {
+    const visible=rows.filter(r=>r.keep!==false)
+    const starts=new Set(letterLists(visible).filter(list=>
+      list[0].prefix?.n===65 && list.some(i=>i.prefix?.n===66)).map(list=>list[0].row))
+    const prompts=new Map()
+    for(let i=1;i<visible.length;i++) {
+      const first=visible[i]
+      if(!starts.has(first) && first.type!=='选项') continue
+      const row=visible[i-1]
+      if(!['题干','大题','补充'].includes(row.type) || row.columns || row.clip ||
+        letterPrefix(row) || row.items.some(it=>it.underline || it.phonetic)) continue
+      const height=Math.max(...row.items.map(it=>it.h||0),first.items[0]?.h||0)
+      if(first.y-row.y>height*3 || first.y<=row.y) continue
+      const text=row.items.map(i=>i.text).join('').trimEnd()
+      const tail=answerSuffix(text)
+      const prompt=tail?text.slice(0,tail.index):text
+      // Do not create a second answer field for an inline gap.
+      if(!tail && /[（(]\s*[）)]/.test(prompt)) continue
+      const likely=!!tail || /(?:一[项组句种个](?:是|为|[?？：:]|$)|哪[项组句种个]|选出|应选|正确的是|错误的是|选择题)/.test(prompt)
+      prompts.set(row,{enabled:row.choiceSlot??likely})
+    }
+    return prompts
+  }
   function letterLists(rows) {
     const eligible=r=>r && !r.manualMarker && (!r.type || r.type==='题干' || r.type==='补充') &&
       !r.grid && !r.columns && !r.pair && (!r.align || r.align==='left') && !r.clip &&
@@ -421,5 +449,5 @@ const examStructure=(()=>{
     const ratio=clamp((available-fixed)/(flexible||1),.25,1)
     return spaces.map((v,j)=>rows[j].space==null?v*ratio:v)
   }
-  return {detect,label,guides,regionIndents,spacing,letterLists,letterPrefix,guideLetters}
+  return {detect,label,guides,regionIndents,spacing,choiceAnswers,answerSuffix,letterLists,letterPrefix,guideLetters}
 })()
