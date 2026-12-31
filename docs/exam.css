@@ -168,9 +168,9 @@ article[hidden]{display:none}
 .marker input{width:80px;cursor:text}
 .marker button{background:#eee9ff}
 .marker small{display:block;overflow-wrap:anywhere}
-nav h1{white-space:nowrap}
+nav{white-space:nowrap}
 nav h1 small{font-size:12px;font-weight:600;color:#603bc6;background:#f0ebff;border-radius:6px;padding:1px 6px}
-@media(max-width:450px){nav h1{flex-direction:column;align-items:flex-start;gap:1px}nav h1 small{line-height:16px}}
+@media(max-width:450px){nav h1{display:flex;margin:0;flex-direction:column;align-items:flex-start;gap:1px}nav h1 small{line-height:16px}}
 .turns{display:flex;gap:8px;margin:8px 0}.turns button{flex:1;background:#f3efff;color:var(--accent);padding:10px 4px}
 #manualBar:not([hidden]){display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 #moreTools{margin-top:12px}

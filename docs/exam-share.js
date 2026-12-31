@@ -2,6 +2,7 @@
 // Each panel has its own centre: OCR reflow and paper margins change the
 // position of the same question. Keep centres in page coordinates.
 ;(()=>{
+  const brand=$('examBrand').textContent.trim()
   const dialog=$('shareDialog'),preview=$('sharePreview'),anchor=$('shareAnchor')
   const zoom=$('shareZoom'),mask=$('shareMask'),status=$('shareStatus')
   const save=$('saveShare'),send=$('sendShare'),inspect=$('inspectShare')
@@ -89,9 +90,9 @@
     c.fillStyle=bg;c.fillRect(0,0,w,h)
     c.save()
     c.translate(pad+2,31);c.scale(4,4);c.fillStyle=purple
-    c.fill(new Path2D(document.querySelector('nav a svg path').getAttribute('d')))
+    c.fill(new Path2D($('examBrand').querySelector('svg path').getAttribute('d')))
     c.restore()
-    text('豆格 · 试卷去手写',pad+68,67,37)
+    text(brand+' · 试卷去手写',pad+68,67,37)
     text('写过的试卷，再练一次',w-pad,64,27,purple,650,'right')
     for(const [i,p] of panels.entries()) {
       c.save()
@@ -143,7 +144,7 @@
       const blob=await new Promise(resolve=>out.toBlob(resolve,'image/png'))
       if(id!==revision) return
       if(!blob) throw Error()
-      file=new File([blob],'豆格-试卷前后对比.png',{type:'image/png'})
+      file=new File([blob],brand+'-试卷前后对比.png',{type:'image/png'})
       status.textContent=out.width+' × '+out.height+' PNG'
       inspect.disabled=save.disabled=false
       send.hidden=true
