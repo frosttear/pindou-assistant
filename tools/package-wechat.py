@@ -6,9 +6,11 @@ import re
 import sys
 import zipfile
 from pathlib import Path
+from wechat_core import generate
 
 root = Path(__file__).resolve().parents[1]
 project = root / 'wechat-probe'
+generate(root)
 out = Path(sys.argv[1])
 out.mkdir(exist_ok=True, parents=True)
 source = project / 'miniprogram'

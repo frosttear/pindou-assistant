@@ -1,5 +1,5 @@
 {
-  "description": "卷知新 · 微信端侧模型验证",
+  "description": "卷知新 PaperNovo · 试卷还原与错题集",
   "compileType": "miniprogram",
   "miniprogramRoot": "miniprogram/",
   "projectname": "juanzhixin-probe",

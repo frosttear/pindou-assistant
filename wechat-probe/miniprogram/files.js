@@ -54,4 +54,4 @@ async function prepare(m,progress) {
   await fileCall('copyFile',{srcPath:res.tempFilePath,destPath:pathFor(m)})
   return '下载'
 }
-module.exports={message,prepare,importZip,clear,pathFor,cached}
+module.exports={base,message,prepare,importZip,clear,pathFor,cached}

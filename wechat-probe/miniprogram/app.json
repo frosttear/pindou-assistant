@@ -1,7 +1,7 @@
 {
-  "pages": ["pages/index/index"],
+  "pages": ["pages/paper/index","pages/index/index"],
   "window": {
-    "navigationBarTitleText": "卷知新 · 模型验证",
+    "navigationBarTitleText": "卷知新 PaperNovo",
     "navigationBarTextStyle": "black",
     "navigationBarBackgroundColor": "#f6f5fb",
     "backgroundColor": "#f6f5fb"

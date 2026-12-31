@@ -1,0 +1,104 @@
+<view class="page">
+  <view wx:if="{{screen==='home'}}">
+    <view class="hero">
+      <view class="row"><image class="logo" src="/icon.png"/><view><view class="title">卷知新 <text>PaperNovo</text></view><view class="muted">旧卷焕新，错题再练。</view></view></view>
+      <view class="row buttons"><button class="main" data-source="camera" bindtap="choose">拍摄试卷</button><button data-source="album" bindtap="choose">相册选取</button></view>
+      <view class="muted">在手机上识别，首次约下载 17 MiB 模型。照片保存在本机。</view>
+    </view>
+    <view class="card row link" bindtap="book"><view class="grow"><view class="heading">我的错题集</view><view class="muted">跨卷选题 · 调整顺序 · 留白再练</view></view><text>{{book.length}} 题　›</text></view>
+    <view class="row section"><text class="heading">最近试卷</text><button class="quiet" bindtap="diagnostics">模型验证 · 导入离线包</button></view>
+    <view class="empty" wx:if="{{!history.length}}">拍下第一张试卷，识别后可在这里继续校对。</view>
+    <view class="card row" wx:for="{{history}}" wx:key="id">
+      <view class="grow" data-i="{{index}}" bindtap="open"><view class="heading">{{item.title}}</view><view class="muted">{{item.date}} · 继续校对</view></view>
+      <button class="quiet" bindtap="remove" data-i="{{index}}">删除</button>
+    </view>
+    <view class="foot">PaperNovo 2.0 · Refresh your papers. Renew your learning.</view>
+  </view>
+  <view wx:if="{{screen!=='home'}}" class="row tools">
+    <button class="quiet" bindtap="home">试卷首页</button>
+    <view class="grow single">{{screen==='edit'?title:'我的错题集'}}</view>
+    <button wx:if="{{screen!=='book'}}" bindtap="book">错题集 {{book.length}}</button>
+  </view>
+  <view wx:if="{{screen==='book'}}">
+    <view class="empty" wx:if="{{!book.length}}">打开一张试卷，点击「选入错题集」。可从多份试卷中选题。</view>
+    <block wx:else>
+      <button class="main" bindtap="preview">预览与导出 · {{book.length}} 题</button>
+      <view class="card" wx:for="{{book}}" wx:key="index">
+        <view class="muted">{{index+1}}　{{item.title}}</view>
+        <view class="question">{{item.label}}</view>
+        <view class="row">
+          <button bindtap="editQuestion" data-i="{{index}}">校对排版</button>
+          <button disabled="{{!index}}" bindtap="reorder" data-i="{{index}}" data-delta="-1">上移</button>
+          <button disabled="{{index===book.length-1}}" bindtap="reorder" data-i="{{index}}" data-delta="1">下移</button>
+          <button class="quiet" bindtap="reorder" data-i="{{index}}" data-delta="0">移除</button>
+        </view>
+        <view class="row gap"><text>留白 {{item.space}} pt</text><slider class="grow" min="0" max="280" step="4" block-size="16" value="{{item.space}}" data-i="{{index}}" data-key="space" bindchange="spacing" activeColor="#6d42df"/></view>
+        <view class="row"><text>从新页开始</text><switch color="#6942dc" checked="{{item.pageBreak}}" data-i="{{index}}" data-key="pageBreak" bindchange="spacing"/></view>
+      </view>
+    </block>
+  </view>
+  <view hidden="{{screen!=='edit' && screen!=='preview'}}">
+    <view class="row tabs" wx:if="{{screen==='edit'}}">
+      <button wx:for="{{views}}" wx:key="id" class="{{mode===item.id?'active':''}}" bindtap="view" data-id="{{item.id}}">{{item.name}}</button>
+      <button wx:if="{{!inBook}}" bindtap="rotate">旋转重识</button>
+    </view>
+    <view wx:else class="row"><button data-i="-1" bindtap="pageMove" disabled="{{!page}}">上一页</button>{{page+1}} / {{pages}}<button data-i="1" bindtap="pageMove" disabled="{{page+1>=pages}}">下一页</button></view>
+    <scroll-view scroll-y class="sheet" style="height:{{screen==='preview'?65:36}}vh">
+      <canvas type="2d" id="preview" bindtouchstart="touch" bindtap="tap" style="width:690rpx;height:{{690*ratio}}rpx"/>
+    </scroll-view>
+    <view class="row buttons">
+      <button class="main" data-type="pdf" bindtap="exportFile">导出 PDF</button>
+      <button data-type="docx" bindtap="exportFile">导出 Word</button>
+      <button wx:if="{{exported}}" bindtap="send">微信分享</button>
+    </view>
+    <view class="muted" wx:if="{{exported}}">也可以从文档右上角菜单转发文件。</view>
+  </view>
+  <view wx:if="{{screen==='edit'}}" class="editor">
+    <view class="row tabs">
+      <block wx:for="{{tabs}}" wx:key="id"><button wx:if="{{item.id!=='choose'||!inBook}}" class="{{panel===item.id?'active':''}}" bindtap="tab" data-id="{{item.id}}">{{item.name}}</button></block>
+    </view>
+    <view wx:if="{{panel==='choose'}}" class="card">
+      <button class="main" disabled="{{!checked.length}}" bindtap="add">加入错题集 · {{checked.length || 0}} 题</button>
+      <view class="muted">已选题目另存副本，修改副本不会影响原卷。</view>
+      <checkbox-group bindchange="checks">
+        <label wx:for="{{choices}}" wx:key="i" class="option"><checkbox color="#6942dc" value="{{item.i+''}}"/>{{item.text}}</label>
+      </checkbox-group>
+      <view wx:if="{{!choices.length}}">请先在分区中保留题干。</view>
+    </view>
+    <view wx:else class="card">
+      <view class="muted">{{mode==='regions'?'点击红框恢复，点击绿框隐藏。':'点击电子版文字定位，或从下方切换行。'}}</view>
+      <view class="row gap">
+        <button bindtap="moveRow" data-i="-1" disabled="{{previous}}">‹</button>
+        <picker class="grow" range="{{rows}}" range-key="text" value="{{selected}}" bindchange="pickRow"><view class="single">{{selected+1}} / {{rows.length}} · {{row.type}}　{{rows[selected].text}} ▾</view></picker>
+        <button bindtap="moveRow" data-i="1" disabled="{{next}}">›</button>
+      </view>
+      <view class="row"><text>保留这一行</text><switch checked="{{row.keep}}" bindchange="toggle" color="#6942dc"/><button class="quiet" disabled="{{!canUndo}}" bindtap="undo">撤销</button></view>
+      <block wx:if="{{panel==='text'}}">
+        <view wx:for="{{row.items}}" wx:key="index" class="field">
+          <textarea auto-height maxlength="-1" value="{{item.text}}" data-row="{{selected}}" data-i="{{index}}" bindblur="text" bindconfirm="text" placeholder="输入校对文字" disabled="{{!!row.clip}}"/>
+          <view class="change" wx:if="{{item.aiBefore}}">模型修改前　{{item.aiBefore}}<view>校正后　<text wx:for="{{changes[index]}}" wx:for-item="part" wx:key="index" class="{{part.changed?'mark':''}}">{{part.ch}}</text></view><button bindtap="restore" data-i="{{index}}" data-prop="aiBefore">撤销此处</button></view>
+          <button wx:if="{{row.grids && (item.text || item.cellBackup)}}" data-i="{{index}}" data-prop="cellBackup" bindtap="restore">{{item.text?'清空单元格':'恢复单元格'}}</button>
+          <button wx:if="{{item.alternative && item.alternative!==item.text}}" data-i="{{index}}" data-prop="alternative" bindtap="restore">采用复核　{{item.alternative}}</button>
+        </view>
+        <button class="gap" bindtap="toggleAI">{{ai?'关闭':'用大模型等字数校对'}}</button>
+        <view wx:if="{{ai}}">
+          <view class="muted">仅主动确认后发送题干文字。密钥仅用于本次校对。服务商须在小程序 request 域名中配置。</view>
+          <picker range="{{providers}}" value="{{provider}}" bindchange="provider"><view class="box">{{providers[provider]}} ▾</view></picker>
+          <input class="box" value="{{model}}" placeholder="模型 ID" bindinput="config"/>
+          <input class="box" password maxlength="-1" data-secret="1" placeholder="API Key" bindinput="config"/>
+          <button class="main" bindtap="correct">确认发送范围</button>
+        </view>
+      </block>
+      <block wx:else>
+        <view class="row gap"><picker class="box grow" range="{{faces}}" value="{{face}}" bindchange="style" data-key="face">字体 · {{faces[face]}} ▾</picker><picker class="box grow" range="{{aligns}}" value="{{alignment}}" data-key="align" bindchange="style">对齐 · {{aligns[alignment]}} ▾</picker></view>
+        <view class="row"><text>字号 {{row.size||'自动'}}</text><slider class="grow" min="0" max="30" value="{{row.size||0}}" data-key="size" bindchange="style"/></view>
+        <view class="row"><text>缩进 {{row.indent||0}} 字</text><slider class="grow" min="0" max="12" value="{{row.indent||0}}" data-key="indent" bindchange="style"/></view>
+        <view class="row"><text>行后 {{row.space||0}} pt</text><slider class="grow" min="0" max="180" value="{{row.space||0}}" data-key="space" bindchange="style"/></view>
+      </block>
+    </view>
+  </view>
+  <canvas type="2d" id="encoder" class="encoder"/>
+  <view class="cover" wx:if="{{busy}}" catchtouchmove="noop">
+    <view class="card wait"><view class="heading">{{tip}}</view><button class="gap" wx:if="{{scanning}}" bindtap="stop">取消识别</button></view>
+  </view>
+</view>
