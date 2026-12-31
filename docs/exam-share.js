@@ -3,6 +3,7 @@
 // position of the same question. Keep centres in page coordinates.
 ;(()=>{
   const brand=$('examBrand').textContent.trim()
+  const slogan=$('examSlogan').textContent.trim()
   const dialog=$('shareDialog'),preview=$('sharePreview'),anchor=$('shareAnchor')
   const zoom=$('shareZoom'),mask=$('shareMask'),status=$('shareStatus')
   const showQr=$('shareQr'),qrPreference='exam.share.showQr'
@@ -205,8 +206,8 @@
     c.translate(pad+2,31);c.scale(4,4);c.fillStyle=purple
     c.fill(new Path2D($('examBrand').querySelector('svg path').getAttribute('d')))
     c.restore()
-    text(brand+' · 试卷去手写',pad+68,67,37)
-    text('写过的试卷，再练一次',w-pad,64,27,purple,650,'right')
+    text(brand,pad+68,67,40)
+    text(slogan,w-pad,64,30,purple,650,'right')
     for(const [i,p] of panels.entries()) {
       c.save()
       c.translate(p.left,p.top)
@@ -230,7 +231,7 @@
     const factor=footer/175,mid=h-footer/2
     drawQr(c,(w/2-216*factor)*scale,mid*scale,143.5*factor*scale)
     text('扫码打开'+brand,w/2-112*factor,mid-5*factor,36*factor,ink,750)
-    text('上传试卷照片，生成可编辑的电子版',w/2-112*factor,mid+38*factor,25*factor,'#5a498e',550)
+    text('还原空白试卷，选题生成错题集',w/2-112*factor,mid+38*factor,25*factor,'#5a498e',550)
   }
   // Encode before the tap so file sharing retains the browser's user activation.
   function redraw() {
