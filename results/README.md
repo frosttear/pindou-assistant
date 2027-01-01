@@ -1,5 +1,7 @@
 # 卷知新 · 五张样卷的清洁版对比
 
+[第二轮对比 · DocRes、DocShadow、DocEnTR、DocDiff 和 DocUnfold 整页推理](round-2/)
+
 [打开高清总览](overview.png) · 每张分卷图上方按原像素并排展示，下方有三处同位置的 2 倍放大。手机查看时，可打开图片后放大。
 
 | 左 A | 中 B | 右 C |

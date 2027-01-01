@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>卷知新 · 五张样卷对照</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f3fa;color:#242039;font:16px/1.6 system-ui,sans-serif}main{max-width:860px;margin:auto;padding:12px}header{display:flex;align-items:center;gap:12px;justify-content:space-between}h1{margin:.35em 0;font-size:21px}select,button{background:white;border:1px solid #d9d9e9;padding:9px;color:inherit;font:inherit;font-size:15px;border-radius:10px;min-width:0;max-width:100%}button{cursor:pointer}button:active{background:#ddd6ff}section{position:sticky;top:0;z-index:3;background:#f3f3fa;padding:6px 0}.tools{display:grid;grid-template-columns:1fr auto 1fr;gap:6px}#left{color:#6240bf}#right{color:#116656}.slider{display:flex;align-items:center;gap:9px;margin-top:8px}input{flex:1;min-width:60px;accent-color:#6a42cb;height:31px;margin:0}#stage{position:relative;box-shadow:0 3px 15px #31295716;overflow:hidden;background:white}canvas{display:block;width:100%;height:auto}#a{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--cut)) 0 0)}#bar{position:absolute;left:var(--cut);top:0;height:100%;width:2px;background:#7755dad6;box-shadow:0 0 1px white}#bar:before{content:'↔';position:absolute;left:-16px;top:10%;color:white;font-size:21px;text-align:center;line-height:34px;width:34px;background:#6844ca;border-radius:50%}#stage{touch-action:pan-y pinch-zoom;cursor:ew-resize}p{font-size:14px;color:#626079;margin:6px 0}#stage[data-single] #bar{display:none}#status{color:#854521}small{font-size:12px;color:#6342b4}@media(max-width:520px){main{padding:8px}h1{font-size:18px}small{display:block}select,button{font-size:14px;padding:8px 5px}}
+</style>
+<main>
+<header><h1>卷知新 <small>PaperNovo · 样卷对照</small></h1><select id="paper" aria-label="选择样卷"></select></header>
+<section>
+<div class="tools"><select id="left" aria-label="左侧方案"></select><button id="swap" aria-label="交换两侧">⇄</button><select id="right" aria-label="右侧方案"></select></div>
+<div class="slider"><button id="showL">看左图</button><input type="range" value="50" min="0" max="100" id="split" aria-label="左右分割位置"><button id="showR">看右图</button></div>
+</section>
+<p>左右拖动试卷对照，双指放大。灰条遮挡个人信息。</p>
+<p id="method" hidden></p>
+<p id="status" role="status"></p>
+<div id="stage" style="--cut:50%"><canvas id="b" width="720" height="1280"></canvas><canvas id="a" width="720" height="1280"></canvas><div id="bar"></div></div>
+<p>DocUnfold 两档整页输入分别为 256 × 256 和长边 768 像素。「直接」保留模型输出，另三种加入 GCDRNet 净白。其余四个模型使用 v78 关闭纸面净白后的清洁版作为输入。详细配置见 README.md。</p>
+</main>
+<script>
+const $=id=>document.getElementById(id)
+const cases=[['geometry','周长与面积'],['arithmetic','混合运算'],['pinyin','语文与拼音'],['english','英语单词'],['tables','多表格与竖式']]
+const models=[['light',0,'v78 默认'],['light',1,'DocRes'],['light',2,'DocShadow'],['detail',1,'DocEnTR'],['detail',2,'DocDiff'],['unfold',1,'分块 + GCDRNet'],['unfold',2,'256 + GCDRNet'],['unfold',3,'768 + GCDRNet'],['raw',1,'直接 256'],['raw',2,'直接 768']]
+cases.forEach((item,i)=>$('paper').add(new Option(item[1],i)))
+for(const side of ['left','right']){
+ const group=document.createElement('optgroup')
+ group.label='DocUnfold'
+ models.forEach((item,i)=>{if(i<5)$(side).add(new Option(item[2],i));else group.append(new Option(item[2],i))})
+ $(side).append(group)
+}
+$('right').value='1'
+let seq=0
+async function show(){
+ const id=++seq, paper=cases[$('paper').value][0], w=paper==='tables'?947:720,cache=new Map()
+ const which=['left','right'].map(s=>+$(s).value>=5)
+ $('method').hidden=!which.some(Boolean)
+ $('method').textContent=(which.every(Boolean)?'两侧均为':which[0]?'左侧为':'右侧为')+' DocUnfold，256 和 768 表示整页输入高度。'
+ $('status').textContent='正在读取对比图…'
+ $('stage').style.visibility='hidden'
+ try{
+  await Promise.all(['left','right'].map(async(side,i)=>{
+   const [group,index]=models[$(side).value],src=group+'-'+paper+'.png'
+   if(!cache.has(src)){
+    const im=new Image()
+    im.src=src
+    cache.set(src,im.decode().then(()=>im))
+   }
+   const im=await cache.get(src)
+   if(id!==seq)return
+   const cv=$(i?'b':'a')
+   cv.width=w
+   cv.getContext('2d').drawImage(im,40+index*(w+w%2+24),236,w,1280,0,0,w,1280)
+  }))
+  if(id===seq){$('status').textContent='';$('stage').style.visibility='visible'}
+ }catch(e){if(id===seq)$('status').textContent='请将压缩包完整解压，再打开同目录中的 compare.html。'}
+}
+function cut(t){
+ $('split').value=t
+ $('stage').style.setProperty('--cut',$('split').value+'%')
+ $('stage').toggleAttribute('data-single',['0','100'].includes($('split').value))
+}
+$('swap').onclick=()=>{const t=$('left').value;$('left').value=$('right').value;$('right').value=t;show()}
+$('showL').onclick=()=>cut(100)
+$('showR').onclick=()=>cut(0)
+$('split').oninput=()=>cut($('split').value)
+for(const f of ['left','right','paper'])$(f).onchange=()=>{cut(50);show()}
+const stage=$('stage')
+let start
+stage.onpointerdown=e=>{if(!e.isPrimary){start=null;return}start=e.clientX;stage.setPointerCapture(e.pointerId)}
+stage.onpointermove=e=>{
+ if(start==null||!e.isPrimary||Math.abs(e.clientX-start)<3)return
+ const r=stage.getBoundingClientRect()
+ cut(100*(e.clientX-r.left)/r.width)
+}
+stage.onpointerup=stage.onpointercancel=()=>{start=null}
+show()
+</script></html>
